@@ -1785,3 +1785,141 @@ The human rulings F1, F2 and F3 are recorded on vergil-project/.github#1664.
 - F3: the carrier PR merged by auto-merge about 90 seconds after it
   opened, before any reviewed fix could be pushed, and no real change was
   left to push after submit.
+
+### 2026-11-28: timing constants the Global Constraints bullet lacks
+
+**What changed:**
+
+- The Global Constraints bullet lists `ARMING_EXPIRY_SECS`,
+  `ARM_CALL_BOUND_SECS`, `ARMING_WAIT_BOUND_SECS` and
+  `BROKEN_WATCH_POLL_SECS`. Three constants it does not list are now in
+  `lib/release_lock/model.py`:
+  - `ARMING_COLLISION_WAIT_SECS = ARMING_EXPIRY_SECS + ARM_CALL_BOUND_SECS`
+    (360) and `ARMING_COLLISION_POLL_SECS = 10`, from
+    vergil-project/vergil-tooling#5324 (PR
+    vergil-project/vergil-tooling#5327). They bound how long a caller
+    whose create-only push to an arming ref failed polls the PR and the
+    ref, and how often.
+  - `ARMING_POLL_SECS = 5`, from Task 20 (PR
+    vergil-project/vergil-tooling#5326): the pace at which the sweeps poll
+    while they wait on arming refs.
+
+**Why:**
+
+- vergil-project/vergil-tooling#5324 clears a stale arming ref outside a
+  release, which spec section 5.4 now describes: a caller that finds a ref
+  standing waits out the full arming expiry, measured from its own
+  sighting, before it replaces the ref.
+- The plan had not fixed a poll pace for either wait.
+
+### 2026-11-27 to 2026-11-28: rulings F4 to F19, added tasks, Task 32's controlled release, and the F17 reversal
+
+**What changed:**
+
+- **F4** (2026-11-27): this plan's phase 1 entries above were recorded by
+  vergil-project/.github#1835.
+- **F5 and F6** (2026-11-27), from Task 28's run
+  (vergil-project/vergil-tooling#5274, PR
+  vergil-project/vergil-tooling#5320) and Task 25's run
+  (vergil-project/vergil-tooling#5271, PR
+  vergil-project/vergil-tooling#5351), each filed on the human's ruling:
+  - vergil-project/vergil-tooling#5322: the backstop audit reads the lock
+    again before it judges a breach, so a release that takes the lock
+    mid-audit is not reported as an invariant breach.
+  - vergil-project/vergil-tooling#5352: two release-lock messages stop
+    stating what the tool cannot know, before Task 29's release.
+- **F7** (2026-11-28, a scope change): this epic's six fixture runs go
+  ahead of epic vergil-project/.github#1668's earlier, unstarted fixture
+  runs. The human granted this epic sole use of all six fixture repos for
+  the length of its implementation, until epic
+  vergil-project/.github#1818 adds a way for an epic to claim a fixture.
+  It is recorded by a scope change on each of the six change tasks
+  (vergil-project/vergil-fixture-python-app#88,
+  vergil-project/vergil-fixture-python-lib#101,
+  vergil-project/vergil-fixture-rust-app#103,
+  vergil-project/vergil-fixture-rust-lib#109,
+  vergil-project/vergil-fixture-ts-app#105 and
+  vergil-project/vergil-fixture-ts-lib#109).
+- **F8 to F13** (2026-11-28), added tasks the six fixture runs and Task 32
+  raised:
+  - F8: vergil-project/vergil-tooling#5386, a doc task for the merge-method
+    wording sweep items, carries Task 32's in-flight PR, with
+    vergil-project/vergil-tooling#5299 carrying the second.
+  - F9: vergil-project/vergil-tooling#5387, `vrg-submit-pr`'s gate reader
+    accepts the human's scope-change comment as the other readers do.
+  - F10: vergil-project/vergil-claude-plugin#1464, the fixture-run change
+    recipe picks a dependency that can actually be rolled back.
+  - F11: vergil-project/vergil-tooling#5397, the pipeline test's release
+    run log is isolated from the repo's `.vergil/`, with a guard test.
+  - F12: vergil-project/vergil-tooling#5398, the release's tracking issue
+    records when the release took the lock.
+  - F13: vergil-project/vergil-tooling#5399 and
+    vergil-project/vergil-claude-plugin#1471, a hand-run sync PR's body
+    says who opened it, and the fixture-run recipe says how such a PR
+    counts.
+- **F14** (2026-11-28): vergil-project/vergil-tooling#5406, the one PR path
+  retries a direct merge or arm that was refused because the base branch
+  moved, and the watch's failure message reports the PR's real auto-merge
+  state. It was seen on PR vergil-project/vergil-tooling#5393 after
+  release 2.1.356 unlocked.
+- **Task 32's scope** (2026-11-28, the human's "Task 32 (a)" ruling): one
+  more controlled vergil-tooling release for Task 32
+  (vergil-project/vergil-tooling#5276), to show live a PR in flight before
+  the quiesce disarms it, and a live `vrg-submit-pr --push` (a fix to a
+  held PR, prompted by a human review comment). Its two carrier tasks,
+  both documentation-review sweep items from
+  vergil-project/vergil-tooling#5277, are
+  vergil-project/vergil-tooling#5407 (in flight) and
+  vergil-project/vergil-tooling#5408 (held, then fixed and pushed).
+- **F15 and F16** (2026-11-28), ahead of that release:
+  - F15: vergil-project/vergil-tooling#5409 replaces the `.vergil/`
+    snapshot test guard from vergil-project/vergil-tooling#5397 (PR
+    vergil-project/vergil-tooling#5404), which failed `develop`'s
+    post-merge validation from the main clone, with a guard at the run-log
+    write site. The controlled release waited for it.
+  - F16: vergil-project/vergil-tooling#5410 finds the test that leaks a
+    graphql stub into `test_identity_mode.py`'s lookup tests under xdist,
+    fixes it, and closes the gap in `_github_leak_guard` that let it
+    through.
+- **F17** (2026-11-28): while a release holds a repository's lock,
+  `vrg-submit-pr` (and `--push`) fails fast by default: it pushes nothing,
+  opens no PR and exits 7, naming the release. `--wait-for-release` makes
+  it wait for the lock to clear, within `$VRG_FINALIZE_DEADLINE`, and exit
+  6 at the deadline. `epic-implement`'s ad-hoc mode uses the waiting flag;
+  the development path takes the fail-fast default and decides per task.
+  Filed as vergil-project/vergil-tooling#5427 (PR
+  vergil-project/vergil-tooling#5435) and
+  vergil-project/vergil-claude-plugin#1500. This **reverses the spec's "CI
+  keeps running on their PRs throughout"** (sections 1, 2.1 and 5.5, now
+  marked superseded). A PR already open when a release takes the lock
+  still keeps its CI, and its merge watch still waits. The human also
+  ruled that issues found while the epic's work is already deployed and in
+  use are fixed under this epic before its retrospective.
+- **F18** (2026-11-28): vergil-project/vergil-tooling#5446,
+  `vrg-submit-pr --push` reads and reports the PR's real auto-merge state
+  instead of printing "auto-merge stays on", seen on PR
+  vergil-project/vergil-tooling#5420 while release 2.1.357 held it with
+  auto-merge off.
+- **F19** (2026-11-28): vergil-project/vergil-claude-plugin#1535 turns on
+  markdownlint for the plugin's skill files with
+  `[markdownlint].paths = ["skills/"]`, the follow-up that
+  vergil-project/vergil-tooling#5448 (PR
+  vergil-project/vergil-tooling#5458) asks for, fixing the lint errors it
+  surfaces. It merges only once a vergil-tooling release carrying #5448 is
+  installed.
+
+**Why:**
+
+- F5 and F6: both are human-facing during a release incident, where a
+  false alarm or a wrong statement misleads the person fixing it.
+- F7: the human grants a fixture to an epic for the length of its run, and
+  an earlier open run does not mean another epic owns it.
+- F8 to F13: each was raised by the six fixture runs' reports or by Task
+  32's preparation, and ruled `file` by the human.
+- F15: the guard failed `develop`'s validation from the main clone, so
+  the controlled release could not run until it was replaced.
+- F17: a push during a release wastes a CI run and, landing between the
+  tag and the back-merge, fails `version-bump`, as
+  vergil-project/vergil-tooling#5420 did in release 2.1.357.
+
+The human rulings F4 to F19 are recorded on vergil-project/.github#1664.

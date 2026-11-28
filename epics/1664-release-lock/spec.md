@@ -19,10 +19,18 @@ succeeded, while another agent session was active in the same clone
 (vergil-project/vergil-tooling#5187). Until a lock exists, the human must
 wait by hand for agents' in-flight PRs to settle before every release.
 
-This epic gives a release a quiescent `develop` without slowing the agents:
-agents keep submitting PRs and running CI at full speed throughout a
-release, and only the **merge** into `develop` is held back while a release
-runs.
+This epic gives a release a quiescent `develop` without slowing the agents
+more than it must: a PR already open when a release takes the lock keeps
+running its CI, and only its **merge** into `develop` is held back while the
+release runs. A new submit or push during a release fails fast by default,
+and waits only when asked (§5.5).
+
+> **Superseded (F17, 2026-11-28).** The original intent read: "agents keep
+> submitting PRs and running CI at full speed throughout a release, and only
+> the **merge** into `develop` is held back while a release runs." A push
+> during a release wastes a CI run and, landing between the tag and the
+> back-merge, fails `version-bump`. The reversal is recorded in the plan's
+> evolution log, under "2026-11-27 to 2026-11-28".
 
 ## 2. Goals, non-goals and anti-goals
 
@@ -35,8 +43,12 @@ runs.
   will not arm because it can already merge (§5.4).
 - No PR merges into `develop` between a release's cut and its end, other
   than the lock holder's own back-merge and dependency-update PRs.
-- Agents never wait on a release except at the merge; CI runs on their PRs
-  throughout.
+- A PR open when a release takes the lock keeps its CI running, and only
+  its merge is held. While the lock is held, a new `vrg-submit-pr` (or
+  `--push`) fails fast by default and waits only when asked (§5.5).
+  *Superseded (F17, 2026-11-28):* the goal read "Agents never wait on a
+  release except at the merge; CI runs on their PRs throughout." See the
+  plan's evolution log, "2026-11-27 to 2026-11-28".
 - Everything merged before a release starts is in that release.
 - A crashed or broken release never leaves a lock held forever, and never
   strands PRs with auto-merge off.
@@ -497,9 +509,17 @@ between checking the lock and arming with a two-sided handshake:
   - Lock held by another holder: delete the arming ref and leave the PR
     unarmed, reporting `held for release <version>`.
   - The create-only push fails: another caller is arming the same PR (the
-    unlock sweep and the PR's own watch, say). The caller does not arm. It
-    reads the PR's auto-merge state, and an armed or merged PR is success;
-    a PR still unarmed after a short bounded wait is an error.
+    unlock sweep and the PR's own watch, say). The caller does not arm while
+    that ref stands. It polls the PR's auto-merge state and the ref, and an
+    armed or merged PR is success. If the ref goes, the caller writes its own
+    and continues the handshake. If the ref's value stays unchanged, by the
+    caller's own sighting, for the full arming expiry while the PR stays open
+    and unarmed, the ref is stale (left by a crashed caller, or by an arm call
+    stopped at its bound). The caller then reads the lock. If it is held, the
+    caller leaves the ref for the release to expire and reports the PR held.
+    If it is free, it replaces the ref by compare-and-swap against the value it
+    saw and continues the handshake as if it had created it. A PR still
+    unarmed when the bounded wait ends is an error.
 - **The release** writes the lock, *then* lists the arming refs, and waits
   until each is gone before it disarms (§5.3).
 
@@ -510,7 +530,9 @@ lock is held. A read-after-arm recheck alone would not be enough: arming a
 PR that is already green merges it at once.
 
 An arming ref expires a few minutes after the release first sees it, so a
-crashed arming side never blocks a release. Expiry is measured from the
+crashed arming side never blocks a release; outside a release, the PR's next
+arm expires it under the same rule (above), so a leftover ref never blocks
+later arms of the same PR. Expiry is measured from the
 release's own first sighting of the ref's current value, never from a time
 the ref carries: any change to the value (a renewal) restarts the clock, and
 the release treats as expired only a value it has seen unchanged for the
@@ -530,6 +552,11 @@ bound it fails, naming the refs. Expiry must not reopen the race:
   finds armed. With the arm call bounded below the expiry, this closes the
   race whenever the delete lands, before or after the arming side's
   renewal.
+- The arming side replaces a stale ref only after reading the lock as free,
+  and only by compare-and-swap against the value it saw unchanged for the
+  full expiry. That value's arm call has then ended, or its renewal fails. A
+  release that takes the lock in between sees the replacement as a new value
+  and measures it afresh.
 - A PR into `develop` that merged after the cut, other than the holder's
   own, is checked for at two points:
   - **Immediately before `merge-release`**, while nothing is published yet.
@@ -549,10 +576,23 @@ bound it fails, naming the refs. Expiry must not reopen the race:
 
 ### 5.5 Agents while a release holds the lock
 
-- `vrg-submit-pr` runs its gates, pushes and opens the PR as today. If the
-  lock is held, the one PR path leaves the PR unarmed, and submit
-  reports `held for release <version>; the release re-arms it`, and goes on
-  to its finalize watch. CI runs on the PR throughout.
+- While a release holds the lock, `vrg-submit-pr` (and `--push`) fails fast
+  by default: it pushes nothing, opens no PR and exits 7, naming the
+  release (its holder, version, stage and health). With `--wait-for-release`
+  it waits for the lock to clear, within `VRG_FINALIZE_DEADLINE`, then goes
+  on as it would with no lock; a wait that outlasts the deadline exits 6.
+  `epic-implement`'s ad-hoc mode passes the waiting flag; the development
+  path takes the fail-fast default and decides per task.
+  *Superseded (F17, 2026-11-28):* the bullet read "`vrg-submit-pr` runs its
+  gates, pushes and opens the PR as today. If the lock is held, the one PR
+  path leaves the PR unarmed, and submit reports `held for release
+  <version>; the release re-arms it`, and goes on to its finalize watch. CI
+  runs on the PR throughout." A push during a release wastes a CI run and,
+  landing between the tag and the back-merge, fails `version-bump`. See the
+  plan's evolution log, "2026-11-27 to 2026-11-28".
+- A PR already open when a release takes the lock is left unarmed by the
+  one PR path, and its CI keeps running. Its merge watch reports it held
+  (below).
 - A scheduled job that opens a PR through the one PR path (the mechanized
   automation) treats `held for release` as a successful outcome and leaves
   the PR to the unlock sweep, rather than failing or replacing it.
