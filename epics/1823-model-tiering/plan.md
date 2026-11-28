@@ -601,3 +601,68 @@ Spec §8.
   retrospective`): `epic-retrospective`, once every other task is closed.
   Its §5 records the wave-2 candidates of §7 as follow-on planning items,
   filed as the human approves.
+
+## Evolution during execution
+
+### 2026-11-28: tasks added in the validation pass
+
+**Why.** Task 7 (vergil-project/vergil-claude-plugin#1436) needs real
+transcripts from after the release. Reviewing the `epic-implement`
+transcripts made on plugin 2.1.99 and 2.1.100 showed that every pin holds:
+task runners and merge reviewers on Sonnet, the writer on Haiku. The same
+review surfaced cases of a skill or agent rule not being followed under the
+model-tiering change. The human ruled that every bug found in this
+validation pass is fixed in this epic, not sent to the backlog, and that the
+epic stays open until they are fixed. The rulings are recorded in the
+epic's comments.
+
+**First round, found in this epic's own review of the transcripts.** All of
+these are fixed:
+
+- vergil-project/vergil-claude-plugin#1466: a task run wrote tracked-file
+  changes itself instead of through the writer. Fixed by a commit check and
+  a `writer-commits` ledger, with `pr-watch`'s accounting folded in by
+  ruling.
+- vergil-project/vergil-claude-plugin#1467: a per-invocation `model` on a
+  first-try writer dispatch.
+- vergil-project/vergil-claude-plugin#1468: task-run descriptions outside
+  the four forms got past the dispatch guard.
+- vergil-project/vergil-claude-plugin#1472: the guard added by #1468 was too
+  broad.
+- vergil-project/vergil-claude-plugin#1473: an off-form description sent to
+  `vergil:task-runner`.
+- vergil-project/vergil-tooling#5403: the ledger's cleanup in
+  `vrg-pr-workflow`.
+
+The plugin fixes shipped in v2.1.101. Three follow-ups were dismissed by
+ruling:
+
+- the hook cannot tell the writer's first try from its retry;
+- a resumed run need not rebase before review;
+- a `general-purpose` dispatch with a full ref stays refused.
+
+**Second round, from the `epic-implement` session of epic
+vergil-project/.github#1672.** These are open:
+
+- vergil-project/vergil-claude-plugin#1480: merge reviews closed `eligible`
+  after a partial read of a large diff.
+- vergil-project/vergil-claude-plugin#1481: task runs ran `vrg-finalize-pr`
+  from the task worktree.
+- vergil-project/vergil-claude-plugin#1482: task runs put open questions in
+  the PR notes instead of stopping on non-review items.
+- vergil-project/vergil-claude-plugin#1483: the Haiku writer wrote beyond
+  the change it was given. This bears on whether the writer stays on Haiku.
+- vergil-project/vergil-claude-plugin#1484: a task run's report misstated
+  which commit a fold landed in.
+
+**Sequencing.** Task 7 (vergil-project/vergil-claude-plugin#1436) waits
+until #1480–#1484 merge and a plugin release carries them. #1483 may change
+the writer's pin and #1480 changes how the merge reviewer works, so the
+validation observes the final setup. The documentation review (#1437)
+already waits on #1436. Each further release is a human action, as Task 6
+was. Any further rule-following miss seen in transcripts is filed as a
+`bug` task under this epic, titled `model-tiering: …`, with transcript
+evidence, once the epic's closed tasks have been checked for an existing
+fix.
+
+This task itself is the plan record of the above.
