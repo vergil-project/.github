@@ -206,7 +206,9 @@ The advisories of #593 stay with it: this epic fixes none of them.
 
 The sweep installs vergil-tooling from its caller's `v2.1` line pin at run
 time, and runs `ops-epic-sweep.yml` from the `v2.1` tag of vergil-actions. So
-each change reaches the sweep through a release, and releases are human steps.
+each change reaches the sweep through a release, and releases are human steps. PRs, workflow changes
+included, are the agent's: the task's run pushes and submits its own PR with
+`vrg-submit-pr`.
 
 **Every configured org runs a working sweep.** The orgs in scope are the ones
 the trusted-authors configuration lists (`vergil-project`,
@@ -217,9 +219,13 @@ schedule, and that workflow is enabled. Where an org has no caller, this epic
 adds one. A caller in an org other than vergil-project takes the cross-org
 form of `logical-minds-foundry/.github`'s `epic-sweep.yml`, which passes the
 App keys by name in an explicit `secrets:` map: `secrets: inherit` passes
-nothing to a reusable workflow in another org. Where the caller is disabled, it is re-enabled. Re-enabling a workflow, and
-setting an org's `automation` environment secrets and its `VRG_AUTOMATION_APP`
-and `VRG_TRUSTED_AUTHORS` variables, are human steps.
+nothing to a reusable workflow in another org. Each configured org's Epic Sweep
+is checked to be `active`, and a human re-enables one found disabled. At
+planning time `mq-rest-admin-project`'s was `disabled_inactivity` (no run since
+2026-09-01); it has since been re-enabled and runs green daily. Re-enabling a
+workflow, the setup checks (step 2), setting an org's `automation` environment
+secrets and its `VRG_AUTOMATION_APP` and `VRG_TRUSTED_AUTHORS` variables, and
+the releases are human steps.
 
 1. **vergil-actions:** the reconcile step also sets `VRG_AUTOMATION_APP`, and
    `docs/site/docs/workflows/ops-epic-sweep.md` lists it in the step's
@@ -228,13 +234,21 @@ and `VRG_TRUSTED_AUTHORS` variables, are human steps.
    it resolves `automation`, and the flag still authorizes `--close`. An unset
    variable reaches the step as an empty string, which the released tooling
    rejects with an error before the flag is checked, so that org's sweep stops
-   closing.
+   closing. The job's verify step, added by vergil-project/.github#1494, already
+   fails on an unset variable in every org that has a sweep. This step still
+   needs the variable, because the reconcile step runs in its own process and
+   the `--close` gate reads the variable there. Green runs in
+   vergil-project, logical-minds-foundry and mq-rest-admin-project show their
+   variable is set and verifies. mnemosys-project has no sweep yet and is the
+   org that step 2's checks cover in full.
 2. **vergil-actions release** moves `v2.1`. Before it, every configured org
    has an enabled sweep caller, and its variables and App keys pass the
-   tooling's own checks: `vrg-trusted-authors check --org <org>` and
-   `vrg-trusted-authors app-secrets --org <org>` both exit 0, run by the human
-   (reading org variables needs a human identity). After it, a sweep run with `VRG_AUTOMATION_APP` set succeeds in
-   every configured org.
+   tooling's own checks. The human runs `vrg-trusted-authors check` and
+   `vrg-trusted-authors app-secrets` once each, with no `--org`: each covers
+   every configured org, and both must exit 0 (reading org variables needs a
+   human identity; the agent identity is refused with exit 2). `--org <org>`
+   reruns confirm a fix for one org. After the release, a sweep run with
+   `VRG_AUTOMATION_APP` set succeeds in every configured org.
 3. **vergil-tooling:** §4.1 to §4.4, merged only after step 2.
 4. **vergil-tooling release** on the `v2.1` line.
 5. **Validation:** a sweep run on the released tooling completes `--close` as

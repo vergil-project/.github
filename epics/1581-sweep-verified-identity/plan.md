@@ -42,7 +42,12 @@ Zensical/Markdown docs (vergil-actions).
 - Rollout order is fixed (spec §5): vergil-actions change → its release and
   per-org check → vergil-tooling change → its release → validation →
   vergil-actions flag removal.
-- Releases and org-variable changes are human steps; agents never perform them.
+- Every PR, workflow changes included, is the agent's: the task's run pushes
+  and submits it with `vrg-submit-pr`. The human's steps are exactly: Task 3a's
+  setup and checks, the vergil-actions release before Task 3, the
+  vergil-tooling release before Task 5, the vergil-actions release before
+  Task 7, and the optional `workflow_dispatch` of a sweep (the agent's
+  `vrg-gh` refuses `workflow run`).
 - Public text stays at the mechanism level (security run).
 
 ## Review Focus
@@ -50,7 +55,8 @@ Zensical/Markdown docs (vergil-actions).
 1. **The test suite under CI.** CI exports `GITHUB_ACTIONS=true`; every
    `--close` test that patches `is_human` to `True` would then be refused.
    Expected: the suite passes with `GITHUB_ACTIONS=true` in the environment
-   (Task 4, Step 1 and its `conftest.py` change).
+   (Task 4, Step 1, a check; the existing `_hermetic_actions_env` fixture
+   already clears the variable).
 2. **An empty `VRG_AUTOMATION_APP`.** Expected: `--close` exits 1 with the
    "set but empty" message, no traceback (Task 4,
    `test_close_empty_automation_app_exits_1`).
@@ -127,6 +133,12 @@ checks.
   `VRG_AUTOMATION_APP: ${{ vars.VRG_AUTOMATION_APP }}` alongside the existing
   `GH_TOKEN`, `VRG_TRUSTED_AUTHORS` and `VRG_EPIC_SWEEP: "1"`.
 
+Since planning, vergil-project/.github#1494 added a "Verify the token is the
+automation App" step to the `epic-sweep` job (`vrg-whoami --mode` with
+`VRG_AUTOMATION_APP`), so the `epic-sweep` job already verifies its token. This task is
+still needed: that step runs in its own process, and the `--close` gate reads
+the variable in the reconcile step.
+
 - [ ] **Step 1: Add the variable to the step's `env:`**, after
   `VRG_TRUSTED_AUTHORS`, with a comment naming `vrg-epic-audit`'s verified
   automation identity (vergil-tooling `lib/automation_identity`). Keep
@@ -140,8 +152,9 @@ checks.
   pass, including `actions/ops/github-config/tests/automation-env.test.sh` and
   `actions/shared/setup/vergil/tests/trusted-authors-env.test.sh`.
 - [ ] **Step 4: Commit** with `vrg-commit --type ci --scope ops-epic-sweep`.
-  The push touches `.github/workflows/**`, so GitHub refuses the agent push;
-  report-ready records the state and the human's `vrg-submit-pr` pushes it.
+  The push touches `.github/workflows/**`, which the user App's
+  `workflows: write` permission allows, so this task's run pushes and submits
+  its own PR with `vrg-submit-pr`, as `issue-implement` does.
 
 ### Task 2b: Give mnemosys-project an epic sweep (mnemosys-project/.github)
 
@@ -167,8 +180,9 @@ checks.
 - [ ] **Step 2: Validate.** Run `vrg-container-run -- vrg-validate` in
   `mnemosys-project/.github`. Expected: pass.
 - [ ] **Step 3: Commit** with `vrg-commit --type ci --scope epic-sweep`. The
-  push touches `.github/workflows/**`, so the human's `vrg-submit-pr` pushes
-  it, as in Task 2.
+  push touches `.github/workflows/**`, which the user App's `workflows: write`
+  permission allows, so this task's run pushes and submits its own PR with
+  `vrg-submit-pr`, as `issue-implement` does.
 
 ### Task 3a: Set up every configured org's sweep (deployment)
 
@@ -177,25 +191,28 @@ Filed with `vrg-issue-create --kind deployment --blocked-by <Task 2>
 
 - **Preconditions:** Task 2 and Task 2b are merged.
 - **Human-run steps (need a human identity):**
-  - Re-enable any configured org's Epic Sweep workflow that is disabled. At
-    planning time `mq-rest-admin-project/.github`'s was `disabled_inactivity`
-    (no run since 2026-09-01).
+  - Check that every configured org's Epic Sweep workflow is `active`, and
+    re-enable one found disabled. At planning time
+    `mq-rest-admin-project/.github`'s was `disabled_inactivity` (no run since
+    2026-09-01); it has since been re-enabled and runs green daily.
   - For each configured org, confirm that its org-level `VRG_AUTOMATION_APP`
     and `VRG_TRUSTED_AUTHORS` variables are set and non-empty, and that its
     `.github` `automation` environment holds `APP_CLIENT_ID` and
     `APP_PRIVATE_KEY`. Set up whatever is missing. `mnemosys-project` is new
     to the sweep, so check it in full.
-  - For each configured org, run `vrg-trusted-authors check --org <org>` and
-    `vrg-trusted-authors app-secrets --org <org>`, and record each exit code
+  - Run `vrg-trusted-authors check` and `vrg-trusted-authors app-secrets`,
+    each once with no `--org`: each covers every configured org, and the agent
+    identity is refused (exit 2), so the human runs them. Record each exit code
     in the result comment. Both must exit 0; on any other exit, set up what
-    they report missing and run them again.
+    they report missing and run them again. A `--org <org>` rerun confirms a
+    fix for one org.
 - **Procedure:** list the configured orgs from the trusted-authors
   configuration (`vrg-trusted-authors`). For each, `vrg-gh workflow list
   --repo <org>/.github --all` shows Epic Sweep in the `active` state, and the
   human's recorded exit codes for both checks are 0.
-- **Acceptance:** every configured org has an active Epic Sweep, and
-  `vrg-trusted-authors check` and `vrg-trusted-authors app-secrets` exit 0
-  for it.
+- **Acceptance:** every configured org has an active Epic Sweep, and the
+  human's single run of each of `vrg-trusted-authors check` and
+  `vrg-trusted-authors app-secrets`, without `--org`, exits 0.
 
 ### Task 3: Release vergil-actions and confirm every configured org (deployment)
 
@@ -211,7 +228,8 @@ Filed with `vrg-issue-create --kind deployment --blocked-by <Task 3a>`.
 - **Human-run steps (need a human identity):** the vergil-actions release that
   moves `v2.1`.
 - **Procedure:** for each configured org, take the first `epic-sweep` run
-  after the release (scheduled, or `workflow_dispatch` by the human). Confirm
+  after the release (scheduled, or an optional `workflow_dispatch` by the
+  human). Confirm
   that its `epic-sweep` and `report` jobs both succeeded. Any difference in
   how `--close` behaves under the `automation` mode (spec §7) is filed as a
   vergil-tooling task under this epic, and Task 4 is made blocked by it, so
@@ -227,7 +245,6 @@ Filed with `vrg-issue-create --kind deployment --blocked-by <Task 3a>`.
 - Modify: `src/vergil_tooling/bin/vrg_epic_audit.py` (gate at the `if
   args.close …` block; remove `_SWEEP_ENV` and `_automated_sweep`)
 - Modify: `src/vergil_tooling/bin/vrg_security_record.py` (`_list`)
-- Modify: `tests/vergil_tooling/conftest.py` (`_hermetic_identity`)
 - Test: `tests/vergil_tooling/test_identity_mode.py`,
   `tests/vergil_tooling/test_vrg_epic_audit.py`,
   `tests/vergil_tooling/test_vrg_security_record.py`
@@ -241,14 +258,14 @@ Filed with `vrg-issue-create --kind deployment --blocked-by <Task 3a>`.
   `is_automation`; `automation_identity.AutomationIdentityError`.
 - Produces: `identity_mode.agent_indicated() -> bool`, for #593.
 
-- [ ] **Step 1: Make the suite hermetic for `GITHUB_ACTIONS`.** In
-  `_hermetic_identity`, add `monkeypatch.delenv("GITHUB_ACTIONS",
-  raising=False)` beside the other identity variables, with a comment that the
-  `--close` gate and the `--details` refusal read it. A test that needs it sets
-  it itself. Run `vrg-container-run -- env GITHUB_ACTIONS=true pytest
-  tests/vergil_tooling -q`, which sets it inside the container as CI does
-  (`vrg-container-run` does not forward a host `GITHUB_ACTIONS`). Expected:
-  the same result as without the variable.
+- [ ] **Step 1: Check the suite under `GITHUB_ACTIONS=true`.** The autouse
+  `_hermetic_actions_env` fixture in `tests/vergil_tooling/conftest.py` already
+  clears `GITHUB_ACTIONS` for every test (vergil-project/vergil-tooling#5279),
+  and a test that needs the variable sets it itself. Run `vrg-container-run --
+  env GITHUB_ACTIONS=true pytest tests/vergil_tooling -q`, which sets it inside
+  the container as CI does (`vrg-container-run` does not forward a host
+  `GITHUB_ACTIONS`). Expected: the same result as without the variable. This
+  step changes no file.
 - [ ] **Step 2: Write the failing predicate tests** in `test_identity_mode.py`,
   class `TestAgentIndicated`. The module manages its own signals; use its
   existing helpers and `_GRAPHQL` / `_viewer`:
@@ -299,11 +316,11 @@ Filed with `vrg-issue-create --kind deployment --blocked-by <Task 3a>`.
     `is_automation` patched `False`, so rc is 1 and `close_drift` is not
     called
 - [ ] **Step 6: Rewrite the sweep-path tests (spec §4.3).** Every test that sets
-  `VRG_EPIC_SWEEP=1` to pass the gate (on develop at planning time:
+  `VRG_EPIC_SWEEP=1` to pass the gate (every test that
+  `vrg-git grep -n VRG_EPIC_SWEEP -- tests` lists, among them
   `test_close_allowed_for_scheduled_sweep`, `test_close_sweep_also_drains_adhoc`,
-  `test_close_runs_trusted_checks` and the tests near lines 1262, 1301, 1324,
-  1403 and 1426, and the shared helper `_run_close_with_an_outsider_close`
-  near line 1497) instead runs with
+  `test_close_runs_trusted_checks`, and the shared helper
+  `_run_close_with_an_outsider_close`) instead runs with
   `patch(f"{_MOD}.identity_mode.is_automation", return_value=True)` and
   `patch(f"{_MOD}.identity_mode.is_human", return_value=False)`. The flag
   goes. The `is_human=False` patch shuts the human half, so the automation
@@ -402,8 +419,9 @@ Filed with `vrg-issue-create --kind validation --blocked-by <Task 4>`.
 - [ ] **Step 3: Validate and commit.** Run `vrg-container-run --
   vrg-validate`. Expected: pass, and `vrg-git grep -n VRG_EPIC_SWEEP` prints
   nothing outside past release notes. Commit with `vrg-commit --type ci
-  --scope ops-epic-sweep`. The push touches `.github/workflows/**`, as in
-  Task 2.
+  --scope ops-epic-sweep`. The push touches `.github/workflows/**`, which the
+  user App's `workflows: write` permission allows, so this task's run pushes
+  and submits its own PR with `vrg-submit-pr`, as `issue-implement` does.
 
 ### Task 7: Release vergil-actions without the sweep flag (deployment)
 
@@ -428,3 +446,32 @@ Filed with `vrg-issue-create --kind deployment --blocked-by <Task 6>`.
   vergil-tooling that still describes the old gate.
 - **Task 9** (vergil-project/.github#1583): the retrospective, with
   `epic-retrospective`, once every other task is closed.
+
+## Evolution during execution
+
+- **2026-11-28: rebased onto epic 1384 and the changes since planning (Task 1b,
+  vergil-project/.github#1875).** This epic was planned before agents submitted
+  their own PRs. vergil-project/.github#1384 now has them submit and finalize
+  PRs into `develop`, and the user App holds `workflows: write`, so a push that
+  touches `.github/workflows/**` is no longer refused. Tasks 2, 2b and 6 were
+  reworded: the task's run pushes and submits its own PR, and no human pushes
+  it. Releases stay human steps. The human's steps are listed in Global
+  Constraints: Task 3a's setup and checks, the releases before Tasks 3, 5 and 7,
+  and the optional `workflow_dispatch`. mq-rest-admin-project's Epic Sweep,
+  `disabled_inactivity` at planning time, was re-enabled and now runs green
+  daily, so Task 3a checks every configured org's sweep is `active` and
+  re-enables only one found disabled. vergil-project/.github#1494 added a
+  per-job token verification step to the `epic-sweep` job. Task 2 is still
+  needed, because that step runs in its own process and the `--close` gate
+  reads the variable in the reconcile step. The setup checks,
+  `vrg-trusted-authors check` and `vrg-trusted-authors app-secrets`, are
+  human steps, and the agent identity is refused (exit 2). Each runs once with
+  no `--org`, and `--org` reruns confirm a fix. Task 4 Step 1 is done:
+  vergil-project/vergil-tooling#5279 added the autouse `_hermetic_actions_env`
+  fixture, so the conftest change is dropped and Step 1 is a check. Task 4
+  Step 6 finds the sweep-path tests by searching for `VRG_EPIC_SWEEP` under
+  `tests`, not by line number. The rollout order, the gate and the task list
+  are unchanged. The spec §5, this plan, the epic body's Scope and the bodies
+  of vergil-project/vergil-actions#1422, #1423 and #1425,
+  mnemosys-project/.github#131 and vergil-project/vergil-tooling#5133 were
+  edited in place by this task, before any implementation task started.
