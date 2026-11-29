@@ -89,7 +89,7 @@ the spec, the plan and five task bodies in place, as epic 1609 did for its
 rebase onto #1384, and logged it as the first Evolution entry. Besides the
 boundary, the rebase caught four changes on the ground since planning:
 
-- mq-rest-admin-project's sweep, disabled at planning time, was running again.
+- One org's sweep, disabled at planning time, was running again.
 - Epic vergil-project/.github#1494 had added a per-job check that the App token
   verifies.
 - Task 4's first step, making the suite hermetic for `GITHUB_ACTIONS`, had
@@ -100,14 +100,13 @@ The task list itself did not change. What changed was who did each step:
 every PR became the agent's, and the human's part shrank to the releases and
 the setup checks.
 
-The second change came from live data. The human's `vrg-trusted-authors
-app-secrets` run for Task 3a found findings in one configured org, one that
-was outside #1384's scope and carries its accepted risk. That org's sweep was
-green and passed the token verification, so it did not block this epic. By
-ruling N0.2, the human narrowed Task 3a's acceptance with a scope change on
-vergil-project/vergil-actions#1423. That org's findings were counted rather
-than fixed, and are tracked in mq-rest-admin-project/.github#61. The plan
-record (vergil-project/.github#1899) logged this and one smaller correction:
+The second change came from live data. Task 3a's human-run setup checks
+turned up a known exception, one already covered by the risk the human
+accepted in #1384. It did not affect the sweep, which was green everywhere and
+passed the token verification. By ruling N0.2, the human narrowed Task 3a's
+acceptance with a scope change on vergil-project/vergil-actions#1423: the
+exception is tracked separately, not fixed in this epic. The plan record
+(vergil-project/.github#1899) logged this and one smaller correction:
 the plan said Task 6 edits the workflow page's "Behavior step 3", but the flag
 was in item 4 of that list.
 
@@ -125,11 +124,10 @@ order and the validation steps ran as planned.
   plan written during another epic that changes the same boundary should
   expect this, and check that epic's state before execution starts.
 - **The live checks earned their place.** The two setup checks and the
-  per-org validation runs found what no document did: the state of an
-  out-of-scope org. The plan said "every configured org, none excluded" but
-  did not reconcile that with an earlier epic's accepted risk for some of
-  those orgs. Next time, a plan that sets a fleet-wide acceptance should list
-  any accepted risk it inherits.
+  per-org validation runs found what no document did. The plan said "every
+  configured org, none excluded" but did not reconcile that with risk an
+  earlier epic had already accepted. Next time, a plan that sets a
+  fleet-wide acceptance should list any accepted risk it inherits.
 - **Reference code by search, not by line or step number.** Both plan
   corrections were positional: line numbers that drifted, and a step number
   that was an item number. The rebase replaced the line numbers with the
@@ -150,12 +148,11 @@ order and the validation steps ran as planned.
 
 ## 3. Compromises & tradeoffs
 
-- **Task 3a was accepted with one org's findings open.** The spec's goal of
-  every configured org passing the tooling's setup checks was met for three
-  orgs. The fourth was accepted under #1384's existing ruling, and its fix is
-  a separate, private item (mq-rest-admin-project/.github#61). Fixing it
-  mid-epic would have meant renovating that org's App-key setup with its
-  cross-org callers unchecked.
+- **Task 3a was accepted with a known exception.** The spec's goal of every
+  configured org passing the tooling's setup checks was met apart from one
+  exception already covered by #1384's ruling. It is tracked as a separate,
+  private item. Fixing it mid-epic would have been unplanned work outside this
+  epic's scope.
 - **The validation showed the gate, not a close.** Tasks 3, 5 and 7 confirmed
   that each sweep passed the `--close` gate as the verified automation
   identity and finished green. Task 3's runs found no drift to close. No run
@@ -184,7 +181,7 @@ Raised during execution:
 
 | Problem | Outcome |
 | --- | --- |
-| One configured org's App keys are not set up as in the others (security: 1 finding, ruled `record`) | **Filed:** mq-rest-admin-project/.github#61, with a private advisory |
+| Security: 1 finding | Ruled `record`: **filed** as a private security record |
 | mnemosys-project's new sweep has not yet started on its schedule: every run since it was added was dispatched by hand | **Filed:** mnemosys-project/.github#138, an intake item to confirm the schedule fires (related: vergil-project/.github#1603, the run watcher) |
 | No validation run closed an issue under the new gate (§3) | **Dropped** by the human: the gate's authorization is what the epic changed, the close code is unchanged, and a failed sweep reaches the operations queue under vergil-project/.github#1494 |
 | The VM's image store filled with per-branch images that prune cannot free | **Found:** vergil-project/.github#235 (accumulating side-effect data); the disk itself was doubled |
@@ -195,5 +192,4 @@ Raised during execution:
 - vergil-project/.github#593, the wider identity-mode review, can now adopt
   `identity_mode.agent_indicated()`. The planning issue's hand-off comment on
   #593 names the inline copies of the fail-closed check to move onto it.
-- mq-rest-admin-project/.github#61: bring that org's automation App setup in
-  line with the other orgs.
+- The private security record above, filed during Task 3a.
