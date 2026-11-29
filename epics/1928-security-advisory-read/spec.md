@@ -69,8 +69,8 @@ the tool repeating the wrong advice.
   deleted ID, or an advisory this identity's listing leaves out. The note
   does not say which, and sends the agent to a token instead of to the ID
   and the human. `vrg-security-record show` finds an advisory through the
-  same listing, and refuses one it does not return ("does not exist in
-  <home>"), so `show` cannot read an advisory this note names. The advice
+  same listing, and refuses one it does not return (`does not exist in
+  <home>`), so `show` cannot read an advisory this note names. The advice
   is stated in the note itself, in the `queue_view.py` module docstring, in
   the prose and the quoted note of `docs/site/docs/guides/security-records.md`,
   and in the quoted note of `docs/site/docs/reference/dev/security-record.md`;
