@@ -429,3 +429,44 @@ documents are history and are not edited.
   retrospective`, title `Retrospective: pr-repair-rename`). Blocked by the
   documentation review. Authored with `epic-retrospective`; its merge
   closes the epic.
+
+## Evolution during execution
+
+### 2026-11-29: the start condition waived, withdrawn and waived again
+
+**Why.** Spec §7.5 deferred implementation until epic #1823 closed,
+because #1823's plugin tasks were editing `skills/pr-watch/SKILL.md`. At
+14:26 UTC #1823's code tasks (vergil-project/vergil-claude-plugin#1570,
+vergil-project/vergil-tooling#5505) were closed, and the human waived the
+condition. A minute later they withdrew the waiver, because #1823's
+documentation review (vergil-project/vergil-claude-plugin#1437) still
+touched the skill's docs. The task runs were stopped before they made any
+change. At 14:58, with that review merged and only #1823's retrospective
+left, the human waived the condition again. The rulings are recorded in
+the epic's comments.
+
+**What changed.** Tasks 2–5 started at 14:58 instead of after #1823
+closed (it closed at 15:05). Task 5 treated #1823's documents as history
+and did not edit them. The documentation review also checked that #1823's
+retrospective brought no `pr-watch` text back into forward-looking
+documents.
+
+### 2026-11-29: Task 5's open-issue search found seven issues
+
+Alignment (A1.6) dropped the plan's list of open issues that name the
+skill, in favour of a search at task time. That search found seven:
+vergil-project/vergil-claude-plugin#1452 and #1587,
+vergil-project/vergil-tooling#5208 and #5528, and
+vergil-project/.github#1568, #1647 and #1904. Each got the new-name
+comment; the bodies stay as history.
+
+### 2026-11-29: the documentation review reworded more watcher framing
+
+The framing check passed after Tasks 2–5. Reading each line that names
+`pr-repair`, however, found seven more lines in
+`skills/epic-implement/SKILL.md` and `docs/site/docs/skills/index.md`
+that called the skill a watcher. Its merge review found one more ("fixed
+or watched"). All were fixed in vergil-project/vergil-claude-plugin#1597.
+By ruling, the "Submit and watch to the merge" heading and its wording
+stay: they name `issue-implement`'s own submit step, where
+`vrg-finalize-pr` watches the PR.
