@@ -151,6 +151,10 @@ Spec §6.1.
   count. Change the module docstring's sentence (lines 35–36) to the same
   advice.
 - [ ] **Step 4: Run the tests again.** Same command; expected: all pass.
+- [ ] **Step 4a: Refactor.** Build the count-dependent words in one place,
+  not as two string literals, and check the module and `AdvisoryHold`
+  docstrings in `queue_view.py` against the new note. Run the tests again;
+  expected: all pass.
 - [ ] **Step 5: Docs.** In `security-records.md`, replace "Re-run with a
   token that can read the repository's advisories, or have the human check
   the advisory" with what the listing miss means and the same two actions,
@@ -175,8 +179,7 @@ Spec §6.2.
 - Produces: one template line saying, in substance: a security item's
   private advisories are read with `vrg-security-record show
   <GHSA-id|owner/repo#N>`, and an agent never concludes that an advisory is
-  unreadable without running it. Task 5 checks for this line, copied from
-  the released template.
+  unreadable without running it.
 
 - [ ] **Step 1: Add the line** to the template. Its place is the builder's
   call (spec §8); a short `## Security advisories` section, or a line under
@@ -219,12 +222,19 @@ Blocked by Task 2. Spec §6.3.
 - [ ] **Step 2: The failure rule**, in that bullet: if `show` refuses, or
   reports advisories `not shown:`, relay its message as it is and hand that
   advisory to the human; never read a refusal as "unreadable" or "gone", and
-  never call an advisory unreadable without having run `show`.
+  never call an advisory unreadable without having run `show`. A "does not
+  exist" refusal means the advisory listing does not return the advisory:
+  check its GHSA ID, then hand it to the human.
 - [ ] **Step 3: `epic-review`'s held-item passage.** Replace its last
   sentence: an advisory that cannot be read is one the listing does not
   return; the item's paragraph says to check its GHSA ID and have the human
-  check the advisory, never to re-read it with another token.
-- [ ] **Step 4: `epic-create`.** Step 10's second bullet quotes Task 2's
+  check the advisory, never to re-read it with another token, and never
+  proof that the advisory does not exist.
+- [ ] **Step 4: `epic-create`.** In step 0's security run, before the
+  brainstorm: read the planning issue's advisories with
+  `vrg-security-record show <owner>/<repo>#<M>`, the details kept in the
+  terminal under the public-wording rule, with Step 2's failure rule. Then
+  step 10's second bullet quotes Task 2's
   note and gives its two actions in place of "re-run with such a token";
   remove "(reading the advisories needs Repository security advisories
   access on the org's `.github`)". The planning-state rule, and its wording
@@ -234,7 +244,10 @@ Blocked by Task 2. Spec §6.3.
   show <owner>/<repo>#<N>` before designing the fix, the details kept out of
   commits, the PR and all public text under the skill's existing security
   rules, with Step 2's failure rule. The label is the trigger, since
-  `retarget` labels every fix task.
+  `retarget` labels every fix task. In `### The rule`, extend the
+  security-fix exception to the fix of a `security`-labelled task: the
+  driver makes it itself, under the driver-work marker, and never passes the
+  advisory's details to the writer.
 - [ ] **Step 6: The search.** In the worktree, `vrg-git grep -n -i -e
   "re-run with a token" -e "security advisories access" -- .
   ':!CHANGELOG.md' ':!releases/'` prints nothing. In the vergil-tooling

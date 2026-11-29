@@ -140,16 +140,23 @@ the fleet through the nightly update once vergil-tooling is released.
   listing does not return is one to check by its ID and hand to the human,
   never one to re-read with another token, and never proof that the
   advisory does not exist.
-- **`epic-create`.** The advisory hold passages follow the new note, and the
-  claim that reading needs Repository security advisories access is removed.
-  The planning-state rule itself (what holds an item) is unchanged.
+- **`epic-create`.** In a security run, read the planning issue's
+  advisories with `vrg-security-record show <owner>/<repo>#<M>` before the
+  brainstorm, the details staying in the terminal and out of every public
+  text under the public-wording rule, with the failure rule of §7. The
+  advisory hold passages follow the new note, and the claim that reading
+  needs Repository security advisories access is removed. The
+  planning-state rule itself (what holds an item) is unchanged.
 - **`issue-implement`.** For a `security`-labelled task, read its
   advisories with `vrg-security-record show <owner>/<repo>#<N>` before
   designing the fix. The label is the trigger: `retarget` labels every fix
   task it hands an advisory to, and a tracked task without the label is a
   broken pair, which `vrg-security-record sync` reports. The details stay
   in the terminal and out of commits, the PR and every other public text,
-  under the skill's existing security rules.
+  under the skill's existing security rules. The task's fix falls under the
+  driver's existing security-fix exception: the driver makes it itself,
+  under the driver-work marker, and never passes the advisory's details to
+  the writer.
 
 The plugin text quotes the tool's note, so the plugin change lands after the
 tooling change merges.
