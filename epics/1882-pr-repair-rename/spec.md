@@ -47,7 +47,10 @@ its guards) is sound and is not redesigned.
   recorded test fixtures (such
   as the commit message in
   `tests/vergil_tooling/fixtures/pr_provenance/own_pr_merge_close_next_second.json`)
-  keep the old name: they record what was true when written.
+  keep the old name: they record what was true when written. So do this
+  epic's own documents (`epics/1882-pr-repair-rename/`), which name the old
+  name on purpose, and the bodies of existing issues (§7.4 comments on the
+  open ones instead).
 
 ## 4. Anti-goals
 
@@ -80,12 +83,13 @@ its guards) is sound and is not redesigned.
   the site docs (`guides/account-setup.md`, `guides/git-workflow.md`,
   `reference/cli-tools-overview.md`, `reference/dev/finalize-pr.md`).
 - **docs:** `docs/site/docs/management/tools-and-skills.md`.
-- **.github:** the documents of two open epics prescribe plugin skill text
-  not yet written: `epics/1818-epic-repo-ownership/plan.md` (a submit step
-  that watches each PR "with `pr-watch` on a failure") and
-  `epics/1823-model-tiering/` (whose plan names `skills/pr-watch/SKILL.md`
-  and `pr-watch` throughout, for plugin tasks still to land). Every other
-  epic whose documents name the skill is closed.
+- **.github:** the documents of open epic #1818 prescribe plugin skill
+  text not yet written: `epics/1818-epic-repo-ownership/plan.md` (a submit
+  step that watches each PR "with `pr-watch` on a failure") and its
+  `spec.md`. Epic #1823 (`epics/1823-model-tiering/`) also names the skill,
+  but this epic is implemented only after #1823 closes (§7.5), so its
+  documents are then a closed epic's history. Every other epic whose
+  documents name the skill is closed.
 
 Several of the plugin's references describe the skill as the watcher, not
 only by name: `issue-implement`'s description ("pr-watch's watch
@@ -179,13 +183,19 @@ is closed), so the repos' changes need no order.
 ### 7.4 .github
 
 - In the documents of every epic that is still open when the task runs
-  (#1818 and #1823 today, found again with `vrg-git grep pr-watch` over
-  `epics/`), replace `pr-watch` with `pr-repair` in the text that
-  prescribes work still to come, and reword any watcher framing there as
-  §7.1 does. Text recording what has already happened in those documents
-  keeps the old name.
+  (#1818 today, found again with `vrg-git grep pr-watch` over `epics/`),
+  replace `pr-watch` with `pr-repair` in the text that prescribes work
+  still to come, and reword any watcher framing there as §7.1 does. Text
+  recording what has already happened in those documents keeps the old
+  name.
+- Comment on each open issue in the four repos whose body names
+  `pr-watch`, giving the new name; the body itself stays as history (§3).
 
 ### 7.5 Order, release and deployment
+
+Implementation starts only once epic #1823 is closed: its plugin tasks
+edit `skills/pr-watch/SKILL.md`, and starting after them means no
+in-flight work brings the old name back.
 
 The four changes are independent and may merge in any order. Each repo's
 next ordinary release ships its change; nothing downstream needs either

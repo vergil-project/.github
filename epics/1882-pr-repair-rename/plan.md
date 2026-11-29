@@ -16,8 +16,9 @@ watcher.
 
 **Architecture:** one rename task per repo, each moving that repo's code,
 tests and docs in one PR, plus one `.github` task for the open epics'
-documents. The four tasks are independent and land in any order (spec
-§7.5). The documentation review then sweeps all four repos for anything
+documents. Implementation starts only once epic
+vergil-project/.github#1823 is closed (spec §7.5). The four tasks are
+independent and land in any order. The documentation review then sweeps all four repos for anything
 missed, and the retrospective closes the epic.
 
 **Tech Stack:** Markdown skills and Zensical site docs
@@ -107,10 +108,10 @@ likely to bite first. Each is pinned in the task that owns it.
    `skills/index.md#pr-watch`, has to change with it. Pinned in Task 2 by
    the completeness grep, which matches the anchor text.
 5. **New `pr-watch` text landing after a rename task merges**, from an
-   in-flight PR of another epic (#1823's plugin tasks name
-   `skills/pr-watch/SKILL.md`), or an open issue whose body tells its
-   implementer to use `pr-watch` (vergil-claude-plugin#1452 today).
-   Pinned in Task 5's issue comments and in the documentation review,
+   in-flight PR of another epic, or an open issue whose body tells its
+   implementer to use `pr-watch`. Starting only after #1823 closes removes
+   the known in-flight source (spec §7.5). Pinned in Task 5's issue
+   comments and in the documentation review,
    which re-runs every completeness grep against `origin/develop` and the
    open-issue search.
 
@@ -319,7 +320,9 @@ Spec §7.2. Only text changes; no tool's behaviour does.
   "the agent's `pr-watch` handles it").
 
 - [ ] **Step 6: Run the checks.** The completeness grep (Global
-  Constraints) prints nothing; the fixture file
+  Constraints) prints nothing; the framing check (Global Constraints)
+  prints only history lines, and each line naming `pr-repair` reads as
+  repair; the fixture file
   `tests/vergil_tooling/fixtures/pr_provenance/own_pr_merge_close_next_second.json`
   still names `pr-watch` (unchanged, as history); `vrg-container-run --
   vrg-validate` is green.
@@ -337,7 +340,9 @@ hit).
 - [ ] **Step 1: Rename the line** to `pr-repair`, describing the skill as
   repair if the line describes it.
 - [ ] **Step 2: Run the checks.** The completeness grep prints nothing;
-  `vrg-container-run -- vrg-validate` is green.
+  the framing check (Global Constraints) prints nothing that describes the
+  skill, and the renamed line reads as repair; `vrg-container-run --
+  vrg-validate` is green.
 - [ ] **Step 3: Commit.** `vrg-commit --type docs`.
 
 ### Task 5: Rename the skill in the open epics' documents (.github)
@@ -345,8 +350,9 @@ hit).
 Spec §7.4.
 
 **Files:** Modify the documents of each epic still open when the task
-runs: today `epics/1818-epic-repo-ownership/plan.md` and `spec.md`, and
-`epics/1823-model-tiering/plan.md` and `spec.md`.
+runs: today `epics/1818-epic-repo-ownership/plan.md` and `spec.md`.
+Epic #1823 is closed before this epic starts (spec §7.5), so its
+documents are history and are not edited.
 
 - [ ] **Step 1: Find the open epics.** List the epics whose documents name
   the skill, and keep those still open:
@@ -374,12 +380,14 @@ runs: today `epics/1818-epic-repo-ownership/plan.md` and `spec.md`, and
 
 - [ ] **Step 3: Run the checks.** Every remaining `pr-watch` hit in an open
   epic's documents is history, and the PR's report-ready notes list each
-  one kept, with its reason. `vrg-container-run -- vrg-validate` is green.
+  one kept, with its reason. The framing check (Global Constraints), run
+  over the open epics' documents, prints only history lines, and each
+  line naming `pr-repair` reads as repair. `vrg-container-run --
+  vrg-validate` is green.
 
 - [ ] **Step 4: Comment on the open issues that name the skill.** Their
   bodies stay as they are (history); a comment tells their implementers
-  the new name. List them, re-run at task time (vergil-claude-plugin#1452,
-  #1437, vergil-tooling#5208, .github#1568 and #1647 today):
+  the new name (spec §7.4). List them with this search, run at task time:
 
   ```bash
   for r in vergil-claude-plugin vergil-tooling docs .github; do
