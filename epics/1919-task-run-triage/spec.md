@@ -149,6 +149,11 @@ and never from the branch under review. A Tier B citation names one of
 those principles; general best practice is not a citation, and an item
 that rests on it is Tier C.
 
+**Tiers A and B cover only changes the writer made.** An item that
+reports a problem the writer left untouched (a bug in a test fake or helper
+it was not asked to change, say), or that needs a follow-up issue, is
+Tier C, whatever category it names.
+
 **When unsure, Tier C.** An item the driver cannot place with confidence,
 or one that fits more than one tier, is Tier C. Stopping stays the default
 whenever the run cannot show an item settled.
@@ -178,7 +183,8 @@ classification of its own" with the triage of §5.1, and
   from the spec or plan: an item that would need such a citation is
   Tier C;
 - tiers each item, citing for a Tier B item the spec or plan section or the
-  engineering principle that settles it;
+  engineering principle that settles it; a spec or plan citation must bear
+  on this task's issue, as §5.4 limits the design sources;
 - records every item on the task issue with `vrg-non-review-item post`,
   with its tier (§5.7): Tier A and B items in a comment that does not ask
   for a ruling, Tier C items under `Awaiting a ruling`;
@@ -189,11 +195,26 @@ classification of its own" with the triage of §5.1, and
 
 The non-review gate of doctrine §1.7 keeps its rule (an item counts as
 settled only with a trusted author's ruling line on the issue). The gate's
-list of settling lines, in merge-review's "Non-review items first" (step 2)
-and doctrine §1.7, gains two entries beside `Human ruling:` and
-`Recorded:`: a Tier A item's record line and a Tier B item's driver ruling
-line. Merge-review's step 5 ("never decides an item itself") changes to
-match.
+list of settling lines, in merge-review's "Non-review items first" (step 2),
+in `issue-implement`'s checklist before `report-ready` and in doctrine §1.7,
+gains two entries beside `Human ruling:` and `Recorded:`: a Tier A item's
+record line and a Tier B item's driver ruling line. Merge-review's step 5
+("never decides an item itself") and the checklist's "with no
+classification of them" change to match.
+
+Doctrine §1.7 is amended in two more paragraphs, and `issue-implement`'s
+matching passage with them:
+
+- **"Scope changes":** a Tier B item settled by a cited spec or plan
+  passage, or by a named engineering principle, needs no human-posted
+  `Scope change`, even where it alters a form, command, step, location or
+  method the issue spells out. A Tier A item needs none either. Every
+  other ruling that settles a question the issue leaves open, or alters
+  what it spells out, still needs one.
+- **"Rulings":** a driver ruling line is a valid source of a ruling for a
+  Tier B item, and for nothing else. Every other ruling still comes only
+  from the human in the conversation or from `epic-implement`'s dispatch
+  prompt.
 
 ### 5.4 The merge reviewer
 
@@ -205,6 +226,12 @@ comments amend the scope. Its judgment of `out-of-scope` widens:
   caller fetches from the epic's home repo) ask for it. The plan's file
   lists and signatures express intent, not an exhaustive literal
   boundary.
+- The widening covers only the parts of the design sources that bear on
+  this task's issue: the plan's entry for the task, and the spec
+  requirements that issue implements. Work the design assigns to another
+  task (an open task in `epic_open_tasks`, or, on a batch PR, another
+  issue of the batch) stays `out-of-scope`, so task boundaries and the
+  plan's delivery order hold.
 - The engineering principles (§5.1), read from the task repo's base
   revision, are a scope source too, so a Tier B item the principles settle
   is checked against the same text the driver cited.
@@ -226,12 +253,20 @@ today.
 The design sources are read from `develop`, so the driver and the reviewer
 follow the spec and plan as they change during the epic. Because they
 widen scope (§5.4), a change to them carries the same weight as a scope
-change:
+change. The protected object is the epic's **design-source set**: the
+spec and plan links in the Documents section of an open epic's body, and
+the files they link.
 
-- **`vrg-submit-pr` refuses a PR whose commits change a published epic
-  spec or plan** (one already on the base branch) unless a human approval
-  of that exact change exists. `epic-create`'s docs PR only adds the files,
-  so it passes.
+- **A published spec or plan** is any file that an open epic's Documents
+  section links as its spec or plan, in any repo.
+- **`vrg-submit-pr` refuses a PR whose commits change a published spec or
+  plan** unless a human approval of that exact change exists.
+  `epic-create`'s docs PR only adds the files, and no open epic links them
+  yet, so it passes.
+- **`vrg-epic-docs set` refuses to change an open epic's spec or plan
+  link** unless a human approval of that exact change exists. The one
+  exception is `epic-create`'s first setting of the links at its handoff,
+  when the section still lists them as `pending`.
 - **The approval is made by a new human-run tool** in vergil-tooling,
   separate from `vrg-scope-change` and `vrg-ruling`, and posted from the
   human's own login under the same trust rule. The agent hands the human
@@ -286,6 +321,9 @@ ordering rule stands: draft only when no ruling exchange is open.
     human.
   - review: the merge review's `out-of-scope` and `defect` findings on the
     task, shown beside the Tier B count and not attributed to any item.
+    `tally` reads them from the machine-readable merge-review record,
+    which gains per-kind counts (`vrg-merge-review-close` computes them
+    from the run's result file), never from the closing comment's prose.
   - human: the human's rulings on Tier C items, counted by ruling word.
   - matched recommendation: how many of those rulings use the same ruling
     word as the item's recommendation.
@@ -301,7 +339,8 @@ Nothing acts on these numbers.
 - The security path (doctrine §1.6 and §2.7), end to end.
 - The merge review's items, IDs and channel.
 - The human's ruling on every Tier C item.
-- Human-posted scope changes for scope that is added or dropped.
+- Human-posted scope changes for every ruling outside Tier A and Tier B
+  (§5.3), scope added or dropped included.
 - Operational tasks.
 
 ## 6. Approaches
@@ -333,19 +372,28 @@ bundled scope change per task, not a new human-run bulk command.
 
 1. **vergil-tooling:** the tier, recommendation and headings on
    `vrg-non-review-item post`, and the `tally` subcommand; the human-run
-   approval tool and `vrg-submit-pr`'s check for changes to a published
-   spec or plan (§5.5); each with tests.
+   approval tool, `vrg-submit-pr`'s check for changes to a published spec
+   or plan, and `vrg-epic-docs set`'s check for changes to an open epic's
+   spec or plan links (§5.5); the per-kind counts on the merge-review
+   record that `vrg-merge-review-close` writes (§5.7); each with tests.
 2. **Release** of vergil-tooling (a human action), so the plugin can rely
    on the new options.
 3. **vergil-claude-plugin:** `agents/implementer.md`,
-   `skills/issue-implement` (triage and the design-source fetch),
+   `skills/issue-implement` (triage, the design-source fetch, its passage
+   matching doctrine §1.7's "Scope changes", and the settling lines of its
+   checklist before `report-ready`),
    `agents/task-runner.md`, `agents/merge-reviewer.md`, `skills/merge-review`
    (the scope, and the non-review gate's settling lines in "Non-review
    items first", steps 2 and 5), `skills/epic-implement` (the gate),
    `skills/epic-retrospective` (the roll-up) and
-   `docs/paad-review-doctrine.md` §1.7.
+   `docs/paad-review-doctrine.md` §1.7 (the non-review gate's settling
+   lines, "Scope changes" and "Rulings").
 4. **Documentation:** the versioned site docs in both repos that describe
    the writer's notes, the non-review items and the gate.
+
+The guard of §5.5 is released before, or together with, the widening of
+the merge reviewer's scope in §5.4: no plugin change that widens the scope
+lands before the vergil-tooling release that carries the guard.
 
 ## 8. Left to the builder
 
@@ -353,8 +401,8 @@ bundled scope change per task, not a new human-run bulk command.
 - The approval tool's name and command line, and what binds an approval to
   a change, within §5.5.
 - The exact record format for a tier and recommendation, the settled
-  items' heading, and the tally line's exact syntax, within §5.7 (fixed
-  and parseable).
+  items' heading, the merge-review record's per-kind counts, and the tally
+  line's exact syntax, within §5.7 (fixed and parseable).
 - How the tier rubric is worded in the skill, provided it keeps the
   categories of §5.1 and the "when unsure, Tier C" rule.
 - How the plan splits the plugin changes into reviewable PRs.
