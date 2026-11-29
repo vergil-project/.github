@@ -16,8 +16,10 @@ the PR.
 CI evidence report contract and is released first. vergil-tooling then turns
 BUILD on for Python, which turns on CI's `build` job through
 `vrg-ci-resolve`'s `build-enabled` output, with no workflow change. Unit tests
-and the two releases are the validation. There is no fixture run: live use on
-vergil-tooling's own next PR stands in for it (spec §6.3).
+and the two releases are the validation, and Task 4's own PR runs the new
+check through CI. There is no fixture run and no check of the released check
+in a consumer repo: a fault there first shows on a Python repo's next PR and
+is fixed forward (spec §6.3).
 
 **Tech Stack:** Python 3 and pytest (vergil-tooling), bash
 (`reports.sh` and `tests/reports.test.sh`), uv.
@@ -72,9 +74,11 @@ vergil-tooling's own next PR stands in for it (spec §6.3).
   `@v2.1`. A `v2.1` without `python/build` stages nothing for that leg, so
   the entry must be released, not only merged, first (spec §6.1).
 - **No fixture run.** The fixture-run rule would seed one on
-  `vergil-fixture-python-lib`. The spec drops it (§6.3): vergil-tooling's
-  next PR after Task 5 runs the released check end to end, and a fault found
-  there is fixed forward.
+  `vergil-fixture-python-lib`. The spec drops it (§6.3). Task 4's own PR
+  runs the check through CI, but vergil-tooling's CI installs vergil-tooling
+  from the PR's checkout, never from a release, so no task runs the released
+  check in a consumer repo. A fault in that path first shows on a Python
+  repo's next PR after Task 5, and is fixed forward.
 - **No groups.** The two code tasks are in different repos with a release
   between them.
 - **Filing.** Tasks 2–5 and the two bookends are filed at epic-create's
@@ -103,6 +107,8 @@ Spec §6.1.
   `report_files`, `report_tools`)
 - Modify: `actions/ci/evidence/reports/tests/reports.test.sh`
 - Modify: `docs/site/docs/actions/ci-evidence-reports.md`
+- Modify: `docs/site/docs/workflows/ci-quality.md` (the per-language
+  evidence table, around lines 144–153)
 
 **Interfaces:**
 
@@ -120,6 +126,13 @@ Spec §6.1.
   - In `old-release-expect-passes-without-transcripts` (around line 1449),
     drop the Python branch: every language, Python included, must pass
     `assert_ok_no_error`.
+  - Add `python` to the `for language in rust typescript` loop that names
+    the `old-release-${language}-build-stages-nothing` cases (around line
+    1420).
+  - Add `case_stage python-build-stages-the-build-transcript python build
+    "quality-build-1.0.log " quality-build.log quality-ruff.json` beside the
+    Rust and TypeScript `*-build-stages-the-build-transcript` cases (around
+    lines 590 and 597).
   - Add a case asserting `report_tools python build` prints
     `[{"name":"uv"}]` exactly, beside the existing per-entry tools cases.
 - [ ] **Step 2: Run them and see them fail.**
@@ -134,7 +147,8 @@ Spec §6.1.
 - [ ] **Step 4: Run the tests again.** Same command; expected: all pass.
 - [ ] **Step 5: Docs.** In `ci-evidence-reports.md`, change the same sentence
   (line 37) and add Python's build row to any per-language table that lists
-  the build entries.
+  the build entries. In `ci-quality.md`, add a `python` `build`
+  `quality-build.log`* `uv` row beside the Rust and TypeScript build rows.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
@@ -156,8 +170,9 @@ Blocked by Task 2. Spec §6.3 step 1.
      `vrg-git merge-base --is-ancestor <Task 2's merge commit> v2.1`, and the
      same against the attested `v2.1.<Z>` tag when there is no record. Each
      exits 0.
-- **Acceptance:** the record check passes, or the attestation is present and
-  both ancestry checks exit 0; the result names the release version.
+- **Acceptance:** the record check passes or the attestation is present, and
+  the `v2.1` ancestry check exits 0 (and the `v2.1.<Z>` one, on the
+  attestation path); the result names the release version.
 
 ### Task 4: BUILD on for Python (vergil-tooling)
 
@@ -170,7 +185,9 @@ Blocked by Task 3. Spec §6.2.
 - Test: `tests/vergil_tooling/test_languages.py`,
   `tests/vergil_tooling/test_vrg_ci_resolve.py`,
   `tests/vergil_tooling/test_vrg_validate.py`
-- Docs: `docs/site/docs/guides/validation-matrix.md` (line 22),
+- Docs: `docs/site/docs/guides/validation-matrix.md` (line 22, and the
+  paragraph at lines 237–246 that lists the BUILD languages, naming
+  `uv build`),
   `docs/site/docs/guides/ci-architecture.md` (lines 99, 148, 551),
   `docs/site/docs/reference/cli-tools-overview.md` (the "Rust and
   TypeScript" BUILD line, around 3575),
@@ -207,7 +224,10 @@ Blocked by Task 3. Spec §6.2.
     `read_record(tmp_path).passed == ("install", "build")`.
     `test_python_build_failure_fails_validate` (build rc 1) asserts rc 1,
     `not_passed == ("build",)` and `"1 of 1 build command(s) failed"` in the
-    output.
+    output. `test_check_build_nothing_to_run` moves to Go, as
+    `test_ci_resolve_build_enabled` does. Delete this file's
+    `_python_with_build` helper, which becomes a no-op, so its three callers
+    run on the real default.
 - [ ] **Step 2: Run them and see them fail.**
   Run: `vrg-container-run -- uv run pytest tests/vergil_tooling/test_languages.py tests/vergil_tooling/test_vrg_ci_resolve.py tests/vergil_tooling/test_vrg_validate.py -q`
   Expected: the new and changed tests fail; nothing else does.
@@ -227,8 +247,8 @@ Blocked by Task 3. Spec §6.2.
 - [ ] **Step 5: Docs.** Name Python beside Rust and TypeScript on each line
   listed under Files. In `ci-evidence-convention.md`: a Python `quality`
   (build) row (`uv`, `quality-build.log`) in the per-language report table
-  (around lines 323–325), a Python build-transcript entry beside the Rust
-  and TypeScript ones (`vrg-validate`, around the gating `uv build` run), and
+  (around lines 323–325), `quality-build-<ver>.log` in the Python
+  required-files table (around line 226), and
   Python in the paragraph at line 352. In the Python standards overview, a
   short paragraph on the BUILD check, as #4521 added to the Rust overview.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green, with the BUILD
@@ -240,7 +260,7 @@ Blocked by Task 3. Spec §6.2.
 Blocked by Task 4. Spec §6.3 step 2.
 
 - **Intro:** marks Task 4 released, so the check reaches every Python repo
-  and vergil-tooling's next PR runs it end to end (spec §6.3). The release's
+  (spec §6.3). The release's
   own install stage installs it; nothing is left over to deploy.
 - **Preconditions:** `vrg-release-record check
   vergil-project/vergil-tooling#<Task 4>` exits 0.
