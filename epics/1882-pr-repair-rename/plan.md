@@ -54,16 +54,21 @@ are to it.
 
   Task 5 replaces this with its own check (it keeps closed epics' text,
   this epic's documents and history inside open epics' documents).
-- **The framing check** catches watcher wording, including a phrase split
-  across a line break (`one watch$`). Run from the plugin worktree, every
-  line it prints must be history (excluded) or no longer describe the
-  skill:
+- **The framing check** catches the known watcher wording, including a
+  phrase split across a line break (`one watch$`). Run it from a repo's
+  worktree with the completeness check's exclusions (in `.github`, over the
+  open epics' documents Task 5 names); every line it prints must be history
+  or no longer describe the skill:
 
   ```bash
   vrg-git grep -n -i -E \
-    'watch procedure|post-(submit|PR) loop|PR watching|wait-and-report loop|one watch$' \
-    -- skills README.md docs ':!docs/specs' ':!docs/plans'
+    'watch procedure|post-(submit|PR) loop|PR watching|wait-and-report loop|one watch$|wait on (the open|a submitted) PR|until it auto-merges|(whose|second|run of the) watch|blocks on|monitors? (an open|the) PR' \
+    -- . ':!releases' ':!CHANGELOG.md' ':!docs/specs' ':!docs/plans' \
+    ':!tests/vergil_tooling/fixtures' ':!epics/archive'
   ```
+
+  A phrase list lags the prose, so a clean run is not proof: whoever runs
+  it also reads each line that names `pr-repair` and judges its framing.
 
 - **Framing** (§2, §7.1): a reference that says what the skill does leads
   with repair. It may say the skill waits on `vrg-pr-await` after a fix; it
@@ -233,11 +238,13 @@ Spec §7.1.
   d=$(sed -n 3p skills/pr-repair/SKILL.md)
   for t in 'watch' 'monitor' 'babysit' 'red check' 'conflict' 'fix' \
            're-enter' 'vrg-submit-pr' 'vrg-finalize-pr'; do
-    printf '%s ' "$t"; grep -q -i -w -F -- "$t" <<<"$d" && echo ok || echo MISSING
+    w=-w; [ "$t" = 're-enter' ] && w=
+    printf '%s ' "$t"; grep -q -i $w -F -- "$t" <<<"$d" && echo ok || echo MISSING
   done
   ```
 
-  `-w` keeps "watching" from passing for "watch". The framing check
+  `-w` keeps "watching" from passing for "watch"; `re-enter` is matched
+  without it, so "re-entering" passes. The framing check
   (Global Constraints) prints only history lines. Then set the old and new
   descriptions side by side (`vrg-git show
   origin/develop:skills/pr-watch/SKILL.md | sed -n 3p` against the new
@@ -402,7 +409,8 @@ runs: today `epics/1818-epic-repo-ownership/plan.md` and `spec.md`, and
   title `Documentation review: pr-repair-rename`). Blocked by Tasks 2–5.
   Re-run each repo's completeness grep against `origin/develop` in all four
   repos (Task 5's check for `.github`), the framing check (Global
-  Constraints) in the plugin, and Task 5 step 4's open-issue search,
+  Constraints) in all four repos, reading each line that names `pr-repair`
+  for its framing, and Task 5 step 4's open-issue search,
   catching anything an in-flight PR of another epic added, or an issue
   filed, after a rename task merged; comment on any new issue it finds as
   Task 5 does. Fix a miss in vergil-claude-plugin in this
