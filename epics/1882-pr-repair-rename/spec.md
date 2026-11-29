@@ -38,8 +38,10 @@ its guards) is sound and is not redesigned.
   each fix stays too.
 - **No change to `vrg-finalize-pr`, `vrg-pr-await` or any other tool's
   behaviour.** Only text that names the skill changes.
-- **No rewrite of history.** Release notes (`releases/*.md`), earlier
-  epics' specs, plans and retrospectives, and recorded test fixtures (such
+- **No rewrite of history.** Release notes (`releases/*.md`) and
+  `CHANGELOG.md`, earlier epics' specs, plans and retrospectives, the
+  pre-epic design documents under `docs/specs/` and `docs/plans/`, and
+  recorded test fixtures (such
   as the commit message in
   `tests/vergil_tooling/fixtures/pr_provenance/own_pr_merge_close_next_second.json`)
   keep the old name: they record what was true when written.
@@ -57,6 +59,7 @@ its guards) is sound and is not redesigned.
   `epic-retrospective` and `hoshin` (`SKILL.md` and
   `references/logbook.md`), `README.md`,
   `docs/development/skills-architecture.md`, `docs/repository-standards.md`,
+  `docs/site/docs/index.md` (its "PR watching" summary of the skills),
   `docs/site/docs/skills/index.md`, `docs/site/docs/agents/models.md` (its
   model table), `docs/site/docs/hooks/index.md`, and
   `hooks/tests/guard-task-dispatch.test.sh` (a test function name and a
@@ -68,7 +71,9 @@ its guards) is sound and is not redesigned.
   string (`vrg_pr_workflow.py`), two `vrg-repo-status` notes
   (`pr-watch is resolving it (rebase in progress)` and `pr-watch updating
   it`) with the tests that assert them (`test_vrg_repo_status.py`), test
-  docstrings and asserts (`test_pr_await.py`, `test_vrg_submit_pr.py`), and
+  docstrings and asserts (`test_pr_await.py`, `test_vrg_submit_pr.py`), the
+  test function name `test_main_dry_run_omits_pr_watch_oneliner`
+  (`test_vrg_submit_pr.py`), and
   the site docs (`guides/account-setup.md`, `guides/git-workflow.md`,
   `reference/cli-tools-overview.md`, `reference/dev/finalize-pr.md`).
 - **docs:** `docs/site/docs/management/tools-and-skills.md`.
@@ -82,7 +87,8 @@ is closed), so the repos' changes need no order.
 
 - **One rename task per repo, each with its own docs, unordered (chosen).**
   Each repo's code and docs move in one PR, so no repo is knowingly
-  stale after its merge, and the three can land in any order.
+  stale after its merge, and the three can land in any order (with the
+  wording window §7.4 accepts).
 - **A temporary `pr-watch` stub, removed in a later release (rejected).**
   It would keep a typed `/vergil:pr-watch` working, at the cost of a
   deprecation task, a removal task and two names in use meanwhile. The
@@ -102,26 +108,33 @@ is closed), so the repos' changes need no order.
   description leads with repair: the skill the agent runs, at once and
   without handing the command back, when `vrg-submit-pr` or
   `vrg-finalize-pr` reports a submitted PR not merged (a conflict, a failed
-  or cancelled check, or a review comment to address), and the standalone
-  entry for re-entering an open PR. It keeps "watch", "monitor" and
-  "babysit" the PR among its trigger phrases, since the skill still waits
-  on `vrg-pr-await` after each fix and is still the one way back into an
-  open PR. It keeps the description's statements of the guards.
+  or cancelled check, or a timeout). Review comments are not among the
+  reasons they report: the skill finds review comments itself, since the
+  wait never returns on a review. The description keeps every trigger of
+  the current one: such a report, the human reporting a red check or a
+  conflict, the human asking to fix the PR, and the standalone entry for
+  re-entering an open PR. It keeps "watch", "monitor" and "babysit" the PR
+  among its trigger phrases, since the skill still waits on `vrg-pr-await`
+  after each fix and is still the one way back into an open PR. It keeps
+  the description's statements of the guards.
 - Reword the skill's own framing where it calls itself "the one watch
   procedure" or "the post-submit loop", so it reads as repair; the
   procedure's steps do not change.
 - Update every current reference listed in §5 to `pr-repair`, including
   the model table rows in `agents/models.md` and the hook test's function
   name (`test_pr_repair_reentry_form_allowed_as_task_runner`) and comment.
-- The release notes of the plugin release that ships it name the rename,
-  the new command, and that running sessions pick it up on
-  `/reload-plugins`.
+- The plugin's release notes are generated from merged commit bodies, so
+  the rename's commit body carries the release-note text: `/vergil:pr-watch`
+  is gone, and `/vergil:pr-repair` is its replacement. The commit uses an
+  ordinary conventional type, with no `!` and no `BREAKING CHANGE` footer.
+  The reload reminder needs no text: `vrg-release` already prints it.
 
 ### 7.2 Tooling
 
 - Reword the two `vrg-repo-status` notes to name `pr-repair`, and update
   the tests that assert them.
-- Update the help string, docstrings, comments, test docstrings and the
+- Update the help string, docstrings, comments, test docstrings, the test
+  function name (to `test_main_dry_run_omits_pr_repair_oneliner`) and the
   site-doc pages listed in §5. The `vrg-submit-pr` tests asserting that the
   output does not name the skill assert the new name instead.
 
@@ -134,6 +147,13 @@ is closed), so the repos' changes need no order.
 The three changes are independent and may merge in any order. Each repo's
 next ordinary release ships its change; nothing downstream needs either
 release, so the epic carries no deployment or validation task.
+
+Between the first of the two releases (plugin or tooling) and the second,
+one repo's text names the skill as `pr-repair` while the other's installed
+release still says `pr-watch`: a `vrg-repo-status` note can name a skill
+the installed plugin does not have yet, or the reverse. No tool prints the
+slash command, so this is a window of stale wording, not a broken flow.
+It is accepted, and the releases stay unordered.
 
 ### 7.5 Closing bookends
 
