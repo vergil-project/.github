@@ -149,10 +149,15 @@ and never from the branch under review. A Tier B citation names one of
 those principles; general best practice is not a citation, and an item
 that rests on it is Tier C.
 
-**Tiers A and B cover only changes the writer made.** An item that
-reports a problem the writer left untouched (a bug in a test fake or helper
-it was not asked to change, say), or that needs a follow-up issue, is
-Tier C, whatever category it names.
+**Tiers A and B are limited to the task's own work.** Tier A covers only
+changes the writer made, in its categories above, which may lie outside
+the code the task directs (a file touched to keep the tests green, a new
+test helper). Tier B covers a change, made by the writer or to be made on
+a re-dispatch, only inside the code the task's issue or plan entry directs
+it to change. An item about a problem anywhere else (a bug in a test fake
+or helper the task was not asked to change, say), or one that needs a
+follow-up issue, is Tier C, whatever category it names or principle it
+cites.
 
 **When unsure, Tier C.** An item the driver cannot place with confidence,
 or one that fits more than one tier, is Tier C. Stopping stays the default
@@ -178,7 +183,9 @@ classification of its own" with the triage of §5.1, and
 
 - before triage, fetches the epic's design sources the way merge-review
   does (the epic's Documents section, from the epic's home repo, at its
-  `develop`), so the driver and the reviewer read the same text. With no
+  `develop`, the plan without its Evolution log, §5.5), so the driver and
+  the reviewer read the same text, and reads the engineering principles
+  through the same tool extraction at the base revision (§5.4). With no
   design sources (an ad-hoc task) or a failed fetch, nothing can be cited
   from the spec or plan: an item that would need such a citation is
   Tier C;
@@ -223,7 +230,8 @@ comments amend the scope. Its judgment of `out-of-scope` widens:
 
 - Work is in scope when the issue body, the human's comments **or the
   intent of the design sources** (the epic's spec and plan, which the
-  caller fetches from the epic's home repo) ask for it. The plan's file
+  caller fetches from the epic's home repo, the plan without its Evolution
+  log, §5.5) ask for it. The plan's file
   lists and signatures express intent, not an exhaustive literal
   boundary.
 - The widening covers only the parts of the design sources that bear on
@@ -235,6 +243,10 @@ comments amend the scope. Its judgment of `out-of-scope` widens:
 - The engineering principles (§5.1), read from the task repo's base
   revision, are a scope source too, so a Tier B item the principles settle
   is checked against the same text the driver cited.
+  `vrg-merge-review-request` extracts that section at `base_sha` and passes
+  it in the request as a field of its own; a missing template region or a
+  failed extraction is an error, never an empty field. The reviewer reads
+  the principles only from that field.
 - Tier A categories (§5.1) are never `out-of-scope`. Gate and
   configuration paths are not Tier A, so they stay subject to the
   reviewer's `out-of-scope` judgment.
@@ -257,12 +269,33 @@ change. The protected object is the epic's **design-source set**: the
 spec and plan links in the Documents section of an open epic's body, and
 the files they link.
 
-- **A published spec or plan** is any file that an open epic's Documents
-  section links as its spec or plan, in any repo.
+- **An epic's design sources live at one fixed place:**
+  `epics/<N>-<slug>/spec.md` and `epics/<N>-<slug>/plan.md` in the epic's
+  home, `<org>/.github`, with `<N>` the epic's own number (for a proxy
+  task, its primary's). `vrg-epic-docs set` accepts only paths of that
+  form (`epics/<N>-<slug>/spec.md`, `plan.md` and `retrospective.md`, in
+  the home, for the epic's own `<N>`) and drops its `<repo>:<path>` form.
+  The driver and merge-review take a Documents link of any other form as
+  no design source, so the task is treated as having none (§5.3, §5.4).
+- **A published spec or plan** is the spec or plan at that place for an
+  open epic: a file `epics/<N>-<slug>/spec.md` or `plan.md` in an org's
+  `.github` while epic `<N>` there is open. The guard is a path check on
+  the PR's own repo; it searches no other repo.
 - **`vrg-submit-pr` refuses a PR whose commits change a published spec or
-  plan** unless a human approval of that exact change exists.
-  `epic-create`'s docs PR only adds the files, and no open epic links them
-  yet, so it passes.
+  plan** unless a human approval of that exact change exists. A change is a
+  modification, rename or deletion of a published file that exists at the
+  PR's base (`origin/develop`); a PR that only adds the file is not one. So
+  `epic-create`'s docs PR passes, although its handoff has already linked
+  the files from the epic's Documents section. Adding a file widens no
+  scope by itself: the design sources change only when a link points at
+  it, and outside that first setting a link change needs the approval
+  below.
+- **The check holds for every head that can merge,** not only the one
+  `vrg-submit-pr` submits: it runs in the one PR path's agent gates
+  (arming, and every push the tooling makes) and as a required CI check on
+  pull requests into `develop`. The daily agent merge audit also reports
+  any merged change to a published spec or plan that has no matching
+  approval.
 - **`vrg-epic-docs set` refuses to change an open epic's spec or plan
   link** unless a human approval of that exact change exists. The one
   exception is `epic-create`'s first setting of the links at its handoff,
@@ -278,8 +311,25 @@ the files they link.
   the epic's retrospective task and the epic's only open child, so no task
   can be implemented after it.
 
-A spec or plan update during an epic is therefore a human stop, and the
-plan lists it among its reset points.
+**The plan's Evolution log is a record, not a design source.** A plan's
+`## Evolution during execution` section (the section under that exact
+level-2 heading, up to the next level-2 heading or the end of the file)
+records what changed during the epic for the retrospective; it does not
+direct the agents.
+
+- The driver and the merge reviewer drop that section from the plan when
+  they read the design sources (§5.3, §5.4), so nothing in it widens
+  scope.
+- A PR whose only change to a published plan adds lines inside that
+  section is not a change under the guard above, and needs no approval.
+  A plan with more than one such heading, or a change anywhere else in a
+  published spec or plan (an edit inside the section to an existing
+  entry included), needs the approval.
+- Each Evolution entry cites the authority for the change it records: the
+  human's `Scope change`, ruling or approved new issue (doctrine §1.7).
+  The entry records that decision; it never makes one.
+
+Any other spec or plan update during an epic is therefore a human stop.
 
 ### 5.6 The gate
 
@@ -324,6 +374,9 @@ ordering rule stands: draft only when no ruling exchange is open.
     `tally` reads them from the machine-readable merge-review record,
     which gains per-kind counts (`vrg-merge-review-close` computes them
     from the run's result file), never from the closing comment's prose.
+    The counts are summed over every merge-review record on the task,
+    and the line also gives the number of records, so a finding raised
+    again by a later run shows as repeated rather than hidden.
   - human: the human's rulings on Tier C items, counted by ruling word.
   - matched recommendation: how many of those rulings use the same ruling
     word as the item's recommendation.
@@ -373,8 +426,13 @@ bundled scope change per task, not a new human-run bulk command.
 1. **vergil-tooling:** the tier, recommendation and headings on
    `vrg-non-review-item post`, and the `tally` subcommand; the human-run
    approval tool, `vrg-submit-pr`'s check for changes to a published spec
-   or plan, and `vrg-epic-docs set`'s check for changes to an open epic's
-   spec or plan links (§5.5); the per-kind counts on the merge-review
+   or plan (which passes additions inside a plan's Evolution log), run in
+   the one PR path's agent gates, as a required CI check and in the daily
+   agent merge audit, `vrg-epic-docs set`'s restriction to the fixed
+   design-source paths, and its check for changes to an open epic's
+   spec or plan links (§5.5); the engineering-principles extraction at the
+   base revision, as its own field of `vrg-merge-review-request`'s request
+   and for the driver (§5.4); the per-kind counts on the merge-review
    record that `vrg-merge-review-close` writes (§5.7); each with tests.
 2. **Release** of vergil-tooling (a human action), so the plugin can rely
    on the new options.
@@ -383,8 +441,11 @@ bundled scope change per task, not a new human-run bulk command.
    matching doctrine §1.7's "Scope changes", and the settling lines of its
    checklist before `report-ready`),
    `agents/task-runner.md`, `agents/merge-reviewer.md`, `skills/merge-review`
-   (the scope, and the non-review gate's settling lines in "Non-review
-   items first", steps 2 and 5), `skills/epic-implement` (the gate),
+   (the scope, the design-source read without the plan's Evolution log, and
+   the non-review gate's settling lines in "Non-review items first", steps
+   2 and 5), `skills/epic-implement` (the gate, and its plan-evolution
+   rule: each Evolution entry cites its authority, and "edit the plan
+   freely" gives way to §5.5's guard),
    `skills/epic-retrospective` (the roll-up) and
    `docs/paad-review-doctrine.md` §1.7 (the non-review gate's settling
    lines, "Scope changes" and "Rulings").
