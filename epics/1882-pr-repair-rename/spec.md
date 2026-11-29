@@ -25,7 +25,10 @@ its guards) is sound and is not redesigned.
   a submitted PR that did not merge.
 - No current text in the fleet names the skill `pr-watch`: the plugin's
   skills, README, site docs and hook tests; vergil-tooling's code, help
-  text, tool output, tests and site docs; and the `docs` repo.
+  text, tool output, tests and site docs; the `docs` repo; and the
+  specs and plans of open epics, which prescribe work still to come.
+- No current text describes the skill as a watcher: every reference that
+  says what the skill does, and not only its name, describes it as repair.
 
 ## 3. Non-goals
 
@@ -39,7 +42,7 @@ its guards) is sound and is not redesigned.
 - **No change to `vrg-finalize-pr`, `vrg-pr-await` or any other tool's
   behaviour.** Only text that names the skill changes.
 - **No rewrite of history.** Release notes (`releases/*.md`) and
-  `CHANGELOG.md`, earlier epics' specs, plans and retrospectives, the
+  `CHANGELOG.md`, the specs, plans and retrospectives of closed epics, the
   pre-epic design documents under `docs/specs/` and `docs/plans/`, and
   recorded test fixtures (such
   as the commit message in
@@ -77,6 +80,22 @@ its guards) is sound and is not redesigned.
   the site docs (`guides/account-setup.md`, `guides/git-workflow.md`,
   `reference/cli-tools-overview.md`, `reference/dev/finalize-pr.md`).
 - **docs:** `docs/site/docs/management/tools-and-skills.md`.
+- **.github:** the documents of two open epics prescribe plugin skill text
+  not yet written: `epics/1818-epic-repo-ownership/plan.md` (a submit step
+  that watches each PR "with `pr-watch` on a failure") and
+  `epics/1823-model-tiering/` (whose plan names `skills/pr-watch/SKILL.md`
+  and `pr-watch` throughout, for plugin tasks still to land). Every other
+  epic whose documents name the skill is closed.
+
+Several of the plugin's references describe the skill as the watcher, not
+only by name: `issue-implement` ("holds the one watch procedure"),
+`epic-implement`'s description ("pr-watch's watch procedure") and the body
+text about watches, the `README.md` skills table row and the
+`docs/site/docs/skills/index.md` table row ("wait on the open PR … until it
+auto-merges"), that page's `pr-watch` section ("post-submit loop … blocks
+on `vrg-pr-await`"), and the `docs/site/docs/index.md` summary ("PR
+watching"). A literal rename of these would read "`pr-repair` holds the one
+watch procedure".
 
 The planning issue assumed `vrg-submit-pr` printed `/vergil:pr-watch
 <PR_URL>`, which would have forced the plugin release out before the
@@ -88,7 +107,8 @@ is closed), so the repos' changes need no order.
 - **One rename task per repo, each with its own docs, unordered (chosen).**
   Each repo's code and docs move in one PR, so no repo is knowingly
   stale after its merge, and the three can land in any order (with the
-  wording window §7.4 accepts).
+  wording window §7.5 accepts). A fourth task, in `.github`, updates the
+  open epics' documents (§7.4), also in any order.
 - **A temporary `pr-watch` stub, removed in a later release (rejected).**
   It would keep a typed `/vergil:pr-watch` working, at the cost of a
   deprecation task, a removal task and two names in use meanwhile. The
@@ -123,6 +143,13 @@ is closed), so the repos' changes need no order.
 - Update every current reference listed in §5 to `pr-repair`, including
   the model table rows in `agents/models.md` and the hook test's function
   name (`test_pr_repair_reentry_form_allowed_as_task_runner`) and comment.
+- Reword every reference that describes what the skill does, not only its
+  name, so it leads with repair: at least the framing sites §5 lists
+  (`issue-implement`, `epic-implement`'s description and body, the
+  `README.md` skills table, the `docs/site/docs/skills/index.md` table row
+  and section, and the `docs/site/docs/index.md` summary). A reference may
+  still say the skill waits on `vrg-pr-await` after a fix; it does not call
+  the skill the PR's watcher or its watch procedure.
 - The plugin's release notes are generated from merged commit bodies, so
   the rename's commit body carries the release-note text: `/vergil:pr-watch`
   is gone, and `/vergil:pr-repair` is its replacement. The commit uses an
@@ -137,14 +164,26 @@ is closed), so the repos' changes need no order.
   function name (to `test_main_dry_run_omits_pr_repair_oneliner`) and the
   site-doc pages listed in §5. The `vrg-submit-pr` tests asserting that the
   output does not name the skill assert the new name instead.
+- Where a docstring, comment or site-doc sentence describes what the skill
+  does, reword it to lead with repair, as §7.1 does for the plugin.
 
 ### 7.3 docs repo
 
-- Update the one line in `tools-and-skills.md`.
+- Update the one line in `tools-and-skills.md`, describing the skill as
+  repair if the line describes it.
 
-### 7.4 Order, release and deployment
+### 7.4 .github
 
-The three changes are independent and may merge in any order. Each repo's
+- In the documents of every epic that is still open when the task runs
+  (#1818 and #1823 today, found again with `vrg-git grep pr-watch` over
+  `epics/`), replace `pr-watch` with `pr-repair` in the text that
+  prescribes work still to come, and reword any watcher framing there as
+  §7.1 does. Text recording what has already happened in those documents
+  keeps the old name.
+
+### 7.5 Order, release and deployment
+
+The four changes are independent and may merge in any order. Each repo's
 next ordinary release ships its change; nothing downstream needs either
 release, so the epic carries no deployment or validation task.
 
@@ -155,14 +194,17 @@ the installed plugin does not have yet, or the reverse. No tool prints the
 slash command, so this is a window of stale wording, not a broken flow.
 It is accepted, and the releases stay unordered.
 
-### 7.5 Closing bookends
+### 7.6 Closing bookends
 
-The documentation review sweeps the three repos for any reference the
-rename tasks missed, and the retrospective closes the epic.
+The documentation review sweeps the three repos and the open epics'
+documents for any reference the rename tasks missed, and for any reference
+that still describes the skill as a watcher. The retrospective closes the
+epic.
 
 ## 8. Left to the builder
 
 - The exact wording of the new description and of the reworded framing,
   within §7.1.
-- How to word each renamed docstring or doc sentence, as long as it names
-  `pr-repair` and keeps its meaning.
+- How to word each renamed docstring or doc sentence that only names the
+  skill, as long as it names `pr-repair` and keeps its meaning. A sentence
+  that describes what the skill does follows §7.1's rewording instead.
