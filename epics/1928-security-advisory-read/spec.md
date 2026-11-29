@@ -32,8 +32,9 @@ the tool repeating the wrong advice.
 
 - Every skill that reads or reasons about a `security` item's advisories
   names `vrg-security-record show` at that point.
-- The tooling's `held:` note, and the docs that quote it, point to `show`,
-  not to a token.
+- The tooling's `held:` note, and every place that states its advice, say
+  what happened (the listing does not return the advisory) and send the
+  agent to the ID and the human, not to a token.
 - The fleet CLAUDE.md carries one line naming `show` and forbidding the
   "unreadable" conclusion without running it.
 - The changes are released, so the guidance is live.
@@ -64,11 +65,16 @@ the tool repeating the wrong advice.
   `vrg-queue planning` shows it as the `held:` note, and `planning_close`
   reuses it as the docs PR's skip reason. A listing the identity cannot make
   fails the whole read loudly (exit 1), so by the time this note appears the
-  listing has worked: the named advisory is simply not in it (for example a
-  wrong or deleted ID). The re-run advice therefore does not fit the case.
-  The note is quoted in `docs/site/docs/guides/security-records.md` and
-  `docs/site/docs/reference/dev/security-record.md`, and asserted in
-  `tests/vergil_tooling/test_queue_view.py`.
+  listing has worked, but did not return the named advisory: a wrong or
+  deleted ID, or an advisory this identity's listing leaves out. The note
+  does not say which, and sends the agent to a token instead of to the ID
+  and the human. `vrg-security-record show` finds an advisory through the
+  same listing, and refuses one it does not return ("does not exist in
+  <home>"), so `show` cannot read an advisory this note names. The advice
+  is stated in the note itself, in the `queue_view.py` module docstring, in
+  the prose and the quoted note of `docs/site/docs/guides/security-records.md`,
+  and in the quoted note of `docs/site/docs/reference/dev/security-record.md`;
+  `tests/vergil_tooling/test_queue_view.py` asserts it.
 - **The fleet CLAUDE.md.** Its shared part is the managed template
   `vergil-tooling/src/vergil_tooling/data/claude_md_consumer.md`. After a
   vergil-tooling release, each repo's nightly ops job runs
@@ -103,11 +109,18 @@ the tool repeating the wrong advice.
 ### 6.1 vergil-tooling: the `held:` note
 
 `hold_reason`'s "cannot be read" part keeps its count, subject and GHSA list,
-and replaces the re-run advice with a pointer to `show`, in substance: check
-it with `vrg-security-record show <GHSA-id>`, and if `show` fails, have the
-human check it. The `planning_close` skip reason takes the same text, since
-it calls the same function. The test that asserts the text, and the two docs
-pages that quote it, change with it.
+and replaces the re-run advice with what actually happened and what to do,
+in substance: the advisory listing does not return it; check the GHSA ID on
+the issue's `Security advisory:` line, and have the human check the
+advisory. It does not point to `show`, which refuses an advisory the
+listing does not return (section 4). The `planning_close` skip reason takes
+the same text, since it calls the same function.
+
+Every place section 4 names changes with it: the note, the module
+docstring, the guide's prose and quoted note, the reference page's quoted
+note, and the test. Acceptance includes an empty case-insensitive search
+for "re-run with a token" across vergil-tooling and vergil-claude-plugin
+(release notes and changelogs, which record history, excepted).
 
 ### 6.2 vergil-tooling: the CLAUDE.md template
 
@@ -123,17 +136,20 @@ the fleet through the nightly update once vergil-tooling is released.
   its advisories with `vrg-security-record show <owner>/<repo>#<N>` before
   recommending anything, the details staying in the terminal and out of the
   item's paragraph, sizing reason and every other public text. The
-  planning-mode held-item passage follows the new note: run `show` on the
-  advisory, and only if `show` fails, the human checks it.
+  planning-mode held-item passage follows the new note: an advisory the
+  listing does not return is one to check by its ID and hand to the human,
+  never one to re-read with another token, and never proof that the
+  advisory does not exist.
 - **`epic-create`.** The advisory hold passages follow the new note, and the
   claim that reading needs Repository security advisories access is removed.
   The planning-state rule itself (what holds an item) is unchanged.
-- **`issue-implement`.** For a task that an advisory tracks (a `security`
-  label, or a `vrg-security-record list` entry tracking it), read its
+- **`issue-implement`.** For a `security`-labelled task, read its
   advisories with `vrg-security-record show <owner>/<repo>#<N>` before
-  designing the fix. The details stay in the terminal and out of commits,
-  the PR and every other public text, under the skill's existing security
-  rules.
+  designing the fix. The label is the trigger: `retarget` labels every fix
+  task it hands an advisory to, and a tracked task without the label is a
+  broken pair, which `vrg-security-record sync` reports. The details stay
+  in the terminal and out of commits, the PR and every other public text,
+  under the skill's existing security rules.
 
 The plugin text quotes the tool's note, so the plugin change lands after the
 tooling change merges.
@@ -142,15 +158,25 @@ tooling change merges.
 
 Both releases are human actions. After the vergil-tooling release, the
 nightly ops jobs open the CLAUDE.md sync PRs on their own. After the plugin
-release, each running session needs `/reload-plugins`. A deployment task
-gates on both releases' `Released:` records, and names `/reload-plugins` as
-its human-run step.
+release, each running session needs `/reload-plugins`.
+
+A deployment task gates on both releases' `Released:` records. Its
+acceptance is that the guidance is live:
+
+- `vrg-plugin-loaded` passes for the plugin task, with `/reload-plugins` as
+  the human-run step that makes it pass;
+- after the first nightly run that follows the vergil-tooling release,
+  every repo's CLAUDE.md matches the template (by the template audit, or by
+  the sync PRs having merged), and any repo whose sync PR did not merge is
+  named and brought into line.
 
 ## 7. Failure model
 
 - **`show` fails.** The agent says so and hands the advisory to the human. It
   never reports the advisory as unreadable without having run `show`, and
-  never guesses its content.
+  never guesses its content. A "does not exist" refusal means the listing
+  does not return the advisory, not that the advisory is gone: the agent
+  checks the ID and hands it to the human.
 - **The listing fails.** Unchanged: `vrg-queue` and `planning_close` already
   fail loudly.
 
