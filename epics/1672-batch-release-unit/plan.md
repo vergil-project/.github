@@ -1313,3 +1313,62 @@ under vergil-project/.github#1672. `<pkg>` is the fixture's package under
 - **The fix after submit to 8.4** (step 7): the planned failure is removed,
   and `step_4` gains the docstring "Return the fourth step." No later
   commit touches either line.
+
+## Evolution during execution
+
+Recorded at the retrospective, on the human's ruling to fold the log into
+its PR rather than write it task by task.
+
+- **2026-11-27, Task 13 (vergil-tooling#5343).** A human scope change widened
+  the `pr edit` guard to an edit that moves a PR onto `develop` with
+  `--base develop`, and to refuse a body read from stdin on a develop PR.
+  Its N0.2 follow-up was filed outside the epic as vergil-tooling#5382.
+- **2026-11-28, Task 16 (vergil-tooling#5346).** `vrg-epic-audit --epic` has
+  only a JSON mode, so the human ruled the per-group text line out of scope;
+  the `groups` JSON key is the delivery, and Task 19b reads it.
+- **2026-11-28, Task 11 (vergil-tooling#5341).** Its outside blocker,
+  vergil-tooling#5275, closed during execution; it waited only on Tasks 5
+  and 9.
+- **2026-11-28, Task 17 (vergil-tooling#5347).** The human kept same-repo
+  merged PRs as a member's only closers, as planned.
+- **2026-11-28, Task 8 (vergil-fixture-python-lib#108).** The run filed its
+  chain as vergil-fixture-python-lib#118–#123 and 8.0 as #124. It passed
+  every acceptance point, but needed two human rulings: a middle commit's
+  re-review saw later commits (#120), and the whole-branch review after
+  submit called the planned fix a defect (#121, dismissed).
+- **2026-11-28, vergil-tooling#5392 (added).** Scope a batch issue's review
+  request to its own commit. Raised as F5, first deferred to Task 8, then
+  filed when Task 8 showed it; moved into the epic from the ad-hoc epic.
+- **2026-11-28, vergil-tooling#5428 and vergil-claude-plugin#1509 (added).**
+  #5392's N0.2: a whole-branch review after submit judged a planned fix
+  against the issue's original text. #5428 marks fix commits in the request;
+  #1509 has the reviewer judge them against the intended fix.
+- **2026-11-28, vergil-claude-plugin#1504 (added).** #5392's N0.1: the
+  merge-review skill's `--base` step for a batch member went stale.
+- **2026-11-28, vergil-claude-plugin#1503 (added).** F11: how an unbatch
+  starts each issue's work and removes the batch worktree, raised by Task
+  19a's writer.
+- **2026-11-28, vergil-tooling#5414, Task 17a (added).** F9: a PR held through
+  a release failed its `version / version-bump` check until rebased onto the
+  release's bump. Filed into the epic, to be fixed here.
+- **2026-11-28, vergil-tooling#5390 (added).** F6: the re-arm after a lock
+  release failed with `Base branch was modified`. Filed under the ad-hoc
+  epic, moved into this one; its N0.3 and N0.4 became vergil-tooling#5468
+  and #5469 (added), and #5469's N0.2 caveat became #5479 (added).
+- **2026-11-28, vergil-tooling#5464 (added).** F12: #5414's stateless update,
+  per its N0.1 ruling, rebased every PR behind `develop`; limited to PRs a
+  release made stale.
+- **2026-11-28, vergil-tooling#5465 (added).** F13: flaky release-lock tests;
+  the cause was fixtures leaking mocks across pytest workers, and three more
+  leaks of the same kind were fixed with it.
+- **2026-11-28, the burn-in.** The human ruled that the tasks above are this
+  epic's burn-in phase, that follow-ups found while implementing them fold
+  into the epic, and that the documentation review waits for all of them.
+- **2026-11-28, Tasks 7a and 21 (vergil-claude-plugin#1442, #1446).** The
+  every-session reload step was confirmed from the release record, the
+  installed plugin record and each session's reload time, not from pasted
+  output; the general check was filed outside the epic as
+  vergil-tooling#5391 and vergil-claude-plugin#1470.
+- **2026-11-29, documentation review (vergil-tooling#5350).** It spawned
+  vergil-project/docs#210 and vergil-project/vergil-claude-plugin#1551,
+  both merged.
