@@ -427,7 +427,7 @@ A resumed run that finds that record, bound to its own run, goes on at step
    changed since.
 3. **Submit the group's PRs** with `vrg-submit-pr` and watch each to its merge,
    as `issue-implement` does. A batch that cannot merge is fixed forward
-   with `pr-watch`, as any submitted PR is, while ownership stays held, so
+   with `pr-repair`, as any submitted PR is, while ownership stays held, so
    a partner batch that has already merged cannot release alone. A failure
    that cannot be fixed forward stops the run for the human with ownership
    still held: it is an exception the human and the agent resolve together,
