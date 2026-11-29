@@ -45,9 +45,11 @@ judgment-free:
    issue:`, and anything but `none` there "stops the run for the human,
    whatever it says".
 2. **The driver may not triage.** `skills/issue-implement/SKILL.md` ("The
-   writer's notes"): "The driver does no classification of its own." The
-   driver holds the spec, the plan and the code, yet must forward every item
-   verbatim.
+   writer's notes"): "The driver does no classification of its own."
+   `agents/task-runner.md`, the driver `epic-implement` dispatches, says the
+   same: a non-empty `Beyond the issue:` line is the item that stops the
+   run. The driver must forward every item verbatim. It does not read the
+   epic's spec or plan today; only merge-review fetches them.
 3. **Every departure from the literal issue needs a human scope change.**
    Doctrine §1.7 ("Scope changes"), with plans that list exact files and
    signatures, makes any departure from the literal text need a
@@ -118,21 +120,34 @@ The driver applies these tiers to each item the writer reports under
   extra tests, test helpers and fixtures; files touched only to keep the
   build or tests green; documentation the issue asked for; wording. The
   driver accepts the item, records it on the issue tagged A, and lists it
-  in the PR notes. The run does not stop.
+  in the PR notes. The run does not stop. **Gate and configuration paths
+  are never Tier A:** a change to a CI workflow, lint or test
+  configuration, a hook or the validate configuration is Tier C, whatever
+  reason the writer gives. The plan fixes the exact list of paths.
 - **Tier B, settled by the design or the principles.** A departure from the
   literal issue or plan that the spec, the plan or the engineering
-  principles determine (for example, a traceback that the principles say
-  must be a named exit, or a rule the spec spells out). The driver decides
-  it, records the item tagged B with the passage it cites and a driver
-  ruling line, and, where the ruling needs a change, re-dispatches the
-  writer to make it in the same run. The run does not stop, unless the
-  merge reviewer challenges it (§5.4).
+  principles (below) determine (for example, a traceback that the
+  no-silent-failures principle says must be a named exit, or a rule the
+  spec spells out). The driver decides it, records the item tagged B with
+  the passage it cites and a driver ruling line, and, where the ruling
+  needs a change, re-dispatches the writer to make it in the same run. The
+  run does not stop, unless the merge reviewer challenges it (§5.4).
 - **Tier C, genuine judgment.** Scope added or dropped; a change to a
   contract with an external consumer (an output shape, a command's
   interface another component relies on); behaviour the spec leaves open;
   anything the driver cannot settle by citing a passage. The run stops for
   the human, as today, under `Awaiting a ruling`, and every Tier C item
   carries the driver's recommendation.
+
+**The engineering principles** are exactly the `## Engineering principles`
+section inside the template region of the task repo's `CLAUDE.md` (between
+the `vergil:template:claude-md` markers), read at the base revision. That
+region is held word for word to vergil-tooling's
+`src/vergil_tooling/data/claude_md_consumer.md` by the repo-config drift
+check, so it changes only through a vergil-tooling release, a human action,
+and never from the branch under review. A Tier B citation names one of
+those principles; general best practice is not a citation, and an item
+that rests on it is Tier C.
 
 **When unsure, Tier C.** An item the driver cannot place with confidence,
 or one that fits more than one tier, is Tier C. Stopping stays the default
@@ -153,12 +168,19 @@ an open design question itself.
 ### 5.3 The driver
 
 `issue-implement`'s "The writer's notes" replaces "the driver does no
-classification of its own" with the triage of §5.1. The driver:
+classification of its own" with the triage of §5.1, and
+`agents/task-runner.md` changes to match. The driver:
 
+- before triage, fetches the epic's design sources the way merge-review
+  does (the epic's Documents section, from the epic's home repo, at its
+  `develop`), so the driver and the reviewer read the same text. With no
+  design sources (an ad-hoc task) or a failed fetch, nothing can be cited
+  from the spec or plan: an item that would need such a citation is
+  Tier C;
 - tiers each item, citing for a Tier B item the spec or plan section or the
   engineering principle that settles it;
 - records every item on the task issue with `vrg-non-review-item post`,
-  with its tier (§5.6): Tier A and B items in a comment that does not ask
+  with its tier (§5.7): Tier A and B items in a comment that does not ask
   for a ruling, Tier C items under `Awaiting a ruling`;
 - posts a driver ruling line for each Tier B item, in a fixed form distinct
   from `Human ruling:`, so the record never confuses the two;
@@ -166,8 +188,12 @@ classification of its own" with the triage of §5.1. The driver:
   settled once recorded.
 
 The non-review gate of doctrine §1.7 keeps its rule (an item counts as
-settled only with a trusted author's ruling line on the issue): a Tier A
-item's record and a Tier B item's driver ruling line are those lines.
+settled only with a trusted author's ruling line on the issue). The gate's
+list of settling lines, in merge-review's "Non-review items first" (step 2)
+and doctrine §1.7, gains two entries beside `Human ruling:` and
+`Recorded:`: a Tier A item's record line and a Tier B item's driver ruling
+line. Merge-review's step 5 ("never decides an item itself") changes to
+match.
 
 ### 5.4 The merge reviewer
 
@@ -179,16 +205,48 @@ comments amend the scope. Its judgment of `out-of-scope` widens:
   caller fetches from the epic's home repo) ask for it. The plan's file
   lists and signatures express intent, not an exhaustive literal
   boundary.
-- Tier A categories (§5.1) are never `out-of-scope`.
+- The engineering principles (§5.1), read from the task repo's base
+  revision, are a scope source too, so a Tier B item the principles settle
+  is checked against the same text the driver cited.
+- Tier A categories (§5.1) are never `out-of-scope`. Gate and
+  configuration paths are not Tier A, so they stay subject to the
+  reviewer's `out-of-scope` judgment.
+- A review run without design sources (merge-review's `D1`
+  `proceed-without`) treats every Tier B departure that cites the spec or
+  plan as unsupported, so it reaches the human.
 
 The reviewer never sees the driver's tiers or ruling lines, so it checks
-each Tier B decision independently, against the same design sources. When
-it raises an `out-of-scope` or `defect` finding on work a Tier B item
-produced, that item is **escalated**: the finding goes to the human through
-the merge review's own channel, as today, and the driver records the link
-from the item to the finding so the tally (§5.6) counts it.
+each Tier B decision independently, against the same sources. A Tier B
+decision it disagrees with comes back as an `out-of-scope` or `defect`
+finding and goes to the human through the merge review's own channel, as
+today.
 
-### 5.5 The gate
+### 5.5 Changes to a published spec or plan
+
+The design sources are read from `develop`, so the driver and the reviewer
+follow the spec and plan as they change during the epic. Because they
+widen scope (§5.4), a change to them carries the same weight as a scope
+change:
+
+- **`vrg-submit-pr` refuses a PR whose commits change a published epic
+  spec or plan** (one already on the base branch) unless a human approval
+  of that exact change exists. `epic-create`'s docs PR only adds the files,
+  so it passes.
+- **The approval is made by a new human-run tool** in vergil-tooling,
+  separate from `vrg-scope-change` and `vrg-ruling`, and posted from the
+  human's own login under the same trust rule. The agent hands the human
+  its command, ready to paste.
+- **The approval is bound to the change, not a commit SHA,** so it
+  survives `vrg-submit-pr`'s rebase, and any further edit of those files
+  invalidates it.
+- **The retrospective is exempt,** checked by the tool: the PR's task is
+  the epic's retrospective task and the epic's only open child, so no task
+  can be implemented after it.
+
+A spec or plan update during an epic is therefore a human stop, and the
+plan lists it among its reset points.
+
+### 5.6 The gate
 
 `epic-implement`'s gate, and `issue-implement` with the human present,
 present all of a gate's Tier C items together, each with its
@@ -201,28 +259,36 @@ drafted `Scope change` text per task (`vrg-ruling draft-scope`), so the
 human runs one `vrg-scope-change` per task, not one per item. The existing
 ordering rule stands: draft only when no ruling exchange is open.
 
-### 5.6 Observability
+### 5.7 Observability
 
 `vrg-non-review-item` (vergil-tooling) gains:
 
 - **On `post`:** a tier for each item (A, B or C) and, for a Tier C item,
   the driver's recommendation, written into the item's record in a fixed,
-  parseable form.
+  parseable form. Tier A and B items are posted under a heading of their
+  own that does not ask for a ruling; Tier C items are posted under
+  `Awaiting a ruling`. One `post` takes items of one kind only: it refuses
+  a mix of settled (A or B) and Tier C items, so each call posts one
+  comment, and the driver posts its settled items and its Tier C items in
+  separate calls.
+- **A Tier C recommendation starts with one ruling word** from doctrine
+  §1.7's closed set (`fix`, `accept`, `decline`, `dismiss`, `file`),
+  followed by its direction.
 - **A `tally` subcommand** that reads the task issue's trusted comments
-  (the item records, the driver and human ruling lines, and the escalation
-  links) and prints the task's tally line, for example:
+  (the item records, the driver and human ruling lines, and the merge
+  review's records) and prints the task's tally line, for example:
 
   ```text
-  Triage: A 4, B 2 (agreed 2, escalated 0), C 1; human: 1 accept, 0 fix, 0 decline, 0 dismiss, 0 file; matched recommendation 1/1
+  Triage: A 4, B 2, C 1; review: 0 out-of-scope, 1 defect; human: 1 accept, 0 fix, 0 decline, 0 dismiss, 0 file; matched recommendation 1/1
   ```
 
-  - A: Tier A items recorded.
-  - B agreed / escalated: Tier B items the reviewer let stand, and those
-    escalated (§5.4).
-  - C: Tier C items sent to the human.
-  - human: the human's rulings, counted by ruling word.
-  - matched recommendation: how many of the human's rulings matched the
-    recommendation.
+  - A, B, C: the items recorded in each tier; C is the items sent to the
+    human.
+  - review: the merge review's `out-of-scope` and `defect` findings on the
+    task, shown beside the Tier B count and not attributed to any item.
+  - human: the human's rulings on Tier C items, counted by ruling word.
+  - matched recommendation: how many of those rulings use the same ruling
+    word as the item's recommendation.
 
 The driver posts the tally line on the task issue at handoff, with the
 report-ready record, and it goes in the PR notes. `epic-retrospective`
@@ -230,7 +296,7 @@ runs `tally` for every task of the epic and rolls the lines up into a table
 (totals per tier, per task, and the match rate) in the retrospective.
 Nothing acts on these numbers.
 
-### 5.7 Unchanged
+### 5.8 Unchanged
 
 - The security path (doctrine §1.6 and §2.7), end to end.
 - The merge review's items, IDs and channel.
@@ -265,24 +331,30 @@ bundled scope change per task, not a new human-run bulk command.
 
 ## 7. Delivery
 
-1. **vergil-tooling:** the tier and recommendation on `vrg-non-review-item
-   post`, and the `tally` subcommand, with tests.
+1. **vergil-tooling:** the tier, recommendation and headings on
+   `vrg-non-review-item post`, and the `tally` subcommand; the human-run
+   approval tool and `vrg-submit-pr`'s check for changes to a published
+   spec or plan (§5.5); each with tests.
 2. **Release** of vergil-tooling (a human action), so the plugin can rely
    on the new options.
 3. **vergil-claude-plugin:** `agents/implementer.md`,
-   `skills/issue-implement`, `agents/merge-reviewer.md` and
-   `skills/merge-review` where it describes the scope, `skills/epic-implement`
-   (the gate), `skills/epic-retrospective` (the roll-up) and
+   `skills/issue-implement` (triage and the design-source fetch),
+   `agents/task-runner.md`, `agents/merge-reviewer.md`, `skills/merge-review`
+   (the scope, and the non-review gate's settling lines in "Non-review
+   items first", steps 2 and 5), `skills/epic-implement` (the gate),
+   `skills/epic-retrospective` (the roll-up) and
    `docs/paad-review-doctrine.md` §1.7.
 4. **Documentation:** the versioned site docs in both repos that describe
    the writer's notes, the non-review items and the gate.
 
 ## 8. Left to the builder
 
-- The exact wording of the driver ruling line and of the escalation link,
-  within §5.3 and §5.4.
-- The exact record format for a tier and recommendation, and the tally
-  line's exact syntax, within §5.6 (fixed and parseable).
+- The exact wording of the driver ruling line, within §5.3.
+- The approval tool's name and command line, and what binds an approval to
+  a change, within §5.5.
+- The exact record format for a tier and recommendation, the settled
+  items' heading, and the tally line's exact syntax, within §5.7 (fixed
+  and parseable).
 - How the tier rubric is worded in the skill, provided it keeps the
   categories of §5.1 and the "when unsure, Tier C" rule.
 - How the plan splits the plugin changes into reviewable PRs.
