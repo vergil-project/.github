@@ -161,14 +161,15 @@ nightly ops jobs open the CLAUDE.md sync PRs on their own. After the plugin
 release, each running session needs `/reload-plugins`.
 
 A deployment task gates on both releases' `Released:` records. Its
-acceptance is that the guidance is live:
+acceptance is that `vrg-plugin-loaded` passes for the plugin task, with
+`/reload-plugins` as the human-run step that makes it pass, and that its
+result reminds the human that `vrg-github-repo-config update --repo
+<owner>/<repo>` applies the CLAUDE.md line at once to any repo they want it
+in sooner.
 
-- `vrg-plugin-loaded` passes for the plugin task, with `/reload-plugins` as
-  the human-run step that makes it pass;
-- after the first nightly run that follows the vergil-tooling release,
-  every repo's CLAUDE.md matches the template (by the template audit, or by
-  the sync PRs having merged), and any repo whose sync PR did not merge is
-  named and brought into line.
+The epic does not wait for the line to reach every repo. A repo whose copy
+has not synced yet only falls back to today's behaviour, which the human
+corrects by hand, and the nightly sync delivers the line within a day.
 
 ## 7. Failure model
 

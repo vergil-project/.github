@@ -16,8 +16,10 @@ tool message sends it to a token instead.
 read" advice (Task 2) and adds one line to the fleet CLAUDE.md template
 (Task 3). The plugin's skills then name `show` where they read an advisory,
 and quote the new note (Task 4), so Task 4 waits on Task 2's merge. Both repos
-are released by the human. A deployment (Task 5) confirms the plugin is
-loaded and the template line has reached every repo through the nightly sync.
+are released by the human. A deployment (Task 5) confirms both releases
+carry the tasks and the plugin is loaded. The template line reaches the
+other repos on its own, through the nightly sync or the human's own
+`vrg-github-repo-config update`; no task tracks that.
 
 **Tech Stack:** Python 3 and pytest (vergil-tooling), Markdown (skills, site
 docs, CLAUDE.md template).
@@ -67,7 +69,7 @@ docs, CLAUDE.md template).
 | 2 | vergil-tooling | task | The `held:` note's new advice, its docstrings, tests and site docs | — | - |
 | 3 | vergil-tooling | task | The CLAUDE.md template line, and vergil-tooling's own copy | — | - |
 | 4 | vergil-claude-plugin | task | `show` named in `epic-review`, `epic-create` and `issue-implement`; their hold passages follow the new note | 2 | - |
-| 5 | vergil-tooling | deployment | Both releases attested; plugin loaded; the template line in every repo | 2, 3, 4 | - |
+| 5 | vergil-tooling | deployment | Both releases attested; plugin loaded; the human reminded to sync CLAUDE.md where wanted | 2, 3, 4 | - |
 | doc-review | vergil-tooling | bookend | Documentation review: security-advisory-read | 2, 3, 4 | - |
 | retrospective | .github | bookend | Retrospective: security-advisory-read | all | - |
 
@@ -82,8 +84,13 @@ docs, CLAUDE.md template).
   runs against `dev-` images.
 - **No validation task for agent behaviour.** Whether an agent runs `show`
   is steering, not something a check can run without a live `security`
-  item. Task 5 checks that the guidance is live; the retrospective records
-  whether it held.
+  item. Task 5 checks that the releases are out and the plugin is loaded;
+  the retrospective records whether the guidance held.
+- **No fleet-wide CLAUDE.md check.** A repo whose copy has not synced yet
+  only falls back to today's behaviour, which the human corrects by hand.
+  So the epic does not wait on the sync: the nightly job delivers the line
+  within a day, and the human runs `vrg-github-repo-config update` where
+  they want it sooner.
 - **Filing.** Tasks 2–5 and the two bookends are filed at epic-create's
   filing step, each in its repo, linked under #1928, with the `Blocked-by:`
   refs above. Task 1 is #1929.
@@ -92,13 +99,12 @@ docs, CLAUDE.md template).
 
 - **After Tasks 2 and 3 merge:** the human releases vergil-tooling with
   `vrg-release`. Its `Released:` records on Tasks 2 and 3 are part of Task
-  5's precondition, and the release starts the nightly CLAUDE.md sync.
+  5's precondition.
 - **After Task 4 merges:** the human releases vergil-claude-plugin with
   `vrg-release`. Its `Released:` record on Task 4 is the rest of Task 5's
   precondition.
 - **At Task 5:** the human runs `/reload-plugins` in every running Claude Code
-  session (its human-run step), and Task 5 runs once the first nightly ops
-  run after the vergil-tooling release has run in every repo.
+  session (its human-run step).
 
 ---
 
@@ -210,10 +216,10 @@ Blocked by Task 2. Spec §6.3.
   `vrg-security-record show <owner>/<repo>#<N>` before recommending
   anything. The details stay in the terminal, out of the item's paragraph,
   its sizing reason and every other public text.
-- [ ] **Step 2: The failure rule**, in that bullet: if `show` fails, say so
-  and hand the advisory to the human, never calling it unreadable without
-  having run `show`; a "does not exist" refusal means the listing does not
-  return the advisory, not that it is gone.
+- [ ] **Step 2: The failure rule**, in that bullet: if `show` refuses, or
+  reports advisories `not shown:`, relay its message as it is and hand that
+  advisory to the human; never read a refusal as "unreadable" or "gone", and
+  never call an advisory unreadable without having run `show`.
 - [ ] **Step 3: `epic-review`'s held-item passage.** Replace its last
   sentence: an advisory that cannot be read is one the listing does not
   return; the item's paragraph says to check its GHSA ID and have the human
@@ -242,37 +248,20 @@ Blocked by Task 2. Spec §6.3.
 
 Blocked by Tasks 2, 3 and 4. Spec §6.4.
 
-- **Intro:** confirm that the released plugin is loaded in every running
-  session and that the new CLAUDE.md template line has reached every
-  managed repo, so the guidance is live.
-- **Preconditions:**
-  - `vrg-release-record check` exits 0 for Task 2 and Task 3
-    (vergil-tooling) and Task 4 (vergil-claude-plugin).
-  - In every repo checked below, the latest `ops.yml` run on `develop`
-    (`vrg-gh run list --repo <r> --workflow ops.yml --branch develop --limit
-    1 --json createdAt,conclusion`) started after the vergil-tooling
-    release's tag was created. Otherwise: "blocked: preconditions not met",
-    naming the repos still waiting.
+- **Intro:** confirm that both releases carry the epic's tasks and that the
+  released plugin is loaded in every running session. The CLAUDE.md line
+  reaches the other repos on its own; this task only reminds the human of
+  that.
+- **Preconditions:** `vrg-release-record check` exits 0 for Task 2 and
+  Task 3 (vergil-tooling) and Task 4 (vergil-claude-plugin).
 - **Procedure (agent-safe):**
   1. The release-record checks above.
   2. `vrg-plugin-loaded --task vergil-project/vergil-claude-plugin#<Task 4>
      --json` exits 0.
-  3. Take the new line from the template at the release tag:
-     `vrg-git -C <vergil-tooling clone> show
-     <tag>:src/vergil_tooling/data/claude_md_consumer.md`.
-  4. List the repos: `vrg-gh repo list vergil-project --no-archived --json
-     nameWithOwner --limit 200`. For each whose `develop` `CLAUDE.md` holds
-     the template markers (read with `vrg-gh api
-     repos/<r>/contents/CLAUDE.md?ref=develop -H "Accept:
-     application/vnd.github.raw"`), confirm the line is in its template
-     region (`grep -F -x`). A repo without the markers is not managed and is
-     skipped, named in the result.
-  5. For each repo without the line, find its sync PR (`vrg-gh pr list
-     --repo <r> --search "head:automation/repo-config-sync" --state all
-     --json number,state,url`) and name it, with why it did not merge.
+  3. The result reminds the human: the new CLAUDE.md line reaches each repo
+     through its nightly sync, and `vrg-github-repo-config update --repo
+     <owner>/<repo>` applies it at once to any repo they want it in sooner.
 - **Human-run steps:** `/reload-plugins` in every running Claude Code
   session, on every box, before step 2.
 - **Acceptance:** every release-record check passes, `vrg-plugin-loaded`
-  exits 0, and every managed repo's `develop` CLAUDE.md carries the line.
-  A repo still missing it is a `FAILURE`, naming the repo and its sync PR,
-  until it is brought into line.
+  exits 0, and the result carries the reminder.
