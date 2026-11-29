@@ -37,8 +37,11 @@ are to it.
   except text that names or describes the skill (§3).
 - **History keeps the old name** (§3): `releases/*.md`, `CHANGELOG.md`,
   `docs/specs/` and `docs/plans/` in every repo, the documents of closed
-  epics in `.github`, and recorded test fixtures
-  (`tests/vergil_tooling/fixtures/`). Never edit them.
+  epics in `.github`, this epic's own documents
+  (`epics/1882-pr-repair-rename/`, which name the old name on purpose),
+  recorded test fixtures (`tests/vergil_tooling/fixtures/`), and the
+  bodies of existing issues (Task 5 comments on them instead). Never edit
+  them.
 - **The repo's completeness check** is the grep below, run from the task's
   worktree. It must print nothing (exit 1). Each task uses it with its
   repo's exclusions:
@@ -49,8 +52,19 @@ are to it.
     ':!tests/vergil_tooling/fixtures' ':!epics/archive'
   ```
 
-  Task 5 replaces this with its own check (it keeps closed epics' text and
-  history inside open epics' documents).
+  Task 5 replaces this with its own check (it keeps closed epics' text,
+  this epic's documents and history inside open epics' documents).
+- **The framing check** catches watcher wording, including a phrase split
+  across a line break (`one watch$`). Run from the plugin worktree, every
+  line it prints must be history (excluded) or no longer describe the
+  skill:
+
+  ```bash
+  vrg-git grep -n -i -E \
+    'watch procedure|post-(submit|PR) loop|PR watching|wait-and-report loop|one watch$' \
+    -- skills README.md docs ':!docs/specs' ':!docs/plans'
+  ```
+
 - **Framing** (§2, §7.1): a reference that says what the skill does leads
   with repair. It may say the skill waits on `vrg-pr-await` after a fix; it
   never calls the skill the PR's watcher, "the one watch procedure" or "the
@@ -74,10 +88,11 @@ likely to bite first. Each is pinned in the task that owns it.
    are the known cases. Pinned in Task 2 by the completeness grep and by a
    grep for `vergil:pr-repair` in that table.
 2. **A description that drops a trigger.** If "watch", "monitor",
-   "babysit", "red check", "conflict" or the submit/finalize report leaves
-   the description, the skill stops firing when the human says "watch the
-   PR" or when a report names a PR not merged. Pinned in Task 2 by the
-   description check.
+   "babysit", "red check", "conflict", "fix", re-entry or the
+   submit/finalize report leaves the description, the skill stops firing
+   when the human says "watch the PR" or when a report names a PR not
+   merged. Pinned in Task 2 by the per-trigger description checks and the
+   side-by-side comparison.
 3. **A renamed heading inside the skill**, which breaks the anchors the
    other skills and the site docs link to. Pinned in Task 2 by the
    heading-diff check.
@@ -88,8 +103,11 @@ likely to bite first. Each is pinned in the task that owns it.
    the completeness grep, which matches the anchor text.
 5. **New `pr-watch` text landing after a rename task merges**, from an
    in-flight PR of another epic (#1823's plugin tasks name
-   `skills/pr-watch/SKILL.md`). Pinned in the documentation review, which
-   re-runs every completeness grep against `origin/develop`.
+   `skills/pr-watch/SKILL.md`), or an open issue whose body tells its
+   implementer to use `pr-watch` (vergil-claude-plugin#1452 today).
+   Pinned in Task 5's issue comments and in the documentation review,
+   which re-runs every completeness grep against `origin/develop` and the
+   open-issue search.
 
 ---
 
@@ -183,14 +201,20 @@ Spec §7.1.
   at its definition and its call.
 
 - [ ] **Step 5: Reword the framing sites.** Lead with repair in:
-  `issue-implement` ("holds the one watch procedure"), `epic-implement`'s
-  description ("pr-watch's watch procedure") and its body text about
-  watches, the `README.md` skills table row (about line 285), the
-  `docs/site/docs/skills/index.md` table row (about line 74) and its
-  section (about lines 629–700: "post-submit loop … blocks on
-  `vrg-pr-await`"), and the `docs/site/docs/index.md` "PR watching"
-  summary. Check every other renamed sentence: one that describes what the
-  skill does is reworded the same way.
+  `issue-implement`'s description (line 3, "pr-watch's watch
+  procedure") and body (about line 1181, "holds the one watch /
+  procedure", split over two lines, and about line 1178, "the human's next
+  run of the watch"); `epic-implement`'s body where it calls a run of the
+  skill a watch (about lines 424 and 634); `docs/repository-standards.md:23`
+  ("post-PR loop"); `docs/site/docs/agents/models.md:217` ("the
+  wait-and-report loop"); the `README.md` skills table row (about line
+  285); the `docs/site/docs/skills/index.md` table row (about line 74) and
+  its section (about lines 629–700: "post-submit loop … blocks on
+  `vrg-pr-await`"); and the `docs/site/docs/index.md` "PR watching"
+  summary. `epic-implement`'s description needs only the rename: its
+  "watches it to the merge" is the task run's, not the skill's. Check
+  every other renamed sentence: one that describes what the skill does is
+  reworded the same way.
 
 - [ ] **Step 6: Run the checks.** Each must hold:
 
@@ -198,9 +222,6 @@ Spec §7.1.
   # completeness: prints nothing, exit 1
   vrg-git grep -n -i 'pr-watch\|pr_watch' -- . \
     ':!releases' ':!CHANGELOG.md' ':!docs/specs' ':!docs/plans'
-  # watcher framing gone: prints nothing, exit 1
-  vrg-git grep -n -i 'one watch procedure\|post-submit loop\|PR watching' -- \
-    skills README.md docs/site docs/development docs/repository-standards.md
   # issue-implement's exit-code table invokes the new skill: prints the row
   vrg-git grep -n 'vergil:pr-repair' -- skills/issue-implement/SKILL.md
   # only the H1 changed among the skill's headings: the only heading lines
@@ -208,11 +229,22 @@ Spec §7.1.
   # inside a code block may also show; no "##" heading line may)
   vrg-git diff -M origin/develop -- skills/pr-watch skills/pr-repair \
     | grep -E '^[-+]#'
-  # the description keeps its triggers: prints 7
-  sed -n 3p skills/pr-repair/SKILL.md | grep -o -i -E \
-    'watch|monitor|babysit|red check|conflict|vrg-submit-pr|vrg-finalize-pr' \
-    | tr A-Z a-z | sort -u | wc -l
+  # the description keeps each trigger: every line prints "ok"
+  d=$(sed -n 3p skills/pr-repair/SKILL.md)
+  for t in 'watch' 'monitor' 'babysit' 'red check' 'conflict' 'fix' \
+           're-enter' 'vrg-submit-pr' 'vrg-finalize-pr'; do
+    printf '%s ' "$t"; grep -q -i -w -F -- "$t" <<<"$d" && echo ok || echo MISSING
+  done
   ```
+
+  `-w` keeps "watching" from passing for "watch". The framing check
+  (Global Constraints) prints only history lines. Then set the old and new
+  descriptions side by side (`vrg-git show
+  origin/develop:skills/pr-watch/SKILL.md | sed -n 3p` against the new
+  line 3) and confirm each trigger phrase of the old one ("watch, monitor
+  or babysit", the reported reasons, the human's red check or conflict,
+  fixing the PR, re-entering an open PR) has its counterpart in the new
+  one.
 
   Then `vrg-container-run -- vrg-validate`, which runs the hook tests:
   green, with `test_pr_repair_reentry_form_allowed_as_task_runner` passing.
@@ -314,6 +346,7 @@ runs: today `epics/1818-epic-repo-ownership/plan.md` and `spec.md`, and
 
   ```bash
   vrg-git grep -l -i 'pr-watch' -- epics ':!epics/archive' \
+    ':!epics/1882-pr-repair-rename' \
     | cut -d/ -f2 | sort -u | cut -d- -f1 \
     | while read -r n; do
         printf '%s %s\n' "$n" \
@@ -321,7 +354,8 @@ runs: today `epics/1818-epic-repo-ownership/plan.md` and `spec.md`, and
       done
   ```
 
-  Work only the `OPEN` lines. Never read `epics/archive/`.
+  Work only the `OPEN` lines. Never read `epics/archive/`, and never edit
+  this epic's own documents.
 
 - [ ] **Step 2: Rename the forward-looking text.** In each open epic's
   documents, rename `pr-watch` to `pr-repair` (and `skills/pr-watch/SKILL.md`
@@ -335,16 +369,43 @@ runs: today `epics/1818-epic-repo-ownership/plan.md` and `spec.md`, and
   epic's documents is history, and the PR's report-ready notes list each
   one kept, with its reason. `vrg-container-run -- vrg-validate` is green.
 
-- [ ] **Step 4: Commit.** `vrg-commit --type docs --scope epics`.
+- [ ] **Step 4: Comment on the open issues that name the skill.** Their
+  bodies stay as they are (history); a comment tells their implementers
+  the new name. List them, re-run at task time (vergil-claude-plugin#1452,
+  #1437, vergil-tooling#5208, .github#1568 and #1647 today):
+
+  ```bash
+  for r in vergil-claude-plugin vergil-tooling docs .github; do
+    vrg-issue-read --repo "vergil-project/$r" \
+      --search 'pr-watch in:body' --state open
+  done
+  ```
+
+  Skip the planning issue (vergil-project/vergil-claude-plugin#1214), this
+  epic's own issues, and any issue that already has such a comment. On
+  each other one, post with `vrg-gh issue comment <N> --repo <repo>
+  --body-file <tmp>`:
+
+  ```text
+  The `pr-watch` skill is renamed `pr-repair` (`/vergil:pr-repair`) by
+  epic vergil-project/.github#1882. Where this issue's body names
+  `pr-watch`, read it as `pr-repair`.
+  ```
+
+  Record each commented issue in the PR's report-ready notes.
+
+- [ ] **Step 5: Commit.** `vrg-commit --type docs --scope epics`.
 
 ### Documentation review and retrospective
 
 - **Documentation review** (`Plan task: doc-review`, vergil-claude-plugin,
   title `Documentation review: pr-repair-rename`). Blocked by Tasks 2–5.
   Re-run each repo's completeness grep against `origin/develop` in all four
-  repos (Task 5's check for `.github`), and the framing grep of Task 2 step
-  6 in the plugin, catching anything an in-flight PR of another epic added
-  after a rename task merged. Fix a miss in vergil-claude-plugin in this
+  repos (Task 5's check for `.github`), the framing check (Global
+  Constraints) in the plugin, and Task 5 step 4's open-issue search,
+  catching anything an in-flight PR of another epic added, or an issue
+  filed, after a rename task merged; comment on any new issue it finds as
+  Task 5 does. Fix a miss in vergil-claude-plugin in this
   task's own PR; for a miss in another repo, spawn a doc task there, linked
   under the epic, closed by a same-repo PR. Check the published site pages
   read well with the new name.

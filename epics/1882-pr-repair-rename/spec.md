@@ -88,9 +88,12 @@ its guards) is sound and is not redesigned.
   epic whose documents name the skill is closed.
 
 Several of the plugin's references describe the skill as the watcher, not
-only by name: `issue-implement` ("holds the one watch procedure"),
-`epic-implement`'s description ("pr-watch's watch procedure") and the body
-text about watches, the `README.md` skills table row and the
+only by name: `issue-implement`'s description ("pr-watch's watch
+procedure") and body ("holds the one watch procedure"), `epic-implement`'s
+body text that calls a run of the skill a watch (its description only
+names the skill), `docs/repository-standards.md` ("post-PR loop"),
+`docs/site/docs/agents/models.md` ("the wait-and-report loop"), the
+`README.md` skills table row and the
 `docs/site/docs/skills/index.md` table row ("wait on the open PR … until it
 auto-merges"), that page's `pr-watch` section ("post-submit loop … blocks
 on `vrg-pr-await`"), and the `docs/site/docs/index.md` summary ("PR
@@ -145,7 +148,8 @@ is closed), so the repos' changes need no order.
   name (`test_pr_repair_reentry_form_allowed_as_task_runner`) and comment.
 - Reword every reference that describes what the skill does, not only its
   name, so it leads with repair: at least the framing sites §5 lists
-  (`issue-implement`, `epic-implement`'s description and body, the
+  (`issue-implement`'s description and body, `epic-implement`'s body,
+  `docs/repository-standards.md`, `docs/site/docs/agents/models.md`, the
   `README.md` skills table, the `docs/site/docs/skills/index.md` table row
   and section, and the `docs/site/docs/index.md` summary). A reference may
   still say the skill waits on `vrg-pr-await` after a fix; it does not call
