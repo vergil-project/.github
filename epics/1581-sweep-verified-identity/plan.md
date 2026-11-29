@@ -475,3 +475,19 @@ Filed with `vrg-issue-create --kind deployment --blocked-by <Task 6>`.
   of vergil-project/vergil-actions#1422, #1423 and #1425,
   mnemosys-project/.github#131 and vergil-project/vergil-tooling#5133 were
   edited in place by this task, before any implementation task started.
+
+- **2026-11-29: Task 3a's acceptance narrowed for one org (ruling N0.2 on
+  vergil-project/.github#1581, and the human's `Scope change` comment on
+  vergil-project/vergil-actions#1423).** `vrg-trusted-authors check` exited 0
+  for all four configured orgs. `vrg-trusted-authors app-secrets` exited 1.
+  Every finding was in mq-rest-admin-project, an org that was outside the scope
+  of vergil-project/.github#1384 and that carries that epic's accepted risk
+  (rulings N0.13 and N0.21). Task 3a was accepted with that org's app-secrets
+  findings counted, not fixed. They are tracked in
+  mq-rest-admin-project/.github#61. That org's Epic Sweep is active, passes the
+  automation-token verification, and runs green.
+
+- **2026-11-29: Task 6 edited the page's item 4, not "Behavior step 3" (human
+  ruling `accept` on vergil-project/vergil-actions#1425).** The flag was listed
+  in the Behavior list's `vrg-epic-audit --close` item, item 4. The plan's
+  "step 3" referred to that item.
