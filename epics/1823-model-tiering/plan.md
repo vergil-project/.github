@@ -666,3 +666,33 @@ evidence, once the epic's closed tasks have been checked for an existing
 fix.
 
 This task itself is the plan record of the above.
+
+### 2026-11-29: scope frozen
+
+**What changed.** The human froze the epic's scope. No new task is filed
+under the epic. Anything new defaults to its repo's ad-hoc epic, and a
+writer's note that only describes its own change is accepted by the driver
+instead of going to the human.
+
+Six tasks not yet started moved to the ad-hoc epics:
+
+- vergil-project/vergil-tooling#5516, #5517 and #5519;
+- vergil-project/vergil-claude-plugin#1580, #1585 and #1587.
+
+Two tasks that were nearly done were to finish as out of scope:
+vergil-project/vergil-tooling#5511 and vergil-project/vergil-tooling#5513.
+Both left the epic in the end. The second closed after it moved, and the
+first is open in the vergil-tooling ad-hoc queue. The epic ends with:
+
+- the documentation review (vergil-project/vergil-claude-plugin#1437);
+- its tooling half (vergil-project/vergil-tooling#5514);
+- vergil-project/vergil-claude-plugin#1586, the merge reviewer reading
+  `diff_parts`, part of the reviewer protocol this epic built;
+- the retrospective (#1854).
+
+**Why.** The ruling of 2026-11-28 meant "fix the bugs this validation
+pass finds that the model-tiering change caused". It was applied as "file
+every bug the pass finds here", and many of the tasks added after it were
+general fleet hardening. The freeze covers bug follow-ups only. The
+documentation review's per-repo doc tasks stay its normal work, as the
+human confirmed when the sweep ran.
