@@ -31,8 +31,8 @@ use, §6.3). Python's tests never exercise
   CI, and CI's `build` job runs for Python repos.
 - The BUILD leg's evidence (`quality-build.log`, tool `uv`) is recorded and
   staged, so the release-time evidence gate accepts it.
-- Unit tests cover the change, and live use of the released check stands in
-  for the end-to-end check (§6.3).
+- Unit tests cover the change, and vergil-tooling's own PR runs it through CI
+  (§6.3).
 
 ### Non-goals
 
@@ -119,12 +119,13 @@ BUILD on for Python (expect mode checks `build` only when `BUILD_ENABLED` is
    (human).
 
 No fixture run. The fixture-run rule would seed one, since the change reaches
-every Python repo's CI, but this change is small and live use gives the same
-evidence at once. vergil-tooling is a Python repo with pending work that
-merges right after each release, so its next PR runs the released BUILD check
-and its evidence end to end. A fault found there is fixed forward. The
-validation is the unit tests and the deployments; a larger or riskier change
-would still get its fixture run.
+every Python repo's CI, but this change is small. The validation is the unit
+tests, the vergil-tooling change's own PR, whose CI runs the BUILD check and
+stages its evidence, and the deployments. That PR's CI installs vergil-tooling
+from its checkout, not from a release, so nothing runs the released check in a
+consumer repo before the fleet picks it up: a fault in that path first shows
+on a Python repo's next PR after the release, and is fixed forward. A larger
+or riskier change would still get its fixture run.
 
 ## 7. Failure model
 
@@ -132,8 +133,8 @@ would still get its fixture run.
   the release. That is the purpose; the same build would already fail its
   release.
 - A missing or empty `quality-build.log` fails the CI leg, as for Rust.
-- A fault the unit tests miss shows on vergil-tooling's first PR after the
-  release, and is fixed forward there.
+- A fault the unit tests and vergil-tooling's own PR miss shows on a Python
+  repo's first PR after the release, and is fixed forward.
 
 ## 8. Left to the builder
 

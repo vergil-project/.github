@@ -133,6 +133,9 @@ Spec §6.1.
     "quality-build-1.0.log " quality-build.log quality-ruff.json` beside the
     Rust and TypeScript `*-build-stages-the-build-transcript` cases (around
     lines 590 and 597).
+  - Loop `expect-build-enabled-requires-the-build-transcript` (around line
+    1334) over `rust python`, so expect mode with `BUILD_ENABLED=true`
+    requires Python's `quality-build-<ver>.log` and fails without it.
   - Add a case asserting `report_tools python build` prints
     `[{"name":"uv"}]` exactly, beside the existing per-entry tools cases.
 - [ ] **Step 2: Run them and see them fail.**
@@ -209,9 +212,10 @@ Blocked by Task 3. Spec §6.2.
     `test_build_kind_off_for_every_other_language` loops over
     `("go", "cpp")` only, its comment naming Python among the languages that
     have it on. `test_python_report_files_contract` expects
-    `"quality-build.log"` right after `"quality-ty.log"`. A transcript test
-    asserts `command_transcript("python", CheckKind.BUILD, ["uv", "build"])`
-    is `Transcript("uv", BUILD_REPORT, (), (("uv", "--version"),))`.
+    `"quality-build.log"` right after `"quality-ty.log"`.
+    `test_build_transcript_records_the_release_build_unchanged` loops over
+    `("rust", "typescript", "python")`, so Python's BUILD transcript is
+    checked by the existing test, not a separate one.
   - `test_vrg_ci_resolve.py`: `test_cli_json_is_the_default` (Python)
     expects `"build-enabled": "true"`. `test_ci_resolve_build_enabled`
     keeps its off-then-on shape on a language still off: Go, with
@@ -220,11 +224,13 @@ Blocked by Task 3. Spec §6.2.
   - `test_vrg_validate.py`: a `_run_python_build(tmp_path, build_rc)` helper,
     modelled on `_run_rust_build`, on a bootstrapped Python repo (the files
     the existing Python stage tests write). `test_python_build_runs_uv_build`
-    asserts rc 0, that the last command run is `uv build`, and
-    `read_record(tmp_path).passed == ("install", "build")`.
+    asserts rc 0, that the last command run is `uv build`,
+    `read_record(tmp_path).passed == ("install", "build")`, and, as the Rust
+    tests do, that `quality-build.log` holds the `$ uv build` line and the
+    `uv --version` probe and ends with `exit status: 0`.
     `test_python_build_failure_fails_validate` (build rc 1) asserts rc 1,
-    `not_passed == ("build",)` and `"1 of 1 build command(s) failed"` in the
-    output. `test_check_build_nothing_to_run` moves to Go, as
+    `not_passed == ("build",)`, `"1 of 1 build command(s) failed"` in the
+    output, and a `quality-build.log` ending with `exit status: 1`. `test_check_build_nothing_to_run` moves to Go, as
     `test_ci_resolve_build_enabled` does. Delete this file's
     `_python_with_build` helper, which becomes a no-op, so its three callers
     run on the real default.
@@ -247,8 +253,9 @@ Blocked by Task 3. Spec §6.2.
 - [ ] **Step 5: Docs.** Name Python beside Rust and TypeScript on each line
   listed under Files. In `ci-evidence-convention.md`: a Python `quality`
   (build) row (`uv`, `quality-build.log`) in the per-language report table
-  (around lines 323–325), `quality-build-<ver>.log` in the Python
-  required-files table (around line 226), and
+  (around lines 323–325), `quality-build.log` in the `quality` row of the
+  Python required-files table (around line 226), unversioned like the other
+  quality transcripts there, and
   Python in the paragraph at line 352. In the Python standards overview, a
   short paragraph on the BUILD check, as #4521 added to the Rust overview.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green, with the BUILD
