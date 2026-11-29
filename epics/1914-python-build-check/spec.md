@@ -87,7 +87,9 @@ planning item, with a Python fixture run. Python's tests never exercise
 
 Add `python/build` to `reports.sh`'s contract, with report file
 `quality-build.log` (a transcript) and tools `[{"name":"uv"}]`, updating the
-table comment and its tests. The entry is inert until vergil-tooling turns
+table comment and its tests. Add Python wherever the BUILD languages are
+listed: the `reports.sh` header comment ("today Rust and TypeScript") and the
+same sentence in `docs/site/docs/actions/ci-evidence-reports.md`. The entry is inert until vergil-tooling turns
 BUILD on for Python (expect mode checks `build` only when `BUILD_ENABLED` is
 `true`), so it lands and is released first.
 
@@ -99,7 +101,11 @@ BUILD on for Python (expect mode checks `build` only when `BUILD_ENABLED` is
   a `TOOL_EVIDENCE["python"][CheckKind.BUILD] = {"uv": (BUILD_REPORT,)}`
   entry, and `BUILD_REPORT` in `PYTHON_REPORT_FILES`.
 - Tests and site docs as vergil-tooling#4521 did for Rust (the validation
-  matrix, CI architecture, CLI overview and the Python standards page).
+  matrix, CI architecture, CLI overview and the Python standards page), plus
+  `docs/site/docs/guides/ci-evidence-convention.md`, which postdates #4521:
+  a Python build row in its per-language report table, a Python
+  `quality-build.log` transcript entry, and Python in the paragraph naming the
+  languages with a `build` gate.
 - vergil-tooling is itself a Python repo, so its own validate runs the check
   from this change on.
 
