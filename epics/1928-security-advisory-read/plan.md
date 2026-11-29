@@ -205,10 +205,13 @@ Blocked by Task 2. Spec §6.3.
 - Modify: `skills/epic-review/SKILL.md` (step 3, "Present a batch of 4",
   around line 173; the planning-mode held-item passage, around lines
   425–437)
-- Modify: `skills/epic-create/SKILL.md` (the advisory hold under the planning
-  states, around line 578; step 10's `held:` note bullets, around lines
-  1805–1825)
-- Modify: `skills/issue-implement/SKILL.md` (`## Implement`, around line 300)
+- Modify: `skills/epic-create/SKILL.md` (step 0's security run; step 10's
+  `held:` note bullets, around lines 1805–1825)
+- Modify: `skills/issue-implement/SKILL.md` (`## Implement`, around lines
+  300–311; `### The rule`, around line 339; the writer-commits ledger's
+  `security-fix` kind, around lines 451, 602 and 615; the driver-work marker
+  under Resume, around lines 532–533; the merge-review hand-off, around
+  lines 953 and 991)
 
 **Interfaces:**
 
@@ -247,7 +250,13 @@ Blocked by Task 2. Spec §6.3.
   `retarget` labels every fix task. In `### The rule`, extend the
   security-fix exception to the fix of a `security`-labelled task: the
   driver makes it itself, under the driver-work marker, and never passes the
-  advisory's details to the writer.
+  advisory's details to the writer. Update every other passage that states
+  the exception's scope or the writer-only flow to match: the opening of
+  `## Implement` ("you never patch it yourself"), the driver-work marker
+  under Resume, the writer-commits ledger's `security-fix` kind, and the
+  merge-review hand-off. Acceptance: `vrg-git grep -n -i "security item's
+  fix" -- skills/issue-implement/SKILL.md`, and each hit either covers a
+  `security`-labelled task's fix or is confirmed to need no change.
 - [ ] **Step 6: The search.** In the worktree, `vrg-git grep -n -i -e
   "re-run with a token" -e "security advisories access" -- .
   ':!CHANGELOG.md' ':!releases/'` prints nothing. In the vergil-tooling

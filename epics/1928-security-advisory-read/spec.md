@@ -83,10 +83,18 @@ the tool repeating the wrong advice.
 - **`epic-review`.** Step 3 ("Present a batch of 4") checks each item's
   current state but has no advisory read for a `security` item. The
   planning-mode held-item passage repeats the token advice.
-- **`epic-create`.** The advisory hold passages (the planning states and
-  step 10's `held:` note bullets) repeat the token advice, and add that
-  reading the advisories "needs Repository security advisories access on the
-  org's `.github`".
+- **`epic-create`.** Step 10's `held:` note bullets repeat the token advice,
+  and add that reading the advisories "needs Repository security advisories
+  access on the org's `.github`". The advisory hold under the planning
+  states carries no token advice: it says only that the advisory listing
+  does not return the advisory.
+- **`issue-implement`'s security-fix exception.** The driver makes a fix
+  itself, and never passes it to the writer, only for "a security item's
+  fix", a security item raised in review. Several passages state that scope
+  or the writer-only flow: the opening of `## Implement` ("you never patch
+  it yourself"), `### The rule`, the driver-work marker under Resume, the
+  writer-commits ledger's `security-fix` kind, and the merge-review
+  hand-off.
 - **`issue-implement`.** It never reads an advisory. A fix task that an
   advisory tracks has a deliberately neutral public body, so the implementing
   agent has no sanctioned way to learn the finding it fixes.
@@ -143,20 +151,23 @@ the fleet through the nightly update once vergil-tooling is released.
 - **`epic-create`.** In a security run, read the planning issue's
   advisories with `vrg-security-record show <owner>/<repo>#<M>` before the
   brainstorm, the details staying in the terminal and out of every public
-  text under the public-wording rule, with the failure rule of §7. The
-  advisory hold passages follow the new note, and the claim that reading
-  needs Repository security advisories access is removed. The
-  planning-state rule itself (what holds an item) is unchanged.
+  text under the public-wording rule, with the failure rule of §7. Step
+  10's `held:` note bullets follow the new note, and the claim that reading
+  needs Repository security advisories access is removed. The advisory hold
+  under the planning states, and the planning-state rule itself (what holds
+  an item), are unchanged.
 - **`issue-implement`.** For a `security`-labelled task, read its
   advisories with `vrg-security-record show <owner>/<repo>#<N>` before
   designing the fix. The label is the trigger: `retarget` labels every fix
   task it hands an advisory to, and a tracked task without the label is a
   broken pair, which `vrg-security-record sync` reports. The details stay
   in the terminal and out of commits, the PR and every other public text,
-  under the skill's existing security rules. The task's fix falls under the
-  driver's existing security-fix exception: the driver makes it itself,
-  under the driver-work marker, and never passes the advisory's details to
-  the writer.
+  under the skill's existing security rules. The driver's security-fix
+  exception (section 4) is extended to the fix of a `security`-labelled
+  task: the driver makes it itself, under the driver-work marker and with
+  the ledger's `security-fix` kind, and never passes the advisory's details
+  to the writer. Every passage section 4 names that states the exception's
+  scope or the writer-only flow is updated to match.
 
 The plugin text quotes the tool's note, so the plugin change lands after the
 tooling change merges.
