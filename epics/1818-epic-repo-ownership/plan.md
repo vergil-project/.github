@@ -969,7 +969,7 @@ The skill, in order (each a section):
    `<run_dir>/group.json`.
 4. **Submit** (§5.5 step 3): for each repo's PR, re-read each member's
    line and refuse one that changed; `vrg-submit-pr` from its worktree;
-   watch each to its merge with `pr-watch` on a failure. A failure that
+   watch each to its merge, and run `pr-repair` on a failure. A failure that
    cannot be fixed forward stops for the human, ownership held.
 5. **Release** (§5.5 step 4): hand the human the paste-ready
    `vrg-release --epic <epic ref> --task <task ref>` for each repo, in the
