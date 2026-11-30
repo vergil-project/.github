@@ -168,6 +168,9 @@ Read-only.
     never part of a `duplicate` set.
   - `unlinked`: an open App-filed ops issue not linked under its org's
     operations epic.
+  - `untrusted`: any other record the trust layer skipped from the view's
+    search for ops issues. The view reports every such record, as metadata
+    only (its ref, kind and cause), and reads nothing more from it.
   - `no operations epic` or `more than one operations epic`, for an org.
   - `not read`: an org, or an item, that could not be read, with the error.
 
@@ -197,7 +200,9 @@ in the agent's own words (7), and the outcome decided (6.3) on a
 machine-readable line of its own, `outcome: <close|watch|work-it|fix-task>`.
 A **fix task** outcome also carries a `fix-task: <owner>/<repo>#<N>` line
 naming the task filed. The view reads the date, the comment's time, the
-outcome and any fix-task ref of the latest such trusted comment. The comment never carries an `ops-report:` marker and never
+outcome and any fix-task ref of the latest such comment posted by the user
+agent (an `agents` identity); a comment by any other identity, the human's
+included, is not a triage record. The comment never carries an `ops-report:` marker and never
 changes the issue's state, which `hoshin` reads only from the App's reports
 (`vrg-issue-read --roles automation`).
 
@@ -246,10 +251,11 @@ and deferred.
 - **Outcomes for flags,** decided in the same confirmation:
   - `duplicate`: **close as duplicate** each issue other than the one that
     receives the job's reports, as not planned, with a comment naming it.
-  - `unlinked`: **link** it under its org's operations epic with
-    `vrg-epic-link`.
-  - `edited`, `not App-filed`, `no operations epic`, `more than one
-    operations epic` and `not read`: **hand to the human**. The review names
+  - `unlinked`: **place** it under its org's operations epic with
+    `vrg-epic-move`, which links an issue with no parent and re-parents one
+    that has a parent.
+  - `edited`, `untrusted`, `not App-filed`, `no operations epic`, `more than
+    one operations epic` and `not read`: **hand to the human**. The review names
     each and changes nothing. An `edited` issue is dealt with outside the
     review, by letting the App file a fresh ops issue or by recreating it.
 - **Record.** After the confirmation, each item triaged in this review, and

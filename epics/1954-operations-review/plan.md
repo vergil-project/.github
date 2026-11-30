@@ -177,7 +177,7 @@ the reusable operations session afterwards.
     (`day` from the `ops-triage:` line, `at` the comment's time from
     `TrustedComment.at`)
   - `@dataclass(frozen=True) class OpsRow: org: str; ref: IssueRef; job: str; state: Literal["failing", "recovered"]; failures: int; cancels: int; recoveries: int; first_report: datetime; latest_report: datetime; run_url: str; triage: Triage | None; occurrences: int`
-  - `FlagKind = Literal["not App-filed", "edited", "duplicate", "unlinked", "no operations epic", "more than one operations epic", "not read"]`
+  - `FlagKind = Literal["not App-filed", "edited", "duplicate", "unlinked", "untrusted", "no operations epic", "more than one operations epic", "not read"]`
   - `@dataclass(frozen=True) class OpsFlag: kind: FlagKind; org: str; ref: IssueRef | None; related: IssueRef | None; error: str | None`
     (`related` is the receiver for `duplicate`, and `None` for every other
     kind)
@@ -209,7 +209,14 @@ Decisions the implementer cannot make alone:
   label:{ops_report.LABEL}", kind="issue", roles={AUTOMATION})`. Hits whose
   `body_role` is `AUTOMATION` and whose title parses with `job_of` are the
   trusted set; skipped records whose `(kind, field)` is in `EDITED_SKIPS` are
-  `edited`.
+  `edited`. A hit whose `body_role` is `AUTOMATION` but whose title does not
+  parse with `job_of` is a `not read` flag on the item (error `title does not
+  parse`), whether or not it is under the epic, and gives no row; it counts
+  as App-filed, so it is never `not App-filed` or `unlinked`. Every other
+  skipped record of that search is an `untrusted` flag naming its ref, with
+  `error` the skip's kind and cause; nothing else is read from it. The
+  command prints all of the search's skipped records on stderr with
+  `trust.report_skipped`, metadata only, so `--json` and stderr agree.
 - **`not App-filed`:** an **open** child of the epic (from
   `epic_chain.chain_child_states`, closed children left out) in neither the
   trusted set nor the edited set. **`unlinked`:** a trusted hit not among the
@@ -257,9 +264,12 @@ Decisions the implementer cannot make alone:
   item and no row for it, but the org's status stays `read=True`: its other
   rows and its `open_count` (which counts the item) stay valid, and only a
   failure of the org-level reads (the epic search, the App-filed search, the
-  epic's children) sets `read=False`. Either way the view exits 1.
+  epic's children, the weekly-check marker read) sets `read=False`. Either way the view exits 1.
   `github.MissingGitHubTokenError`
   is re-raised.
+- **`open_count`:** the org's open ops-labelled issues the view saw: every
+  row, plus each item flagged `not read`, `edited` or `untrusted`. A
+  `duplicate` issue is already a row; a `not App-filed` child is not counted.
 - **Order (`sort_rows`):** `failing` before `recovered`; within each,
   `latest_report` descending; then `first_report` ascending.
 
@@ -298,6 +308,15 @@ Decisions the implementer cannot make alone:
   - `test_not_app_filed_and_unlinked`: an open epic child absent from both
     sets is `not App-filed`; a closed epic child absent from both sets is
     not flagged; a trusted hit not under the epic is `unlinked`.
+  - `test_unparsed_app_title_is_not_read`: an `AUTOMATION` hit whose title
+    `job_of` cannot parse gives a `not read` flag on the item and no row,
+    both when it is an epic child (no `not App-filed` flag) and when it is
+    not (no `unlinked` flag).
+  - `test_other_skips_are_untrusted`: a skipped record that is not in
+    `EDITED_SKIPS` (an issue whose body author is not the App) gives one
+    `untrusted` flag with its ref and its kind and cause in `error`, no row,
+    and no read of the issue; an `EDITED_SKIPS` record gives `edited`, not
+    `untrusted`.
   - `test_weekly_check_marker`: the latest valid `ops-weekly-check:` comment
     on the epic gives `weekly_check`; a malformed one is ignored; none gives
     `None`.
@@ -319,6 +338,12 @@ Decisions the implementer cannot make alone:
     issues, `read_issue` raising `TrustReadError` for one gives a `not read`
     flag naming that issue, rows for the other two, and the org's
     `OrgStatus` `read=True` with `open_count` 3.
+  - `test_open_count_sets`: two rows, one `not read` item, one `edited` and
+    one `untrusted` issue and one `not App-filed` child give `open_count` 5.
+  - `test_weekly_marker_read_failure_is_not_read`: `read_issue` on the
+    operations epic raising `TrustReadError` gives the org `read=False` with
+    the error and a `not read` flag, never `weekly_check` `None` on a read
+    org.
 - [ ] **Step 2: Run them and see them fail.**
   `vrg-container-run -- pytest tests/vergil_tooling/test_ops_queue.py
   tests/vergil_tooling/test_trust.py tests/vergil_tooling/test_vrg_issue_read.py -q`:
@@ -327,9 +352,13 @@ Decisions the implementer cannot make alone:
   above, add the `created_at` fields in `trust.py` and pass a real value at
   every existing construction (tests included, never a default), and make
   `EDITED_SKIPS` public in `ops_report.py`.
-- [ ] **Step 4: Run them and see them pass,** then the full gate:
+- [ ] **Step 4: Run them and see them pass.**
+- [ ] **Step 5: Refactor** with the tests green: build the App-filed search
+  and its filtering from `ops_report._search`'s query and filter logic,
+  shared through a public helper in `ops_report.py`, instead of a second
+  copy in `ops_queue`; rerun the tests. Then the full gate:
   `vrg-container-run -- vrg-validate` passes.
-- [ ] **Step 5: Commit** with `vrg-commit --type feat --scope ops-queue`.
+- [ ] **Step 6: Commit** with `vrg-commit --type feat --scope ops-queue`.
 
 ### Task 1b: `vrg-queue operations` view
 
@@ -371,7 +400,9 @@ Decisions the implementer cannot make alone:
   operations epic or more than one; `weekly_check` is `null` when the org
   has no marker or no single epic; `triage` is `null` when there is none; `fix_task` is `null`
   unless the outcome is `fix-task`; `related` is `null` except on a
-  `duplicate` flag.
+  `duplicate` flag; `age_days` is the whole days from the row's
+  `first_report` to the `now` the command passes to `read_operations`;
+  `open` is the org's `open_count`.
 
 Decisions:
 
@@ -395,6 +426,8 @@ Decisions:
   `ops_queue.read_operations` patched to return fixed `OpsQueue`s:
   - `test_operations_json_row_fields`: the JSON object matches the shape
     above field for field.
+  - `test_operations_age_days`: with `now` fixed, a row whose
+    `first_report` is 2 days and 23 hours earlier gives `age_days` 2.
   - `test_operations_exit_0_clean`, `test_operations_exit_2_flags`,
     `test_operations_exit_1_not_read` (1 also when flags exist, and when the
     only failure is an item's `not read` flag in an org whose status is
@@ -415,9 +448,12 @@ Decisions:
   `vrg-container-run -- pytest tests/vergil_tooling/test_vrg_queue.py -q`.
 - [ ] **Step 3: Implement** the view in `vrg_queue.py` and add it to
   `cli-tools-overview.md`'s `vrg-queue` entry.
-- [ ] **Step 4: Run them and see them pass,** then
-  `vrg-container-run -- vrg-validate` passes.
-- [ ] **Step 5: Commit** with `vrg-commit --type feat --scope vrg-queue`.
+- [ ] **Step 4: Run them and see them pass.**
+- [ ] **Step 5: Refactor** with the tests green: serialise refs and dates
+  through the helpers the existing `vrg-queue` views use for their `--json`,
+  not new ones; rerun the tests. Then `vrg-container-run -- vrg-validate`
+  passes.
+- [ ] **Step 6: Commit** with `vrg-commit --type feat --scope vrg-queue`.
 
 ### Task D1: Deploy the vergil-tooling release (deployment)
 
@@ -443,7 +479,8 @@ Decisions:
      `vrg-issue-read --owner <org> --state open --roles automation --json --search 'label:ops-report'`,
      and compare its JSON refs with that org's rows. Compare that org's
      `edited` flags with the skipped-item lines the same command prints on
-     stderr for an `edit` of `body` or an `event` on `title`.
+     stderr for an `edit` of `body` or an `event` on `title`, and its
+     `untrusted` flags with every other skipped-item line there.
   3. Pick one job with an issue closed as not planned in the last 30 days, if
      any, found through the trust layer with
      `vrg-issue-read --owner <org> --state closed --roles automation --json --search 'label:ops-report reason:"not planned" created:>=<since>'`,
@@ -451,8 +488,8 @@ Decisions:
   4. `vrg-queue operations; echo $?` and check the text output shows the
      same flags and rows.
 - **Acceptance:** every org's `status` is `read`; for every org the rows
-  match step 2's JSON refs and the `edited` flags match its skipped-item
-  lines; step 3 holds, or no such issue exists and the comment says so;
+  match step 2's JSON refs and the `edited` and `untrusted` flags together
+  match its skipped-item lines; step 3 holds, or no such issue exists and the comment says so;
   the exit code is 0 or 2 and agrees with the flags present.
 
 ### Task 3a: `epic-review operations` mode
@@ -493,7 +530,7 @@ Changes:
   unlinked placed under the org's operations epic with `vrg-epic-move
   --epic <owner>/<repo>#<number> --task <ref>`, the epic taken from the
   org's `epic` in the JSON, which links an issue with no parent and
-  re-parents one under another epic; `edited` and the rest handed to the
+  re-parents one under another epic; `edited`, `untrusted` and the rest handed to the
   human, the review reading and changing nothing about them);
   Record (a triage comment only on each item triaged in this review, and on
   an already-triaged item whose outcome the human changed; an item shown
@@ -503,7 +540,9 @@ Changes:
   `vrg-issue-create --epic adhoc --repo <job's repo>` after the human
   approves the text); the weekly check (run for each read org whose `epic`
   is not `null` and whose `weekly_check` is `null` or falls before the
-  current ISO week's Monday; once it is done, post a comment whose whole
+  current ISO week's Monday; it raises that org's rows whose `age_days` is
+  above 7 and those whose `occurrences` is above 1, each decided with the
+  usual item outcomes in the same confirmation; once it is done, post a comment whose whole
   body is `ops-weekly-check: <YYYY-MM-DD>` on the epic the org's `epic`
   names, so later reviews that week skip it; an org whose `epic` is `null`
   carries an epic-count flag and is skipped, which the tallies say);
