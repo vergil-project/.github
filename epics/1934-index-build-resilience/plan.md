@@ -3,7 +3,7 @@
 - **Epic:** vergil-project/.github#1934
 - **Planning issue:** vergil-project/.github#1933 (review history is in its
   comments)
-- **Status:** draft
+- **Status:** draft, in design review
 
 > **For agentic workers:** each implementation task is one PR, run with
 > `issue-implement`; operational tasks are run with `issue-deploy` or
@@ -37,7 +37,7 @@ are to it.
 - **The image reference**, in both jobs, exactly:
   `ghcr.io/vergil-project/${{ inputs.container-prefix || 'prod' }}-base:latest`
   (§6.1, §6.3). It follows the moving tag; a digest pin is made only if
-  Task 5's step 1 finds wider push rights (§7).
+  Task 4's step 4 finds wider push rights (§7).
 - **The tools** the image must carry and run, and base's invariants check:
   `createrepo_c`, `rpm`, `rpmkeys`, `rpmsign`, `dpkg-deb`, `gpg`, `gh`
   (goal 1). `dpkg-dev` is not installed.
@@ -78,10 +78,6 @@ are to it.
 4. **A stale allow-list entry.** An allow-listed generated-script path that
    was renamed or deleted. Expected: the guard fails, naming the entry, so
    the allow-list cannot hide a new path (Task 7 `stale_allow_entry_fails`).
-5. **A release cut from vergil-actions `develop` between Task 5's merge and
-   the proofs**, for another epic's reasons. Expected: that release starts
-   the freeze, whoever cuts it (Reset points), and Tasks 9 and 11 run
-   against it.
 
 ---
 
@@ -146,12 +142,14 @@ repo its PR lands in (or its operational task runs against). The ID is the
 - **After Task 2 merges:** the human releases vergil-containers with
   `vrg-release` (Task 3's precondition). Its CD on `main` publishes the
   `prod-` images.
+- **From the first merge of Task 5 or 6 until Task 7 merges:** the human
+  holds vergil-actions releases, as part of coordinating releases across
+  the active epics, so no release carries only part of the switch.
 - **After Tasks 5, 6 and 7 merge:** the human releases vergil-actions with
   `vrg-release`, moving the `v2.1` tag (Task 8's precondition). **The
-  freeze starts at this release** (§6.6), or at any earlier vergil-actions
-  release that carries Task 5 or 6, whoever cuts it: no release of
-  vergil-tooling, vergil-python or vergil-project/packages until Task 11
-  closes, except Task 11's own proof release.
+  freeze starts at this release** (§6.6): no release of vergil-tooling,
+  vergil-python or vergil-project/packages until Task 11 closes, except
+  Task 11's own proof release.
 - **Right after that release (Task 9):** the human dispatches
   publish-index in vergil-project/packages and posts the run, since
   `vrg-gh` refuses `workflow run` to the agent.
@@ -161,7 +159,10 @@ repo its PR lands in (or its operational task runs against). The ID is the
   Task 11 closes.
 - **If Task 9 or Task 11 fails:** the human cuts a vergil-actions revert
   release at once, restoring the bare-runner jobs with the fail-fast apt
-  step (§6.6). The failed task stays open, the freeze lifts with the
+  step (§6.6). The revert removes each job's `container:` and restores its
+  install step with all five fail-fast options, modelled on
+  `cd-release.yml`'s current `apt_opts` array (the old `publish-index.yml`
+  step had none), so it passes the guard's rule 3. The failed task stays open, the freeze lifts with the
   revert, and the forward fix is a follow-up task under this epic.
 - **Task 12** waits for the human's next vergil-tooling release, cut
   whenever it is due.
@@ -181,6 +182,7 @@ Spec §3 goal 1, §5, §6.1.
   the header's list)
 - Modify: `docker/versions/test_includes.py`
 - Modify: `docs/site/docs/images/index.md` (the tool table)
+- Modify: `docs/site/docs/architecture/index.md` (the common-fragment list)
 
 **Interfaces:**
 
@@ -225,6 +227,9 @@ Spec §3 goal 1, §5, §6.1.
   epic vergil-project/.github#1934.
 - [ ] **Step 6: Document it** in `docs/site/docs/images/index.md`: a table row
   after `rpm`, `createrepo-c | Build dnf repository metadata (createrepo_c)`.
+  In `docs/site/docs/architecture/index.md`, a bullet after
+  `rpm.dockerfile`'s, in its style: **`createrepo-c.dockerfile`**, the
+  distro's `createrepo_c`, for the package index's dnf metadata.
 - [ ] **Step 7:** run the test again; expected PASS. Run
   `vrg-container-run -- vrg-validate`; expected green.
 - [ ] **Step 8: Commit** with `vrg-commit --type feat --scope base`. The PR's
@@ -263,21 +268,38 @@ Blocked by Task 3.
   1. `vrg-gh run list --repo vergil-project/vergil-containers --branch
      develop --workflow <the CD workflow> --json
      databaseId,headSha,conclusion,createdAt` (the workflow file is read
-     from `.github/workflows/` at `origin/develop`). Take the newest run
-     whose `headSha` contains Task 2's merge commit (`vrg-git merge-base
-     --is-ancestor`) and that built base. It concluded `success`.
-  2. In that run's base build job log (`vrg-gh run view <id> --repo
+     from `.github/workflows/` at `origin/develop`). Take the **earliest**
+     successful run whose `headSha` contains Task 2's merge commit
+     (`vrg-git merge-base --is-ancestor`) and that built base: the run that
+     built the new layer, not one that reused it from the registry cache.
+  2. In that run (`vrg-gh run view <id> --repo
      vergil-project/vergil-containers --log`), the line
-     `checks-invariants: ok   release tools run` appears, and the job
-     pushed `dev-base`.
-  3. The same two checks on the CD run on `main` for the release tag Task 3
+     `checks-invariants: ok   release tools run` appears in **both** base
+     build jobs (amd64 and arm64), and the job that promotes the `dev-base`
+     tag (the `publish` job for base, since the build jobs push by digest
+     only) concluded `success`. If either build job logs the checks step
+     as `CACHED` instead, stop for the human: the task does not pass on a
+     cached step.
+  3. The same checks on the CD run on `main` for the release tag Task 3
      names, for `prod-base`.
-- **Acceptance:** both runs succeeded, both logs carry the invariant line,
-  and both pushed their base image. The result names the two run URLs.
+  4. **The trust constraint (§7).** In vergil-containers at that release
+     tag, read the workflow and job that push and promote `prod-base`, and
+     those that push the `prod-<suffix>` image cd-release's `release` job
+     runs in. Confirm that the same workflow and job do both, under the
+     same identity and the same `packages: write` grant, and that no other
+     workflow can push or retag `prod-base`. If `prod-base` can be pushed
+     by any wider identity or path, the task fails and stops for the
+     human: the design then needs a digest pin and a per-release bump
+     task, which is a plan change. Tasks 5 and 6 both wait on this task,
+     so neither job reaches a release before the check.
+- **Acceptance:** both runs succeeded, all four base build jobs carry the
+  invariant line, both tag-promoting jobs succeeded, and step 4 found no
+  wider push path. The result names the two run URLs and the workflow and
+  job step 4 read.
 
 ### Task 5: `build-index` in the container (vergil-actions)
 
-Spec §6.3, §7.
+Spec §6.3.
 
 **Files:**
 
@@ -294,35 +316,27 @@ Spec §6.3, §7.
   `cd-release.yml`'s). Callers that pass nothing get `prod`. The packages
   repo's caller is not changed.
 
-- [ ] **Step 1: Check the trust constraint (§7).** In vergil-containers, read
-  the workflow and job that push `prod-base` and the one that pushes the
-  `prod-<suffix>` image cd-release's `release` job runs in. If the same job
-  pushes both, under the same identity and the same `packages: write`
-  grant, record that in the PR body and go on. If `prod-base` can be
-  pushed by any wider identity or path, stop for the human: the design
-  then needs a digest pin and a per-release bump task, which is a plan
-  change.
-- [ ] **Step 2: Add the input** under `on.workflow_call`, `inputs:` above
+- [ ] **Step 1: Add the input** under `on.workflow_call`, `inputs:` above
   `secrets:`.
-- [ ] **Step 3: Add `container:`** to `build-index`, the exact reference in
+- [ ] **Step 2: Add `container:`** to `build-index`, the exact reference in
   Global Constraints, after `runs-on`.
-- [ ] **Step 4: Delete "Install index tools"** and its comment.
-- [ ] **Step 5: Correct the comments.** The header's `build-index` bullet
+- [ ] **Step 3: Delete "Install index tools"** and its comment.
+- [ ] **Step 4: Correct the comments.** The header's `build-index` bullet
   says it runs in the base image, which carries its tools (epic
   vergil-project/.github#1934). The `report` job's comment ("It runs on
   the bare runner like the jobs it reports") now says it runs on the bare
   runner, since it needs none of the image's tools. Every other comment of
   the job stays as it is.
-- [ ] **Step 6: Check for runner-only assumptions.** `grep -n sudo` over the
+- [ ] **Step 5: Check for runner-only assumptions.** `grep -n sudo` over the
   `build-index` job returns nothing. Read the
   `./actions/shared/setup/vergil` action and the `live-check` action the
   job uses for `sudo` or runner-only paths. If either has one, stop for
   the human: §8 leaves the adjustment to the builder, but a change to a
   shared action widens this task.
-- [ ] **Step 7: Correct the site docs.** Replace "(`publish-index` runs on
+- [ ] **Step 6: Correct the site docs.** Replace "(`publish-index` runs on
   the bare runner and has no such input.)" with a sentence saying
   `publish-index` takes the input for its `build-index` job.
-- [ ] **Step 8:** `vrg-container-run -- vrg-validate` green (actionlint, the
+- [ ] **Step 7:** `vrg-container-run -- vrg-validate` green (actionlint, the
   secret-environment check and the reporting-jobs layout test included);
   commit with `vrg-commit --type fix --scope publish-index`.
 
@@ -364,6 +378,8 @@ Spec §3 goal 3, §6.5.
 - Create: `scripts/bin/check-bare-apt` (mode 100755)
 - Create: `scripts/tests/bare-apt.test.sh` (mode 100755)
 - Modify: `scripts/bin/validate-custom` (one call, and its header comment)
+- Modify: `docs/site/docs/development/validation.md` (a paragraph for the
+  sixth check)
 
 **Interfaces:**
 
@@ -391,7 +407,16 @@ the line start or after `&&`, `||`, `;`, `|`, `(`, `then`, `do` or
 **The rules,** each a distinct error reason:
 
 1. `apt-get` in job `build-index` of `publish-index.yml` or job
-   `package-sign` of `cd-release.yml`: `apt in a containerised release job`.
+   `package-sign` of `cd-release.yml`, while that job declares
+   `container:`: `apt in a containerised release job`. Without
+   `container:` (a revert release restoring the bare-runner job), the
+   call falls under rule 3 instead. Rule 1 also follows every local action
+   a containerised release job calls (`uses: ./actions/...`), through
+   nested local `uses:` and into every shell script in those actions'
+   directories (each action's own directory, `tests/` excluded): an
+   `apt-get` anywhere there, or an allow-listed path reached that way,
+   fails with the same reason, naming the job and the path. Third-party
+   actions are out of its reach; the header comment says so.
 2. Plain `apt` anywhere in scope: `plain apt; use apt-get`.
 3. An `apt-get` call missing a fail-fast option, unless it is in a
    workflow job that declares `container:`: `apt-get without <option>`,
@@ -432,8 +457,21 @@ call to check`. An allow-listed file is skipped by rules 2 and 3 only.
   - `plain_apt_fails`: `apt install x` in a script; exit 1, reason
     `plain apt; use apt-get`.
   - `release_job_any_apt_fails`: an `apt-get` with all five options in a
-    job named `build-index` of `publish-index.yml`; exit 1, reason
-    `apt in a containerised release job`.
+    job named `build-index` of `publish-index.yml` that declares
+    `container:`; exit 1, reason `apt in a containerised release job`.
+  - `release_job_local_action_apt_fails`: a containerised `build-index`
+    that `uses: ./actions/x`, whose `action.yml` `run:` step has an
+    `apt-get` with all five options; exit 1, naming the job and
+    `actions/x/action.yml`.
+  - `release_job_nested_action_script_fails`: `./actions/x` uses
+    `./actions/y`, which runs `actions/y/run.sh` holding an `apt-get`;
+    exit 1, naming the script.
+  - `release_job_allow_listed_action_fails`: a containerised
+    `package-sign` that `uses:` the allow-listed action's directory;
+    exit 1.
+  - `reverted_release_job_passes`: the same job with no `container:` and
+    an `apt-get` carrying all five options; exit 0. The same job and call
+    without `DPkg::Lock::Timeout`; exit 1, naming it.
   - `comment_passes`, `echo_text_passes`: `# apt-get update` and
     `echo "run apt-get later"`; exit 0.
   - `continuation_options_pass`: the five options on continuation lines;
@@ -451,10 +489,13 @@ call to check`. An allow-listed file is skipped by rules 2 and 3 only.
 - [ ] **Step 4:** run the tests; expected PASS. Run the check on the repo
   itself: `scripts/bin/check-bare-apt .`; expected exit 0 (Tasks 5 and 6
   removed the only literal calls).
-- [ ] **Step 5: Wire it in** `validate-custom`, after the secret environment
-  check: `echo "Running: bare apt check"` and
+- [ ] **Step 5: Wire it in** `validate-custom`, after the nightly harness
+  check, so it is the sixth check: `echo "Running: bare apt check"` and
   `"$ROOT/scripts/bin/check-bare-apt" "$ROOT" || status=1`. Add it to the
-  header comment. The test suite runs through the existing
+  header comment. In `docs/site/docs/development/validation.md`, add a
+  paragraph after the fifth check's, in its style: "The sixth check,
+  `scripts/bin/check-bare-apt`, …", giving its four rules and the
+  allow-list. The test suite runs through the existing
   `scripts/tests/*.test.sh` loop.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green (it runs the
   check, its tests and the test-script mode check); commit with
