@@ -135,13 +135,17 @@ Read-only.
 - **One row per open ops issue:** org, ref, job (from the title), state
   (`failing` or `recovered`), the number of failure, cancel and recovery
   reports, the first and latest report dates, age, the latest report's run
-  link, the date of the latest triage comment (6.2), or none, and the job's
-  occurrence count (below).
+  link, the latest triage comment's date, outcome and fix-task ref (6.2), or
+  none, and the job's occurrence count (below).
 - **Occurrence count, per job.** The number of App-filed ops issues for the
-  same job (the same title), open or closed, opened in the last 30 days. A
-  job whose issue is closed once it recovers gets a new issue on its next
-  failure, so a job that keeps failing and recovering shows as several
-  occurrences, not as recoveries on one issue.
+  same job (the same title), open or closed, opened in the last 30 days,
+  leaving out any closed as not planned. A job whose issue is closed once it
+  recovers gets a new issue on its next failure, so a job that keeps failing
+  and recovering shows as several occurrences, not as recoveries on one
+  issue. Duplicates are closed as not planned, both the ones `vrg-ops-report`
+  closes when two runs of a job fail at once and the ones the review closes
+  (6.3), so one failure is never counted twice; a real failure is never
+  closed as not planned.
 - **Order:** `failing` before `recovered`; within each, latest report first;
   then oldest first.
 - **Flags.** Listed ahead of the table, never as clean, each naming the
@@ -153,9 +157,11 @@ Read-only.
     another identity edited its body or renamed it. The view tells it apart
     from `not App-filed` from the trust layer's skip report, without reading
     the untrusted text, and names any newer ops issue for the same job.
-  - `duplicate`: more than one open App-filed ops issue for the same job,
-    naming the one that receives the job's reports (the oldest, where
-    `vrg-ops-report` posts every later report).
+  - `duplicate`: more than one open App-filed ops issue for the same job
+    among those the trust layer accepts (the set `vrg-ops-report` reads),
+    naming the one that receives the job's reports (the oldest of that set,
+    where `vrg-ops-report` posts every later report). An `edited` issue is
+    never part of a `duplicate` set.
   - `unlinked`: an open App-filed ops issue not linked under its org's
     operations epic.
   - `no operations epic` or `more than one operations epic`, for an org.
@@ -180,8 +186,11 @@ Read-only.
 The operations review records each triage as a comment on the ops issue,
 posted by the user agent (a trusted author). Its first line is
 `ops-triage: <YYYY-MM-DD>`, alone on the line; below it, the one-line cause,
-in the agent's own words (7), and the outcome decided (6.3). The view reads the date of the latest such
-trusted comment. The comment never carries an `ops-report:` marker and never
+in the agent's own words (7), and the outcome decided (6.3) on a
+machine-readable line of its own, `outcome: <close|watch|work-it|fix-task>`.
+A **fix task** outcome also carries a `fix-task: <owner>/<repo>#<N>` line
+naming the task filed. The view reads the date, the outcome and any fix-task
+ref of the latest such trusted comment. The comment never carries an `ops-report:` marker and never
 changes the issue's state, which `hoshin` reads only from the App's reports
 (`vrg-issue-read --roles automation`).
 
@@ -193,23 +202,33 @@ and deferred.
 - **Entry.** The keyword `operations`; the trigger phrases "review
   operations", "ops review", "review the operations queue"; or an operations
   epic's ref (labels `epic` + `operations`), which the mode table today
-  refuses as a development epic. With no argument, the skill shows four queue
-  counts, operations included, and asks which to review.
+  refuses as a development epic. The keyword reviews the whole fleet;
+  `--repo <owner>/<repo>`, or an operations epic's ref, narrows the review to
+  that org. With no argument, the skill shows four queue counts, operations
+  included, and asks which to review. The operations count is the
+  fleet-wide one, read under 6.1's exit rules: an org marked `not read` is
+  named beside the count, never counted as empty, and does not stop the
+  menu.
 - **Collect.** `vrg-queue operations --json`, presented as its flags, then
   one table in the view's order. Its exit codes are handled as 6.1 defines:
   flags are shown and the review goes on; an org or item marked `not read`
   is reported as not read, never as empty, and the orgs that were read are
   reviewed as usual.
-- **Triage.** For each `failing` item, a quick look: read the latest failed
+- **Triage.** For each `failing` item with no triage comment, or with a
+  report newer than its latest triage comment, a quick look: read the latest failed
   run's failed log, in the review conversation only, and give a one-line
   cause in the agent's own words (7). Recovered items are shown with their
   recovery and how long they have been green. The triage is quick and rough
-  by design; deeper diagnosis is not done here.
+  by design; deeper diagnosis is not done here. A failing item already
+  triaged, with no newer report, is not triaged again: it is shown with its
+  recorded outcome and any fix-task ref, and the human may keep or change
+  that outcome in the confirmation.
 - **One confirmation for the whole table.** The queue is small and the table
   is the point, so the mode does not batch by four. The human confirms or
   redirects every item in one reply.
 - **Outcomes:**
-  - **close**: a recovered, stable item is closed by hand with a comment.
+  - **close**: a recovered, stable item is closed by hand, as completed,
+    with a comment.
   - **watch**: the item stays open, to be seen at the next review.
   - **work it**: the item stays open; the review gives the human a
     paste-ready opener for a new session tied to the ops issue.
@@ -218,7 +237,7 @@ and deferred.
     issue stays open until the problem is dealt with, since no PR closes it.
 - **Outcomes for flags,** decided in the same confirmation:
   - `duplicate`: **close as duplicate** each issue other than the one that
-    receives the job's reports, with a comment naming it.
+    receives the job's reports, as not planned, with a comment naming it.
   - `edited`: **close** it in favour of the newer ops issue for the same job
     that the view names, with a comment naming it; or **hand to the human**
     when there is none.
@@ -229,9 +248,12 @@ and deferred.
     nothing.
 - **Record.** After the confirmation, each reviewed item gets its triage
   comment (6.2), and the closes, links and filings are applied.
-- **Monday.** The first review of the week also looks at items open for more
-  than a week and at jobs whose occurrence count (6.1) is above one, and
-  raises them for a decision.
+- **Weekly check.** The first review on or after Monday of an ISO week, which
+  the skill recognises as a review whose queue shows no triage comment dated
+  in that week, also looks at items open for more than a week and at jobs
+  whose occurrence count (6.1) is above one, and raises them for a decision.
+  It needs no stored state, and a week whose Monday has no review still gets
+  it.
 - **Tallies:** closed · watched · worked · fix tasks filed · flags resolved ·
   flags handed to the human.
 
@@ -258,7 +280,7 @@ operations review. It sets out:
 
 - **When:** every working morning after `hoshin start`, in a reusable
   session kept for operations; on demand, when a failure needs attention;
-  with the Monday additions at the start of each week.
+  with the weekly check in the first review of each week.
 - **What, in order:** the flags first, then the failing items, then the
   recovered ones.
 - **What to decide for each item and each flag**, and what each outcome
