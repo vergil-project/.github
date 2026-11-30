@@ -89,8 +89,10 @@ section numbers below (6.1, 6.3, …) are the spec's.
 |---|---|---|---|
 | vergil-tooling | `src/vergil_tooling/lib/ops_queue.py` | create: read, rows, flags, occurrences, triage parse, sort | 1a |
 | vergil-tooling | `tests/vergil_tooling/test_ops_queue.py` | create | 1a |
-| vergil-tooling | `src/vergil_tooling/lib/trust.py` | expose `created_at` on `TrustedHit` and `IssueContent` | 1a |
+| vergil-tooling | `src/vergil_tooling/lib/trust.py` | expose `created_at: str` on `TrustedHit` and `IssueContent` | 1a |
 | vergil-tooling | `tests/vergil_tooling/test_trust.py` | test the new `created_at` fields | 1a |
+| vergil-tooling | `tests/vergil_tooling/test_vrg_issue_read.py` | test that `vrg-issue-read --json` serialises `created_at` | 1a |
+| vergil-tooling | every other test file that constructs `IssueContent` or `TrustedHit` (about a dozen; find them with `vrg-git grep`) | pass `created_at` | 1a |
 | vergil-tooling | `src/vergil_tooling/lib/ops_report.py` | make `EDITED_SKIPS` public | 1a |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_queue.py` | add the `operations` view: scope, text, JSON, exit codes, module docs | 1b |
 | vergil-tooling | `tests/vergil_tooling/test_vrg_queue.py` | add the view's tests | 1b |
@@ -109,7 +111,7 @@ section numbers below (6.1, 6.3, …) are the spec's.
 | D1 | Deploy: the vergil-tooling release that ships `vrg-queue operations` | vergil-tooling | deployment | - | 1a, 1b |
 | V1 | Validate: `vrg-queue operations` against the live fleet | vergil-tooling | validation | - | D1 |
 | 3a | `epic-review operations` mode | vergil-claude-plugin | code | - | D1 |
-| 3b | `hoshin` chōrei reads the open queue from `vrg-queue operations` | vergil-claude-plugin | code | - | D1 |
+| 3b | `hoshin` chōrei reads the open queue from `vrg-queue operations` | vergil-claude-plugin | code | - | D1, 3a |
 | 4 | Method page: the daily operations review | docs | code | - | 3a |
 | doc-review | Documentation review: operations-review | vergil-tooling | doc review | - | 1b, 3a, 3b, 4 |
 | retrospective | Retrospective: operations-review | .github | retrospective | - | doc-review, V1 |
@@ -159,8 +161,9 @@ the reusable operations session afterwards.
 - Consumes: `trust.search_items`, `trust.read_issue`, `trust.Role`,
   `trust.Skipped`, `trust.TrustedHit.created_at` and
   `trust.IssueContent.created_at` (added by this task: expose the
-  `_Content.created_at` the trust layer already reads, as a timezone-aware
-  `datetime`), `ops_report.LABEL`, `ops_report.latest_state`,
+  `_Content.created_at` the trust layer already reads, as an ISO 8601
+  `str` like `TrustedComment.at`, a required field with no default;
+  `ops_queue` parses it to a timezone-aware `datetime`), `ops_report.LABEL`, `ops_report.latest_state`,
   `ops_report.MARKER_FAILURE`, `MARKER_CANCELLED`, `MARKER_RECOVERED`,
   `ops_report._EDITED_SKIPS` (promote it to a public `EDITED_SKIPS` in
   `ops_report.py`, keeping its users), `epics.OPERATIONS`,
@@ -177,9 +180,9 @@ the reusable operations session afterwards.
   - `@dataclass(frozen=True) class OpsFlag: kind: FlagKind; org: str; ref: IssueRef | None; related: IssueRef | None; error: str | None`
     (`related` is the receiver for `duplicate`, and `None` for every other
     kind)
-  - `@dataclass(frozen=True) class OrgStatus: org: str; read: bool; error: str | None; open_count: int; weekly_check: date | None`
-    (`weekly_check` from the latest weekly-check marker on the org's
-    operations epic, below)
+  - `@dataclass(frozen=True) class OrgStatus: org: str; read: bool; error: str | None; open_count: int; epic: IssueRef | None; weekly_check: date | None`
+    (`epic` the org's operations epic when exactly one is found, else
+    `None`; `weekly_check` from the latest weekly-check marker on it, below)
   - `@dataclass(frozen=True) class OpsQueue: rows: tuple[OpsRow, ...]; flags: tuple[OpsFlag, ...]; orgs: tuple[OrgStatus, ...]`
   - `parse_latest_triage(comments: Sequence[trust.TrustedComment]) -> Triage | None`
   - `job_of(title: str) -> tuple[str, str] | None` (repo name, job) from
@@ -196,7 +199,7 @@ Decisions the implementer cannot make alone:
   `epics.OPERATIONS.title_prefix`. Zero gives `no operations epic`, more than
   one `more than one operations epic`; in either case the org's open
   App-filed issues are still listed, and no `unlinked` or `not App-filed`
-  flag is computed for it, and `weekly_check` is `None`.
+  flag is computed for it, and `epic` and `weekly_check` are `None`.
 - **Weekly-check marker:** `trust.read_issue` on the operations epic with
   `roles={AGENTS}`; the latest `AGENTS` comment whose whole body is one line
   matching `^ops-weekly-check: (\d{4}-\d{2}-\d{2})$` gives `weekly_check`.
@@ -221,7 +224,11 @@ Decisions the implementer cannot make alone:
   first-line marker. The body report's time is the issue's creation time
   (`IssueContent.created_at`), which is also `first_report`; each comment
   report's time is its `TrustedComment.at`; `latest_report` is the latest of
-  these. `run_url` from the latest report; state from
+  these. `run_url` from the latest report, matched on its line form: a
+  failure or cancel report's `^- run: (https://\S+)$` line, or a recovery
+  report's `^Recovered on \d{4}-\d{2}-\d{2}, (https://\S+)\.$` line (the
+  trailing period not part of the URL); a latest report with neither
+  form is a `not read` flag on the item, never an empty URL. State from
   `ops_report.latest_state`. Triage from the `AGENTS` comments only.
 - **Triage parse:** the latest `AGENTS` comment whose first line matches
   `^ops-triage: (\d{4}-\d{2}-\d{2})$` and which has exactly one line matching
@@ -251,7 +258,11 @@ Decisions the implementer cannot make alone:
 
 - [ ] **Step 1: Write the failing tests.** In `test_trust.py`:
   - `test_trusted_hit_and_issue_content_carry_created_at`: both carry the
-    issue's `createdAt` as a timezone-aware `datetime`.
+    issue's `createdAt` as its ISO 8601 string.
+
+  In `test_vrg_issue_read.py`:
+  - `test_json_serialises_created_at`: `vrg-issue-read <ref> --json` exits 0
+    and its `issue.created_at` is the issue's `createdAt` string.
 
   In `test_ops_queue.py`, with `trust.search_items`, `trust.read_issue` and
   `epic_chain.chain_child_states` patched:
@@ -282,10 +293,11 @@ Decisions the implementer cannot make alone:
     on the epic gives `weekly_check`; a malformed one is ignored; none gives
     `None`.
   - `test_epic_count_flags`: zero and two operations epics give their flags,
-    and no `unlinked` flags.
+    no `unlinked` flags, and `epic` `None`; exactly one gives `epic` its ref.
   - `test_row_counts_and_state`: a body failure, a cancel comment and a
     recovery comment give `failures=1, cancels=1, recoveries=1,
-    state="recovered"`.
+    state="recovered"`, and `run_url` is the recovery line's URL without its
+    trailing period; a failing row's `run_url` comes from its `- run:` line.
   - `test_sort_rows_order`: the order rule above on four rows.
   - `test_read_operations_org_failure_is_not_read`, parametrized over every
     class in `READ_ERRORS` (`GitHubAPIError`, `TrustReadError`,
@@ -296,11 +308,12 @@ Decisions the implementer cannot make alone:
     re-raised.
 - [ ] **Step 2: Run them and see them fail.**
   `vrg-container-run -- pytest tests/vergil_tooling/test_ops_queue.py
-  tests/vergil_tooling/test_trust.py -q`: fails on the missing module and
-  fields.
+  tests/vergil_tooling/test_trust.py tests/vergil_tooling/test_vrg_issue_read.py -q`:
+  fails on the missing module and fields.
 - [ ] **Step 3: Implement `ops_queue.py`** with the interfaces and decisions
-  above, add the `created_at` fields in `trust.py`, and make `EDITED_SKIPS`
-  public in `ops_report.py`.
+  above, add the `created_at` fields in `trust.py` and pass a real value at
+  every existing construction (tests included, never a default), and make
+  `EDITED_SKIPS` public in `ops_report.py`.
 - [ ] **Step 4: Run them and see them pass,** then the full gate:
   `vrg-container-run -- vrg-validate` passes.
 - [ ] **Step 5: Commit** with `vrg-commit --type feat --scope ops-queue`.
@@ -323,6 +336,7 @@ Decisions the implementer cannot make alone:
   ```json
   {
     "orgs": [{"org": "vergil-project", "status": "read", "error": null, "open": 3,
+              "epic": {"owner": "vergil-project", "repo": ".github", "number": 1541},
               "weekly_check": "2026-11-30"}],
     "flags": [{"kind": "duplicate", "org": "vergil-project",
                "ref": {"owner": "…", "repo": "…", "number": 9},
@@ -340,8 +354,9 @@ Decisions the implementer cannot make alone:
   }
   ```
 
-  `status` is `read` or `not read`; `weekly_check` is `null` when the org
-  has no marker; `triage` is `null` when there is none; `fix_task` is `null`
+  `status` is `read` or `not read`; `epic` is `null` when the org has no
+  operations epic or more than one; `weekly_check` is `null` when the org
+  has no marker or no single epic; `triage` is `null` when there is none; `fix_task` is `null`
   unless the outcome is `fix-task`; `related` is `null` except on a
   `duplicate` flag.
 
@@ -349,7 +364,9 @@ Decisions:
 
 - `operations` is a third task-view-like choice, outside `_VIEWS`, so a bare
   `vrg-queue` never shows it. `--sort`, `--size` and `--root` are refused
-  with it, as for the other non-planning views.
+  with it, as for the other non-planning views. It is dispatched before
+  `main` calls `github.current_repo()`, which it never calls: its default
+  scope needs no current repo, so it runs outside a git checkout.
 - Scope: with no `--repo`, every org of `vergil_orgs`; with `--repo`, that
   repo's owner only. Each org is read inside `github.target_org(org)`.
 - Text output: the flags first, one line each, then one table of rows in
@@ -374,6 +391,9 @@ Decisions:
   - `test_operations_repo_narrows_to_owner`: `--repo vergil-project/docs`
     calls `read_operations(["vergil-project"], …)`.
   - `test_operations_default_scope_is_vergil_orgs`.
+  - `test_operations_needs_no_current_repo`: with `github.current_repo`
+    raising, `vrg-queue operations --json` still reads `vergil_orgs` and
+    prints JSON.
   - `test_operations_refuses_sort_size_root`.
   - `test_bare_run_omits_operations`.
 - [ ] **Step 2: Run them and see them fail.**
@@ -453,20 +473,24 @@ Changes:
   recovered items with how long they have been green; one confirmation for
   the whole table, no batches of four (say so, since the shared procedure
   batches); item outcomes; flag outcomes (close as duplicate as not planned;
-  unlinked linked with `vrg-epic-link --epic <org>/.github#<epic> --task
-  <ref>`; `edited` and the rest handed to the human, the review reading and
-  changing nothing about them);
+  unlinked placed under the org's operations epic with `vrg-epic-move
+  --epic <owner>/<repo>#<number> --task <ref>`, the epic taken from the
+  org's `epic` in the JSON, which links an issue with no parent and
+  re-parents one under another epic; `edited` and the rest handed to the
+  human, the review reading and changing nothing about them);
   Record (a triage comment only on each item triaged in this review, and on
   an already-triaged item whose outcome the human changed; an item shown
   with its recorded outcome and kept gets none; each written to a temp file
   and posted with `vrg-gh issue comment … --body-file`; **close** as
   completed, **close as duplicate** as not planned; fix tasks filed with
   `vrg-issue-create --epic adhoc --repo <job's repo>` after the human
-  approves the text); the weekly check (run for each read org whose
-  `weekly_check` is `null` or falls before the current ISO week's Monday;
-  once it is done, post a comment whose whole body is `ops-weekly-check:
-  <YYYY-MM-DD>` on that org's operations epic, so later reviews that week
-  skip it); tallies.
+  approves the text); the weekly check (run for each read org whose `epic`
+  is not `null` and whose `weekly_check` is `null` or falls before the
+  current ISO week's Monday; once it is done, post a comment whose whole
+  body is `ops-weekly-check: <YYYY-MM-DD>` on the epic the org's `epic`
+  names, so later reviews that week skip it; an org whose `epic` is `null`
+  carries an epic-count flag and is skipped, which the tallies say);
+  tallies.
 - **The log-text rule** of §7, stated in the Triage and Record steps and
   applied to the work-it opener and fix-task text.
 
@@ -489,7 +513,15 @@ Changes:
 - **Tool:** replace the per-org epic search, `vrg-epic-audit` and the
   open-queue search with `vrg-queue operations --json`. Keep the window
   searches (Opened, Reported), the per-issue reads they need, and the
-  run-history backstop unchanged.
+  run-history backstop unchanged. The check's `Tool:` field then reads:
+  `vrg-queue operations --json` for the Open queue; `none yet` for Opened,
+  Reported and Not reported, followed by their remaining queries.
+- **Brief:** the check is a changed `Tool: none yet` check, so under
+  `logbook.md`'s brief rule this task posts the check's refreshed brief, as
+  merged, as a comment on the planning issue the check names
+  (vergil-project/.github#1317), naming the brief it replaces. The task
+  closes when its PR merges, before any plugin release exists, so the brief
+  links `daily.md` at the PR's merge commit rather than at a release tag.
 - **Chōrei checklist step 6:** open ops issues are not decided here; they
   are handed to the operations review. Everything else, the Not reported
   failures included, is still decided here.
@@ -500,6 +532,8 @@ Changes:
 - [ ] **Step 1:** make the changes above.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
 - [ ] **Step 3:** commit with `vrg-commit --type feat --scope hoshin`.
+- [ ] **Step 4:** once the PR merges, post the refreshed brief on
+  vergil-project/.github#1317 as above.
 
 ### Task 4: method page
 
