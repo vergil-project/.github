@@ -50,13 +50,16 @@ are to it.
   `decline`, `dismiss`, `file`.
 - **Machine records** (spec §4). A machine record is one line, the last
   non-empty line of its comment: `<!-- vergil-record <json> -->` with the
-  JSON on one line, `<`, `>` and `&` escaped as `<`, `>` and
-  `&`, so the payload can never close the comment. The JSON object
+  JSON on one line, every `<`, `>` and `&` in it written as the JSON
+  escapes `<`, `>` and `&`, so the payload can never close
+  the comment. The JSON object
   carries `"kind"` and `"v"` (the schema version) and is validated against
   its kind's schema, unknown keys refused. `lib/machine_record.py` (Task 2)
   is the only writer and reader. A comment with no record line has no
-  record; a comment with more than one, or a record that fails its
-  schema, is an error, reported and never read as settling anything. The
+  record, and a comment whose one valid record is of another kind has no
+  record of the kind being read: one issue carries records of several
+  kinds. A comment with more than one record line, or a record that fails
+  its schema, is an error, reported and never read as settling anything. The
   prose above the record is for people and is never parsed. This epic's
   kinds:
   - `non-review-items` v1 (Task 2): `{"kind", "v", "heading": "settled" |
@@ -160,6 +163,10 @@ are to it.
    without sources (Task 6 `test_two_directories_exit_4`; Tasks 16 and 17).
 7. **An edited human approval comment.** Expected: it does not count (Task
    7 `test_edited_approval_is_ignored`).
+8. **A task in flight across the release**, with an `Awaiting a ruling`
+   comment posted before it and no record. Expected: `status` and `tally`
+   exit 1 naming the comment, never pass it by; the human deletes it and
+   the task is run again (Task 4 `test_status_legacy_comment_exits_1`).
 
 ---
 
@@ -179,11 +186,11 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 | 7 | vergil-tooling | task | The guard library and the human-run `vrg-design-approval` | 2, 6 | - |
 | 8 | vergil-tooling | task | The guard in `vrg-submit-pr` and the one PR path's gates, and the read-only `vrg-design-guard` | 7 | - |
 | 9 | vergil-tooling | task | The daily agent merge audit reports unapproved merged changes | 7 | - |
-| 10 | vergil-actions | task | `ci-quality.yml` gains a `design-guard` job that `evidence` needs | — | - |
+| 10 | vergil-actions | task | `ci-quality.yml` gains a `design-guard` job whose result `evidence` asserts | 13 | - |
 | 11 | .github | task | `ci.yml` grants the quality job `issues: read` | — | - |
 | 12 | vergil-actions | deployment | vergil-actions release attested: `v2.1` carries Task 10 | 10, 11, 13 | - |
 | 13 | vergil-tooling | deployment | vergil-tooling release attested: it carries Tasks 2–9 | 2, 3, 4, 5, 6, 7, 8, 9 | - |
-| 14 | vergil-tooling | validation | The guard refuses an unapproved change to the design-source set and passes the allowed shapes | 13 | - |
+| 14 | vergil-tooling | validation | The guard refuses an unapproved change to the design-source set and passes the allowed shapes, on the host and in CI | 12, 13 | - |
 | 15 | vergil-claude-plugin | task | Doctrine §1.7 amendments and the writer's definition | 12 | G1 |
 | 16 | vergil-claude-plugin | task | The driver triages: `issue-implement` and `agents/task-runner.md` | 12 | G1 |
 | 17 | vergil-claude-plugin | task | The merge reviewer's widened scope, and merge-review's design sources and gate | 12 | G1 |
@@ -206,7 +213,10 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 - **Why the vergil-tooling release comes first.** The `design-guard` job
   (Task 10) runs `vrg-design-guard`, which only the vergil-tooling release
   (Task 13) ships. Released before it, the job would fail every `.github`
-  PR. So Task 12 is blocked by Task 13. It is also blocked by Task 11:
+  PR. So Task 12 is blocked by Task 13. Task 10 is blocked by Task 13 too:
+  vergil-actions' own CI runs `ci-quality.yml` from the PR head, installing
+  the newest released vergil-tooling, so before that release the job would
+  fail Task 10's own PR. Task 12 is also blocked by Task 11:
   without `issues: read` the job would fail every PR there, by design
   (Review Focus 5).
 - **Workflow-file pushes.** Tasks 10 and 11 change workflow files. If GitHub
@@ -230,10 +240,11 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 ## Reset points
 
 - **After Tasks 2–9 merge:** the human releases vergil-tooling with
-  `vrg-release` (Task 13's precondition). Task 14 follows.
-- **After Tasks 10 and 11 merge and Task 13 closes:** the human releases
+  `vrg-release` (Task 13's precondition). Task 10 follows once Task 13
+  closes.
+- **After Tasks 10 and 11 merge:** the human releases
   vergil-actions so the rolling `v2.1` tag carries Task 10 (Task 12's
-  precondition). The G1 batch follows.
+  precondition). Task 14 and the G1 batch follow.
 - **After the G1 batch merges:** the human releases vergil-claude-plugin
   with `vrg-release`, then runs `/reload-plugins` in each running Claude
   Code session (Task 19's human-run step). The doc-review and Task 20
@@ -267,10 +278,13 @@ Spec §4, §5.1, §5.3, §5.7.
   - `render_record(kind: str, payload: dict) -> str`: the one record line
     of the Global Constraints, with `kind` and `v` added.
   - `read_record(body: str, kind: str) -> dict | None`: `None` when the
-    body has no record line; raises `MachineRecordError` for a record line
+    body has no record line, or when its one record is a valid record of
+    another registered kind; raises `MachineRecordError` for a record line
     that is not the last non-empty line, more than one record line, bad
-    JSON, another kind, or a payload that fails the kind's schema (a
-    missing or unknown key, a wrong type, a value outside its set).
+    JSON, an unregistered kind, or a payload that fails its kind's schema
+    (a missing or unknown key, a wrong type, a value outside its set). A
+    record of another kind is validated against that kind's schema before
+    it reads as `None`.
   - `SCHEMAS`: one validator per kind and version, in code, with no new
     dependency. Task 2 registers `non-review-items`; Tasks 3 and 7 add
     theirs.
@@ -308,8 +322,15 @@ Spec §4, §5.1, §5.3, §5.7.
     `-->`, `<` and `&` renders escaped, and reads back unchanged.
   - `test_no_record_line_reads_none`.
   - `test_record_not_last_line_raises`, `test_two_record_lines_raise`,
-    `test_bad_json_raises`, `test_wrong_kind_raises`,
-    `test_unknown_key_raises`, `test_missing_key_raises`.
+    `test_bad_json_raises`, `test_unknown_key_raises`,
+    `test_missing_key_raises`.
+  - `test_other_kind_reads_none`: a valid record of another registered
+    kind reads as `None`.
+  - `test_unregistered_kind_raises`, and
+    `test_invalid_other_kind_raises`: a record of another kind that fails
+    that kind's schema raises.
+  - `test_escapes_are_json_unicode`: a value holding `<`, `>` and `&`
+    renders as `<`, `>` and `&` in the line.
 
   In `test_non_review_item.py`:
   - `test_post_tier_a_renders_settled_heading`: one Tier A file; the body
@@ -425,16 +446,28 @@ Spec §5.3, §5.7.
     `Record.kinds`.
   - The doctrine's `Human ruling: <ID> <word>: …` and `Recorded: <ID>`
     lines, posted by the agent identity (existing text records, read with
-    anchored patterns until vergil-project/.github#1932 moves them).
+    anchored patterns until vergil-project/.github#1932 moves them). The
+    parser knows every `Human ruling:` form doctrine §1.7 defines: the five
+    item words, `record` and `reject` on a security item, the batch-stop
+    words `extract`, `continue`, `handoff` and `unbatch`, and the security
+    counts line `Human ruling: security: <k> findings: …`. Only the five
+    item words on an `N0.<i>` ID settle an item or count in `human:` and
+    `matched`; the other forms are recognised and counted nowhere.
 - Produces:
   - `status(repo, issue, *, authors) -> list[ItemState]`, with
     `ItemState(id, tier, settled: bool, by: Literal["tier-a", "driver",
     "human", "recorded"] | None)`: an item is settled by its `A` or `B`
     entry in a `settled` record, or by a `Human ruling:` or `Recorded:`
     line for its ID. Nothing in prose settles anything.
+  - **A legacy comment is refused.** A trusted comment whose first line is
+    `Awaiting a ruling` and which carries no `non-review-items` record was
+    posted before this release. `status` and `tally` never read its prose:
+    they exit 1 naming the comment's ID as a legacy-format comment, with
+    the remedy in the message: delete the legacy comment and run the task
+    again, which posts any open item again in the new format.
   - CLI: `vrg-non-review-item status --issue <ref> --json`. It exits 0
     when every item is settled, 3 when any is not (listing them), and 1 on
-    a read failure or a malformed record.
+    a read failure, a malformed record or a legacy comment.
   - `@dataclass Tally: a, b, c, untiered, out_of_scope, defect, records,
     records_without_counts, human: dict[str, int], matched, matched_of`.
   - `tally(repo, issue, *, authors) -> Tally`.
@@ -452,6 +485,18 @@ Spec §5.3, §5.7.
     ruling: N0.3: …` for a Tier C item, with no record entry, leaves N0.3
     unsettled.
   - `test_status_malformed_record_exits_1`.
+  - `test_status_ignores_records_of_other_kinds`: an issue whose merge
+    review closing comment carries a `merge-review-counts` record gives
+    `status` and `tally` exit 0.
+  - `test_status_legacy_comment_exits_1`: an `Awaiting a ruling` comment
+    with no record exits 1 naming its comment ID and the remedy; `tally`
+    does the same.
+  - `test_doctrine_ruling_forms_recognised`: one case each for `record`,
+    `reject`, `extract`, `continue`, `handoff`, `unbatch` and the security
+    counts line. None is malformed, none settles an item, and none counts
+    in `human:` or `matched`.
+  - `test_unknown_ruling_line_exits_1`: a `Human ruling:` line that
+    matches no §1.7 form is reported with its comment ID, and the exit is 1.
   - `test_status_cli_exit_codes`.
   - `test_tally_counts_tiers`: a comment with 2 A and 1 B, and a comment
     with 1 C, give `A 2, B 1, C 1`.
@@ -475,9 +520,10 @@ Spec §5.3, §5.7.
   Run: `vrg-container-run -- uv run pytest tests/vergil_tooling/test_triage_tally.py tests/vergil_tooling/test_non_review_item.py -q`
 - [ ] **Step 3: Implement** `triage_tally.py` and the `status` and `tally`
   subcommands.
-  Parse the `Human ruling:` lines with an anchored pattern over the closed
-  set of ruling words. A malformed line is reported on stderr with its
-  comment ID and counted nowhere; the exit is 1 if any exists.
+  Parse the `Human ruling:` lines with anchored patterns, one per form
+  doctrine §1.7 defines (Consumes, above). A line that matches no form is
+  malformed: it is reported on stderr with its comment ID and counted
+  nowhere, and the exit is 1 if any exists.
 - [ ] **Step 4: Run the tests again.** Expected: pass.
 - [ ] **Step 5: Docs.**
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit.
@@ -764,6 +810,11 @@ Spec §5.5 (`vrg-submit-pr`, the one PR path's gates, the CI check).
   - `test_guard_cli_fails_without_token`.
   - `test_guard_cli_fails_on_unreadable_approvals`.
   - `test_guard_cli_fails_on_missing_base`.
+  - `test_guard_cli_base_moved_on_same_plan`: the base ref gained an
+    Evolution append to the plan after the head's merge-base, and the head
+    carries an approved change to the same plan. The guard compares the
+    head with the merge-base, so the approval's blob pair matches and it
+    exits 0.
   - `test_guard_cli_json`.
 - [ ] **Step 2: Run them and see them fail.**
   Run: `vrg-container-run -- uv run pytest tests/vergil_tooling/test_vrg_submit_pr.py tests/vergil_tooling/test_pr_path.py tests/vergil_tooling/test_vrg_design_guard.py -q`
@@ -808,12 +859,13 @@ Spec §5.5 (the daily agent merge audit).
 
 ### Task 10: The `design-guard` job (vergil-actions)
 
-Spec §5.5 (the CI check).
+Spec §5.5 (the CI check). Blocked by Task 13.
 
 **Files:**
 
-- Modify: `.github/workflows/ci-quality.yml`: a new `design-guard` job, and
-  the `evidence` job's `needs`
+- Modify: `.github/workflows/ci-quality.yml`: a new `design-guard` job, the
+  `evidence` job's `needs`, and its "Assert all required legs succeeded"
+  step's `RESULTS` list
 - Test: the workflow layout tests, if the repo has one for `ci-quality`;
   otherwise `actionlint` through `vrg-validate`
 - Docs: `docs/site/docs/workflows/ci-quality.md`
@@ -822,18 +874,26 @@ Spec §5.5 (the CI check).
 
 - Produces: a `design-guard` job, built like the `custom` job (same
   `setup` dependency, image and "Install vergil-tooling" step). It checks
-  out with `fetch-depth: 0` and runs `vrg-design-guard --base
-  "origin/$BASE_REF"`, with `BASE_REF: ${{ github.base_ref }}`, `GH_TOKEN:
-  ${{ github.token }}` and `VRG_TRUSTED_AUTHORS: ${{
-  vars.VRG_TRUSTED_AUTHORS }}` in the step's `env`, and no App token. On an
+  out the PR head, not GitHub's merge ref (`ref: ${{
+  github.event.pull_request.head.sha }}`), with `fetch-depth: 0`, and runs
+  `vrg-design-guard --base "origin/$BASE_REF"`, which compares the head
+  with its merge-base, the same inputs `vrg-submit-pr` uses. The step's
+  `env` holds `BASE_REF: ${{ github.base_ref }}`, `GH_TOKEN: ${{
+  github.token }}` and `VRG_TRUSTED_AUTHORS: ${{ vars.VRG_TRUSTED_AUTHORS
+  }}`, and the job uses no App token. On an
   event that is not a pull request it prints that there is nothing to
-  guard and passes. The `evidence` job `needs` it, so a failed guard fails
-  `quality / evidence`, with no new required check and no ruleset change.
+  guard and passes. The `evidence` job runs with `if: always()`, so
+  `needs` alone does not make it fail: `design-guard` is in its `needs`
+  **and** in the `RESULTS` list its "Assert all required legs succeeded"
+  step checks, so a guard that fails, errors or is skipped fails `quality /
+  evidence`, with no new required check and no ruleset change.
   In a repo without an `epics/` tree the tool passes as a no-op.
 
-- [ ] **Step 1:** Add the job and the `needs` entry. Take only the
-  `VRG_TRUSTED_AUTHORS` line from `.github/workflows/ops-agent-audit.yml`;
-  its `GH_TOKEN` comes from an App-token step this job does not have.
+- [ ] **Step 1:** Add the job, the `needs` entry and the
+  `design-guard=${{ needs.design-guard.result }}` line in `RESULTS`. Take
+  only the `VRG_TRUSTED_AUTHORS` line from
+  `.github/workflows/ops-agent-audit.yml`; its `GH_TOKEN` comes from an
+  App-token step this job does not have.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` green (actionlint);
   commit.
 - [ ] **Step 3: Docs.** Say what the job guards, why it holds a read
@@ -883,13 +943,14 @@ Blocked by Tasks 2–9.
 
 ### Task 14: The guard holds (validation)
 
-Blocked by Task 13.
+Blocked by Tasks 12 and 13.
 
 - **Intro:** checks the released guard against this epic's own published
-  plan, on the host.
+  plan, on the host and in the `.github` repo's CI.
 - **Preconditions:**
   - `vrg-release-record check vergil-project/vergil-tooling#<Task 8>`
     exits 0.
+  - Task 12 is closed: the `v2.1` tag carries the `design-guard` job.
   - Epic #1919 is open, and `epics/1919-task-run-triage/` is its only
     directory on `origin/develop`.
 - **Procedure**, in a scratch worktree of the `.github` main clone, on a
@@ -906,9 +967,19 @@ Blocked by Task 13.
      since an added file in the epic's one directory is not a change.
   4. Add a new file `epics/1919-other/plan.md`. It exits 3, naming the new
      directory.
-  5. Remove the scratch worktree and branch.
-- **Acceptance:** steps 1–4 behave as written, with the outputs quoted in
-  the result, and nothing is pushed or posted.
+  5. **In CI.** On a new branch `validate/1919-design-guard` from
+     `origin/develop`, commit step 1's edit, push it with `vrg-git push -u
+     origin validate/1919-design-guard`, and open a draft PR into `develop`
+     with `vrg-gh pr create --draft`, its title and body saying it is a
+     validation PR never to be merged. Wait for its checks (`vrg-gh pr
+     checks <PR> --watch`). `quality / design-guard` fails, naming the file,
+     and `quality / evidence` fails, its assert step naming `design-guard`.
+     Close the PR unmerged with `vrg-gh pr close <PR> --delete-branch`.
+  6. Remove the scratch worktree and branches.
+- **Acceptance:** steps 1–5 behave as written, with the outputs quoted in
+  the result (the check names and conclusions for step 5). Nothing else is
+  pushed or posted, and the step 5 PR is closed unmerged with its branch
+  deleted.
 
 ### Task 15: Doctrine §1.7 and the writer (vergil-claude-plugin, G1)
 
@@ -1166,9 +1237,13 @@ Blocked by doc-review.
   1. `vrg-non-review-item status --issue <doc-review ref> --json`: every
      non-review item on it has a tier in its machine record, each Tier B
      item carries its citation, and none is unsettled.
-  2. `vrg-non-review-item tally --issue <doc-review ref>` prints a line,
-     which matches the one posted on the issue and the one in its PR's
-     notes.
+  2. The tally line posted on the issue before report-ready equals the one
+     in its PR's notes, byte for byte. `vrg-non-review-item tally --issue
+     <doc-review ref>` then prints a line. It may differ from the posted one
+     only where the issue gained a merge-review closing comment or a
+     `Human ruling:` line after the posted tally comment (a pr-repair
+     re-review, a later ruling); the result names each such comment and
+     the counts it changed. Any other difference is a failure.
   3. The same checks on any per-repo doc task the review spawned.
 - **Acceptance:** steps 1–3 hold. A run with no writer items shows `A 0, B
   0, C 0`. Any Tier A or B item that stopped the run is a failure.

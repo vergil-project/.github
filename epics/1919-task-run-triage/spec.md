@@ -392,7 +392,13 @@ ordering rule stands: draft only when no ruling exchange is open.
 - **A `status` subcommand** that reads the task issue's trusted comments
   and reports, from the machine records and the `Human ruling:` and
   `Recorded:` lines, which items are settled and by what. The gate and the
-  checklist (§5.3) use it.
+  checklist (§5.3) use it. It recognises every `Human ruling:` form
+  doctrine §1.7 defines (security and batch-stop rulings included), and
+  only an item ruling on a non-review item settles it. A comment posted
+  before this change (an `Awaiting a ruling` comment with no machine
+  record) is never read: `status` and `tally` refuse, naming it, and the
+  remedy is to delete it and run the task again, which posts its open
+  items in the new form.
 - **A `tally` subcommand** that reads the task issue's trusted comments
   (the item records with their driver rulings, the human ruling lines, and
   the merge review's records) and prints the task's tally line, for
