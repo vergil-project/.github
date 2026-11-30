@@ -23,7 +23,7 @@ lands in vergil-claude-plugin, as Markdown:
   handling, instead of a bypass;
 
 - a new skill, `skills/epic-rebase/SKILL.md`, which calls existing tools
-  only (`vrg-epic-parent`, `vrg-epic-audit`, `vrg-issue-read`,
+  only (`vrg-gh issue view`, `vrg-epic-audit`, `vrg-issue-read`,
   `vrg-issue-create`, `vrg-epic-create --proxy-for`, `vrg-release-group`,
   `vrg-state-dir`, `vrg-security-record`, `vrg-design-approval`,
   `vrg-design-guard`, `merge-review`, `vrg-pr-workflow`, `vrg-submit-pr`);
@@ -46,7 +46,10 @@ other tooling change is needed: `vrg-state-dir --kind design-review
 --issue <owner/name#N>` keys the directory by issue number only and checks
 only that the clone is the `.github` docs repo
 (`src/vergil_tooling/bin/vrg_state_dir.py`), so a rebase task, which lives
-in `.github`, is accepted as it stands.
+in `.github`, is accepted as it stands. The key stays unique: planning
+issues now live in `.github` too (vergil-tooling `4d8bffe270` moves a
+member-repo planning item into its home), so a planning issue and a rebase
+task are numbered in one repo and never share a number.
 
 **Tech Stack:** Markdown skills and doctrine (vergil-claude-plugin), MkDocs
 site docs; `vrg-container-run -- vrg-validate` (markdownlint, link checks)
@@ -196,19 +199,24 @@ nothing.
   (`resolve` and `read_sources`), their tests, and the tool's reference
   page under `docs/site/docs/reference/`.
 
-- [ ] **Step 1: Tests first.** With `--rev <ref>`, the sources are read
-  from `<ref>`'s tree in the current clone, with no fetch; the paths, the
-  `design-<n>-<basename>` names, the JSON listing, the Evolution log left
-  out of the plan and every exit (3, 4, 1) are as without it. A `--rev`
-  run from a clone whose `origin` is not the epic's home exits 1, naming
-  both, and so does a `<ref>` that does not resolve. Without `--rev`,
-  behaviour is unchanged.
-- [ ] **Step 2:** Implement: `resolve` takes an optional rev; with one, it
-  checks the current clone's `origin` against the home and reads `<rev>`
-  in place of `FETCH_HEAD`.
-- [ ] **Step 3:** The docstring and the reference page name the option
+- [ ] **Step 1: RED.** Write the tests. With `--rev <ref>`, the sources
+  are read from `<ref>`'s tree in the current clone, with no fetch; the
+  paths, the `design-<n>-<basename>` names, the JSON listing, the
+  Evolution log left out of the plan and every exit (3, 4, 1) are as
+  without it. A `--rev` run from a clone whose `origin` is not the epic's
+  home exits 1, naming both, and so does a `<ref>` that does not resolve.
+  Without `--rev`, behaviour is unchanged. Run them and confirm the new
+  ones fail, with `--rev` rejected as an unrecognised argument (exit 2).
+- [ ] **Step 2: GREEN.** `resolve` takes an optional rev; with one, it
+  checks the current clone's `origin` against the home and resolves
+  `<rev>` instead of fetching, and `read_sources` reads from it in place
+  of `FETCH_HEAD`. Every test passes.
+- [ ] **Step 3: REFACTOR.** One read path serves both cases: the
+  resolution carries the tree-ish to read (`FETCH_HEAD` or the resolved
+  rev), so `read_sources` has no branch on the option. Tests stay green.
+- [ ] **Step 4:** The docstring and the reference page name the option
   and its one use, a rebase task's merge review.
-- [ ] **Step 4:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 5:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
 ### Task 2: The `epic-rebase` skill and the tracking-issue doctrine (vergil-claude-plugin)
@@ -265,7 +273,11 @@ to the files as those two tasks leave them; re-read each passage on
   - §2.2 steps 4 and 6, §2.4, §2.6 and §2.7: "the planning issue" becomes
     "the tracking issue" where it names the issue a dropped finding's
     intake item links, where the round comment is posted, the state
-    directory is keyed or the scratch copy lives.
+    directory is keyed or the scratch copy lives. In §2.7 also: the
+    `--issue` of `vrg-security-record create` for an accepted finding, the
+    sentence on handing each advisory on to its fix task, and the deletion
+    of the state directory once the docs PR is handed off all name the
+    tracking issue.
   - §2.3: `{{ISSUE_REF}}` becomes "every tracking issue of the epic, as a
     list of `<owner>/<repo>#<N>` refs, whose comments hold the earlier
     rounds", and the git history rule says the review never reads any of
@@ -282,10 +294,15 @@ to the files as those two tasks leave them; re-read each passage on
   - Overview: §1's intent, §5's anti-goal, and that the human decides when
     to run it (§4). It links the paad review doctrine and `epic-create`'s
     "Design review rounds" rather than restating them.
-  - Preflight, as §6.1 items 1–7, in order. Item 2 uses `vrg-epic-parent
-    <ref>` (kind must be `development`; the refusal messages for `intake`,
-    `planning`, `deferred`, `ad-hoc`, `proxy` and `not-epic` each say why,
-    the proxy one naming its `Primary:`), then checks
+  - Preflight, as §6.1 items 1–7, in order. Item 2 classifies the epic
+    from `vrg-gh issue view <N> --repo <home> --json state,labels`
+    (metadata only), with the label tests the skills already make: it must
+    be open and carry `epic`, and an `intake`, `planning`, `deferred`,
+    `ad-hoc` or `proxy` label each gets its own refusal saying why (the
+    proxy one naming its `Primary:`, read with `vrg-issue-read`); no `epic`
+    label is the not-an-epic refusal. `vrg-epic-parent` classifies a
+    task's epic, not an epic ref, so it is not used here. Item 2 then
+    checks
     `epics/<N>-<slug>/spec.md` and `plan.md` on `origin/develop` of the
     epic's home and that each header carries `Planning issue` and
     `Status`; otherwise it refuses and recommends planning the epic again
@@ -305,25 +322,34 @@ to the files as those two tasks leave them; re-read each passage on
     completed, stop for the human (Review Focus 1). `closedAt` and
     `stateReason` come from `vrg-gh issue view <N> --repo <repo> --json
     state,stateReason,closedAt`. `Rebase check` comments are the epic's
-    comments posted by the agent login (`vrg-issue-read --json`, `role`
-    agent) whose first line matches the whole Global Constraints form,
+    comments with `role` `agents` in `vrg-issue-read --json` (any trusted
+    agent identity) whose first line matches the whole Global Constraints form,
     anchored: `^Rebase check [0-9]{4}-[0-9]{2}-[0-9]{2}: nothing since
     <ISO 8601 timestamp> affects this epic\.$`, timed by their `at`.
     Any other comment, a human's that begins with the same words
     included, never moves the baseline.
   - Repos: every `<owner>/<repo>` ref and every member repo name the spec
-    and plan contain, plus the epic's home.
-  - Sources, each bounded by the baseline: epics closed in the org
-    (`vrg-gh issue list --repo <owner>/.github --label epic --state closed
-    --search "closed:><baseline>" --json number,title,closedAt --limit
-    500`), leaving out any titled `[archived]`, with their retrospectives;
-    PRs merged in each repo (`vrg-gh pr list --repo <repo> --state merged
-    --search "merged:><baseline>" --json number,title,mergedAt,files
-    --limit 500`). A query that reaches its limit stops for the human
-    rather than being read in part. There is no separate commit source:
-    every `develop` commit lands through a PR, and each merged PR's
-    `files` already lists the paths it touched, so no local clone of a
-    named repo is needed.
+    and plan contain, plus the epic's home. Add vergil-tooling when the
+    documents name any `vrg-*` command, and vergil-claude-plugin when they
+    name any plugin skill, even if neither repo is named (§6.3's third
+    source). From a repo added only this way, keep just the PRs whose
+    `files` touch a named tool or skill.
+  - Sources, each bounded by the baseline, every list read through the
+    trust layer: epics closed in the org (`vrg-issue-read --repo
+    <owner>/.github --search "label:epic closed:><baseline>" --state
+    closed --json`), leaving out any titled `[archived]`, with their
+    retrospectives read with `vrg-issue-read` too; PRs merged in each repo
+    (`vrg-issue-read --repo <repo> --pr --search "merged:><baseline>"
+    --state merged --json`). Only metadata comes from raw `vrg-gh`, keyed
+    by the numbers the trusted lists return: `closedAt` (`vrg-gh issue
+    list … --json number,closedAt --limit 500`) and `mergedAt` and `files`
+    (`vrg-gh pr list … --json number,mergedAt,files --limit 500`), never a
+    title or body. An item `vrg-issue-read` reports as untrusted stops the
+    run for the human, naming it, rather than being counted or dropped,
+    and so does a query that reaches its limit rather than being read in
+    part. There is no separate commit source: every `develop` commit lands
+    through a PR, and each merged PR's `files` already lists the paths it
+    touched, so no local clone of a named repo is needed.
   - Each item gets one verdict from §6.3's table, by ref. An item is read
     beyond its title and files only when they touch something the
     documents name. `no effect` items are listed one line each, after the
@@ -350,12 +376,22 @@ to the files as those two tasks leave them; re-read each passage on
   the plan task IDs whose text it rewrote; any release or human-run
   deployment task it adds named as a reset point); the header lines and
   `Status: in design review`. The task changes are posted as a progress
-  comment whose first line is `Rebase task changes: draft`. One ordinary
+  comment whose first line is `Rebase task changes: draft`, listing, as
+  §6.6 does, each open task to rewrite and how, each to close as
+  superseded and by what, and each new task with its repo, title, plan
+  task ID and `Blocked-by:` refs. New tasks follow `epic-create`'s "Task
+  sizing" rule and the placement law, a task in another org going under
+  that org's proxy epic. One ordinary
   commit; the human reviews the draft and the comment, and their edits
   are a second ordinary commit.
 - [ ] **Step 7: Review rounds** (§6.7). The three stages run as
   `epic-create`'s "Design review rounds", with the rebase task as the
-  tracking issue and `{{ISSUE_REF}}` the epic's tracking issues (§2.10).
+  tracking issue and `{{ISSUE_REF}}` the epic's tracking issues (§2.10),
+  and with three of its steps replaced, which `SKILL.md` names: no epic
+  body sync after a round (it runs only in Step 8's apply); the round
+  comment is posted on the rebase task; and no checkpoint pause,
+  `vrg-checkpoint status` or stage tick, a resumed run following Step 9's
+  resume order instead.
   Each stop posts a progress comment whose first line is `Rebase stage
   stopped: <spec pushback|plan pushback|alignment>`. When every non-`no
   effect` verdict is `wording`, the human may skip the stages; the
@@ -382,8 +418,8 @@ to the files as those two tasks leave them; re-read each passage on
     Focus 3), and, on the human's confirmation, `Rebase task changes:
     confirmed by the human`.
   - Step 4 applies, in §6.8's order, posting after each edit a comment
-    whose first line is `Rebase apply: <ref> <rewritten|closed|filed|group
-    recorded>`. Tasks in another org go under its proxy (Review Focus 5).
+    whose first line is `Rebase apply: <ref> <synced|rewritten|closed|filed|group
+    recorded>` (`synced` for the epic body sync, with the epic's ref). Tasks in another org go under its proxy (Review Focus 5).
 - [ ] **Step 9: Docs PR and resuming** (§6.9, §6.10). Before submit:
   refuse while an advisory tracks the rebase task, and run
   `vrg-design-guard --base origin/develop --json` once more (exit 0
@@ -497,15 +533,20 @@ vergil-project/vergil-actions#1484.
      (or the skipped-review line), a merge-review closing comment,
      `Rebase task changes: rebuilt` and `confirmed by the human`, and one
      `Rebase apply:` comment per edit.
-  3. The epic carries a trusted `Design-source approval` comment, and the
+  3. The `Rebase change list` comment names every item by ref, gives each
+     exactly one of the four verdicts, and gives as its baseline the
+     timestamp §6.2 yields for the epic (recomputed from the documentation
+     task's and earlier rebase tasks' `closedAt` and the `Rebase check`
+     comments).
+  4. The epic carries a trusted `Design-source approval` comment, and the
      docs PR merged, closing the rebase task as completed.
-  4. The merged spec and plan carry the `Rebase task:` header line and
+  5. The merged spec and plan carry the `Rebase task:` header line and
      `Status: approved`, and the plan's Evolution entry names the rebase
      task and the approval.
-  5. Each `Rebase apply:` edit is visible on its issue (body rewritten,
+  6. Each `Rebase apply:` edit is visible on its issue (body rewritten,
      task closed as not planned with a comment naming the rebase task, or
      task filed with its `Plan task:` key).
-- **Acceptance:** steps 2–5 hold. A run that ended in a quick exit does
+- **Acceptance:** steps 2–6 hold. A run that ended in a quick exit does
   not meet the precondition.
 
 ### Bookends

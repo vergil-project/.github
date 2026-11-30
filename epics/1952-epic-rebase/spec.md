@@ -93,8 +93,10 @@ restating it, as `epic-create` does.
 ### 6.1 Preflight
 
 1. Confirm the USER agent (`vrg-whoami --mode` prints `user`).
-2. Resolve the epic with `vrg-epic-parent`-style checks: it must be an open
-   development epic. Refuse a queue epic (intake, planning, deferred), an
+2. Classify the epic from its own state and labels, with the label tests
+   the skills already make (`vrg-epic-parent` classifies a task's epic, not
+   an epic ref): it must be an open development epic. Refuse a queue epic
+   (intake, planning, deferred), an
    ad-hoc epic, a proxy epic (rebase its primary instead) and a non-epic, each
    with a message saying why. Refuse, too, an epic whose spec and plan are
    not at `epics/<N>-<slug>/spec.md` and `plan.md` with the current header
@@ -110,7 +112,8 @@ restating it, as `epic-create` does.
 5. **An open rebase task.** A rebase task is identified by its
    `Rebase task: <YYYY-MM-DD>` body line (§6.5), never by its title. If the
    epic has an open one, the run resumes it (§6.10) rather than starting a
-   new rebase. Rebase tasks, open or closed, are left out of the sort below
+   new rebase; if it has more than one open, the run stops for the human.
+   Rebase tasks, open or closed, are left out of the sort below
    and of every task change.
 6. **Sort the tasks** (from `vrg-epic-audit --epic <ref>`, which includes the
    tasks of every proxy epic):
@@ -160,7 +163,14 @@ epic:
   retrospectives);
 - PRs merged since the baseline in each repo the spec and plan name;
 - changes to the tools and skills the spec and plan depend on (commands,
-  flags, skill steps, conventions).
+  flags, skill steps, conventions), found through the PRs merged in the
+  repos that ship them, vergil-tooling for `vrg-*` commands and
+  vergil-claude-plugin for skills, even when the documents do not name
+  those repos.
+
+Every item is read through the trust layer (§7): an item from an untrusted
+identity stops the run for the human rather than being counted or left out
+silently.
 
 Each item gets exactly one verdict:
 
@@ -243,11 +253,22 @@ staleness check itself. A stage may stop after one round. When every item in
 the change list that is not `no effect` is `wording`, the human may skip the
 review stages; the merge review and the design approval (§6.8) still run.
 
-The one change is where the record lives. The doctrine today names the
+Three steps of `epic-create`'s rounds do not carry over, because a rebase
+edits no issue before the design approval and has no stage checklist (§4):
+
+- no epic body sync after a round that changed the spec or plan; the sync
+  runs once, in the apply step (§6.8 step 4);
+- the round comment goes on the rebase task, not the planning issue;
+- no checkpoint pause, `vrg-checkpoint status` or stage tick: a resumed run
+  finds where it stopped as §6.10 says.
+
+The one change to the doctrine is where the record lives. The doctrine today names the
 planning issue as the issue that holds the round comments, keys the state
 directory, is barred from the reviewer, is named in every spec and plan
-header as the home of the review history (§2.8) and is the permanent record
-of the design review (§2.9). It is generalised to the **tracking issue**:
+header as the home of the review history (§2.8), is the issue an accepted
+security finding's advisory is attached to and handed on from (§2.7), and is
+the permanent record of the design review (§2.9). It is generalised to the
+**tracking issue**:
 the planning issue for `epic-create`, the rebase task for `epic-rebase`. The
 §2.8 header rule gains the `Rebase task:` line and the `in design review`
 status of §6.6. The reviewer prompt's `{{ISSUE_REF}}`, the issue the
@@ -325,7 +346,10 @@ task (§6.7). Then `vrg-pr-workflow report-ready`, with the merge review's
 eligibility line in `--notes`, and `vrg-submit-pr`, watched to the merge as
 `issue-implement` says. The merge closes the rebase task as completed, which
 is the next baseline (§6.2). A docs PR that cannot merge after its issues
-were edited is a repair problem, handled by `pr-repair` as for any task.
+were edited is a repair problem, handled by `pr-repair`, with one
+difference: before any push on a rebase task's PR, `pr-repair` runs the
+design guard, and a push the guard would refuse goes back to `epic-rebase`,
+which runs §6.8 steps 2 to 4 again.
 
 ### 6.10 Resuming
 
@@ -377,8 +401,11 @@ blocked by vergil-project/vergil-claude-plugin#1608.
 Implementation lands in vergil-project/vergil-claude-plugin, except one
 vergil-tooling change:
 
-1. The `epic-rebase` skill, its site docs entry and the doctrine's
-   tracking-issue change (§6.7), after the vergil-tooling change of §7.
+1. The `epic-rebase` skill, its site docs entry, the doctrine's
+   tracking-issue change (§6.7), and two rebase-task cases in neighbouring
+   skills: `merge-review` reads the branch's own spec and plan as the
+   design sources (§6.8), and `pr-repair` runs the design guard before a
+   push (§6.9). It comes after the vergil-tooling change of §7.
 2. The `epic-implement` plan-rule sentence (§6.11),
    blocked by vergil-project/vergil-claude-plugin#1608.
 3. The vergil-tooling and plugin releases (human) and a deployment task:
