@@ -148,15 +148,22 @@ container, and that the job's use of `RUNNER_TEMP` holds there.
 
 ### 6.5 vergil-actions: the apt guard
 
-A CI check in vergil-actions fails when:
+A CI check in vergil-actions covers the code that runs: workflow `run:`
+blocks under `.github/workflows/`, composite-action `run:` steps under
+`actions/`, and the scripts those steps execute. Test harnesses (each
+`tests/` directory) are excluded by that rule, since their `apt-get` text is
+mock or assertion data, not a call. The check fails when:
 
-- a literal `apt-get` call in `.github/workflows/` or `actions/` lacks the
-  fail-fast options (`Acquire::Retries`, `Acquire::Retries::Delay=false`,
-  the http and https timeouts and the dpkg lock timeout), unless it is in a
-  workflow job that declares a `container:`. Every `apt-get` under
-  `actions/` is held to the rule, since a composite action cannot know
-  whether its caller runs on a bare runner. Options passed through a shell
-  variable or array (as `cd-release.yml`'s `apt_opts`) count as present; or
+- an `apt-get` call lacks the fail-fast options (`Acquire::Retries`,
+  `Acquire::Retries::Delay=false`, the http and https timeouts and the dpkg
+  lock timeout), unless it is in a workflow job that declares a
+  `container:`. Every call in a composite action or its scripts is held to
+  the rule, since a composite action cannot know whether its caller runs on
+  a bare runner. Options passed through a shell variable or array (as
+  `cd-release.yml`'s `apt_opts`) count as present only when that variable's
+  definition, in the same step or script, carries every fail-fast option;
+- any code it covers calls plain `apt` (whose command line is not stable for
+  scripts) rather than `apt-get`; or
 - `build-index` or `package-sign` runs `apt-get` at all.
 
 Apt reached only through a script generated or downloaded at run time (such
@@ -168,8 +175,9 @@ silent gap.
 
 Its mechanism (a test script in the style of the repo's existing workflow
 layout tests, or an extension of an existing one) is the builder's call. It
-is tested with input that breaks each rule, and with the array form and an
-allow-listed path, which must pass.
+is tested with input that breaks each rule, and with input that must pass: a
+variable defined with every option, an allow-listed path and a test harness
+under `tests/`.
 
 ### 6.6 Release and validation
 
@@ -183,10 +191,16 @@ lock, the outage this epic removes:
   requires these for a change to a shared CI workflow; each drives the
   containerised `package-sign` through cd-release.
 - **`build-index`:** a manual `workflow_dispatch` of vergil-project/packages'
-  "Publish package index", after the vergil-actions release, whose
+  "Publish package index", run right after the vergil-actions release, whose
   `build-index` runs in the container and succeeds.
 
-The next product release that publishes packages is blocked by both proofs.
+Callers pin the moving `vX.Y` tag, so the vergil-actions release switches
+every caller to both containerised jobs at once. No product that publishes
+packages is released between that release and both proofs passing; the next
+such release is blocked by both proofs. If either proof fails, the immediate
+response is a vergil-actions revert release that restores the bare-runner
+jobs with the fail-fast apt step, so releases are not frozen while a forward
+fix is built.
 A final validation then checks that release (a vergil-tooling release
 exercises both jobs): its `package-sign` job and the publish-index run it
 triggers both ran in the container and succeeded.
