@@ -55,7 +55,16 @@ are to it.
   and `\u0026`, so the payload can never close the comment. The JSON
   object carries `"kind"` and `"v"` (the schema version) and is validated
   against its kind's schema, unknown keys refused. `lib/machine_record.py`
-  (Task 2) is the only writer and reader. Only the last non-empty line can
+  (Task 2) is the only writer and reader, in two layers in the one module:
+  a **payload layer** that knows nothing about comments (a registry of
+  schemas keyed by `(kind, v)`, and the validation, canonical one-line
+  JSON encoding and decoding of a payload), and the **comment-record
+  layer** built on it (the record line, its escaping, the last-line rule
+  and the carriers). `machine_record.py` holds no kind-specific code: the
+  module that owns a kind registers its schema and its carrier test, and
+  the registry refuses a duplicate `(kind, v)`. A record whose `(kind, v)`
+  is not registered is an error that names the kind and the version, never
+  a silent `None`. Only the last non-empty line can
   be a record: a record-looking line anywhere else in a comment is plain
   text, never a record and never an error, as a `vrg-ruling` marker in any
   other position is. A comment with no record on its last line has no
@@ -295,13 +304,38 @@ Spec §4, §5.1, §5.3, §5.7.
   `tests/vergil_tooling/test_non_review_item.py`
 - Docs: the `vrg-non-review-item` section of
   `docs/site/docs/reference/cli-tools-overview.md`; a new
-  `docs/site/docs/reference/dev/machine-records.md` (the record line, the
-  escaping, and each kind's schema), in the nav
+  `docs/site/docs/reference/dev/machine-records.md`, in the nav, framed as
+  the fleet-wide reference for machine records: the payload layer (the
+  registry, `(kind, v)`, validation and the canonical encoding) and the
+  comment-record envelope (the record line, the escaping, the last-line
+  rule and the carriers) as separate sections, then the registered kinds,
+  this epic's the first of them, each with its schema and carrier
 
 **Interfaces:**
 
 - Consumes: Task 5's `repo_config.engineering_principles_at`.
-- Produces, in `machine_record.py`:
+- Produces, in `machine_record.py`, two layers in the one module (Global
+  Constraints, "Machine records"). The module holds no kind-specific code.
+- The **payload layer**, which knows nothing about comments:
+  - A registry of schemas keyed by `(kind, v)`, with
+    `register(kind: str, v: int, schema, carrier)`: the module that owns a
+    kind registers its schema and its carrier test (`is_carrier`'s
+    first-line test) at import. It raises `MachineRecordError` on a
+    duplicate `(kind, v)`.
+  - `validate_payload(payload: dict) -> dict`: requires `"kind"` and
+    `"v"`, looks up `(kind, v)` in the registry and validates the payload
+    against that schema, unknown keys refused. It raises
+    `MachineRecordError` for a missing `kind` or `v`, an unregistered
+    `(kind, v)` (the message names the kind and the version), or a payload
+    that fails its schema (a missing or unknown key, a wrong type, a value
+    outside its set).
+  - `encode_payload(payload: dict) -> str`: validates, then returns
+    one-line canonical JSON (sorted keys, no insignificant whitespace).
+  - `decode_payload(text: str) -> dict`: decodes the JSON and validates
+    it; bad JSON raises `MachineRecordError`.
+- The **comment-record layer**, built on the payload layer; the record
+  line, the escaping, the last-line rule and the carrier rules are as the
+  Global Constraints give them:
   - `render_record(kind: str, payload: dict) -> str`: the one record line
     of the Global Constraints, with `kind` and `v` added.
   - `read_record(body: str, kind: str) -> dict | None`, called only on a
@@ -319,9 +353,11 @@ Spec §4, §5.1, §5.3, §5.7.
     reader of records in this epic (`posted_items`, `status`, `tally`,
     `merge_review.record.records`, `approvals`) reads only trusted carrier
     comments.
-  - `SCHEMAS`: one validator per kind and version, in code, with no new
-    dependency. Task 2 registers `non-review-items`; Tasks 3 and 7 add
-    theirs.
+  - The registry holds one validator per kind and version, in code, with
+    no new dependency. Task 2 registers `non-review-items` v1 from
+    `non_review_items.py`; Tasks 3 and 7 register theirs the same way, from
+    the modules that own them. A record of a known kind at a version the
+    registry does not know raises, naming the kind and the version.
 - Produces, in `non_review_items.py`:
   - `SETTLED_HEADING = "Settled in the run"`, beside `HEADING`.
   - `RULING_WORDS = ("fix", "accept", "decline", "dismiss", "file")`.
@@ -350,7 +386,18 @@ Spec §4, §5.1, §5.3, §5.7.
   citation without `--base` is refused.
 
 - [ ] **Step 1: Write the failing tests.**
-  In `test_machine_record.py`:
+  In `test_machine_record.py`, for the payload layer (registering test
+  kinds of their own, so they hold no epic kind):
+  - `test_payload_round_trips`: `decode_payload(encode_payload(p)) == p`,
+    and the encoding is one line.
+  - `test_payload_unknown_key_refused`.
+  - `test_payload_missing_kind_refused` and `test_payload_missing_v_refused`.
+  - `test_payload_unregistered_kind_version_refused`: the error names the
+    kind and the version, for an unknown kind and for a known kind at an
+    unknown version.
+  - `test_duplicate_registration_refused`.
+
+  In `test_machine_record.py`, for the record line, as before:
   - `test_render_then_read_round_trips`.
   - `test_payload_cannot_close_the_comment`: a string value holding
     `-->`, `<` and `&` renders escaped, and reads back unchanged.
@@ -1403,3 +1450,46 @@ Blocked by doc-review.
 - **Retrospective** (.github, `Plan task: retrospective`), blocked by
   every other task. Its §0 carries the Triage table of Task 18 for this
   epic's own tasks.
+
+## Evolution during execution
+
+### 2026-11-30: `machine_record.py` split into a payload layer and a comment-record layer
+
+**Authority:** the human's instruction in the `epic-implement` session of
+2026-11-30, given before Task 2 (vergil-project/vergil-tooling#5575) was
+dispatched, with no PR open for it. Carried by vergil-project/.github#1945.
+
+**What changed.** Task 2's entry and the Global Constraints' "Machine
+records" bullet, and nothing else:
+
+- `lib/machine_record.py` has two layers in the one module. The payload
+  layer knows nothing about comments: a registry of schemas keyed by
+  `(kind, v)`, `validate_payload`, `encode_payload` (one-line canonical
+  JSON) and `decode_payload`. The comment-record layer is built on it:
+  `render_record`, `read_record` and `is_carrier`, as the plan already
+  gave them. The record line, the escaping, the last-line rule and the
+  carrier rules are unchanged.
+- `machine_record.py` holds no kind-specific code. The module that owns a
+  kind registers its schema and its carrier test: `non_review_items` for
+  `non-review-items`. The registry refuses a duplicate `(kind, v)`.
+- A record of a `(kind, v)` the registry does not know is an error that
+  names the kind and the version, never a silent `None`.
+- Task 2 adds payload-layer tests; its record-line tests stay as written.
+- The machine-records page is the fleet-wide reference for machine
+  records, with the payload layer and the comment-record envelope as
+  separate sections, and this epic's kinds as the first registered ones.
+
+**Why.** `machine_record.py` is to be the foundation of the follow-on epic
+vergil-project/.github#1942, which moves the fleet's parsed-text state to
+versioned JSON records (background in vergil-project/.github#1941). Those
+records need the payload layer without the comment envelope, and kinds
+owned by other modules.
+
+**Effect on other tasks.** No new kind, and no change to any carrier,
+schema or record line. Task 3's Files line naming `machine_record.py`
+("the schema") and Task 7's "registered in `machine_record.SCHEMAS`" are
+read under this entry: each registers its kind, with its carrier test,
+from the module that owns it (`merge_review/record.py` for
+`merge-review-counts`, `design_approval.py` for `design-source-approval`),
+and changes nothing in `machine_record.py`. Their entries are otherwise
+unchanged.
