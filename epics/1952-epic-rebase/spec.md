@@ -10,10 +10,10 @@ Give the fleet a defined, repeatable way to bring a stale epic's spec and plan
 up to date with the current state of the ecosystem. A new user-run skill,
 `epic-rebase`, treats the spec and plan as a set of intended changes made
 against an old baseline. It finds what has landed since that baseline, decides
-how the spec, the plan and the epic's unstarted tasks must change in response,
+how the spec, the plan and the epic's open tasks must change in response,
 and puts those changes through the same human-gated review rounds that
-`epic-create` uses. `epic-implement` gains a pause that recommends a rebase
-when it is about to start an epic planned against an old baseline.
+`epic-create` uses. When to rebase is the human's call: nothing checks an
+epic's age or prompts for a rebase.
 
 ## 2. Why
 
@@ -54,20 +54,21 @@ implementation starts.
    comment on the epic, and no issue, worktree, review round or PR.
 3. A rebase that finds something produces an updated spec and plan, reviewed
    in human-gated rounds under the paad review doctrine, and an epic body and
-   unstarted tasks that match them.
-4. A rebase can run on a partly built epic, provided nothing is in flight.
-5. `epic-implement` stops once, with a recommendation to rebase, before it
-   starts an epic whose baseline is older than a fixed age.
+   open tasks that match them.
+4. A rebase can run on a partly built epic. Keeping it away from tasks in
+   flight is the human's judgment, not a mechanism.
 
 ## 4. Non-goals
 
 - A `vrg-checkpoint` stage list for `epic-rebase`. A resumed run finds where
   it stopped from the rebase task (§6.10). Revisit only if use shows it is
   needed.
-- Handling in-flight work: a task in flight (§6.1) is never rewritten, paused
-  or reopened.
-- Any automatic trigger. The `epic-implement` pause recommends; it never runs
-  a rebase or blocks the human.
+- Detecting in-flight work. Neither the skill nor `epic-implement` checks
+  whether a task is being built; the skill tells the human that a rebase must
+  not touch one (§6.1), and the rest is the human's call.
+- Any trigger or reminder. No skill checks an epic's age or suggests a
+  rebase: the human chooses when to run one, and an out-of-date plan shows
+  itself early in implementation, when the code no longer matches it.
 - Rebasing a planning item, or a spec and plan that are not yet published.
   Those are still inside `epic-create`.
 
@@ -76,8 +77,6 @@ implementation starts.
 - A process about as heavy as `epic-create`. A rebase works from the
   differences, not from a fresh design; a skill that rebuilds the spec from
   scratch, or adds stages beyond those below, has failed.
-- An `epic-implement` pause that fires on every run. It fires only when it
-  matters (§6.11).
 
 ## 6. Approach
 
@@ -97,7 +96,11 @@ restating it, as `epic-create` does.
 2. Resolve the epic with `vrg-epic-parent`-style checks: it must be an open
    development epic. Refuse a queue epic (intake, planning, deferred), an
    ad-hoc epic, a proxy epic (rebase its primary instead) and a non-epic, each
-   with a message saying why.
+   with a message saying why. Refuse, too, an epic whose spec and plan are
+   not at `epics/<N>-<slug>/spec.md` and `plan.md` with the current header
+   (a `Planning issue` line and a `Status` line, doctrine §2.8): such an epic
+   is too old to rebase, and the message recommends planning it again from
+   scratch with `epic-create`.
 3. Read the epic body and every task through the trust layer
    (`vrg-issue-read`). An untrusted body or a read failure stops the run for
    the human.
@@ -114,18 +117,14 @@ restating it, as `epic-create` does.
    - **Closed:** history. Never edited or reopened. The spec and plan may be
      corrected to describe what such a task shipped, but the task is not
      touched.
-   - **In flight:** any signal of work begun that can be read for a task in
-     any repo: an open PR, a remote `feature/<N>-*` branch, or a report-ready
-     relay ref (`refs/vergil/pr-workflow/<branch>`). The check reuses the
-     in-flight reader `vrg-queue` already has, or, if that cannot be called
-     for an arbitrary task, a small change to an existing tool exposes it
-     (§9). If any task is in flight, stop and list them; the human lets them
-     land and runs the skill again.
-   - **Unstarted:** open, with none of the above. Free to rewrite, close as
-     superseded or replace.
+   - **Open:** free to rewrite, close as superseded or replace.
 
    The documentation task and the closing bookends are sorted like any other
    task; on an unstarted epic only the documentation task is closed.
+7. **The in-flight warning.** The skill lists the open tasks and tells the
+   human that a rebase must not touch a task someone is building, and asks
+   them to confirm before it goes on. It checks nothing itself: if a task was
+   in flight, the human lets it land first or accepts the consequence.
 
 ### 6.2 The baseline
 
@@ -133,7 +132,10 @@ The baseline is the moment the epic's spec and plan were last brought up to
 date as a whole: the latest of
 
 - the `closedAt` of the epic's documentation task, closed as completed (its
-  docs PR merged);
+  docs PR merged). The documentation task is the one the latest trusted
+  `Docs task:` marker on the epic's planning issue names (the issue the epic
+  body's `Planning:` line names); if that does not resolve, the run stops
+  for the human;
 - the `closedAt` of any rebase task of the epic (§6.5), closed as completed;
   and
 - the `created_at` of the latest trusted `Rebase check` comment on the epic
@@ -182,7 +184,7 @@ next baseline (§6.2).
 Otherwise the run files a rebase task under the epic in its home `.github`:
 `vrg-issue-create --epic <home>#<N> --repo <home> --title "Rebase: <slug>
 (<YYYY-MM-DD>)" --body-file <tmp>`, whose body states the scope (rebase the
-spec, plan, epic body and unstarted task bodies of the epic onto the changes
+spec, plan, epic body and open task bodies of the epic onto the changes
 in its change list) and carries a `Rebase task: <YYYY-MM-DD>` line, alone on
 its line, by which the skill finds it (§6.1, §6.2, §6.10). It makes the
 task's worktree under the worktree convention and posts the change list as
@@ -197,7 +199,7 @@ On the rebase task's worktree the agent:
   `done elsewhere` item. This holds on a partly built epic too:
   `epic-rebase` is the one sanctioned exception to `epic-implement`'s rule
   that a plan's task list is not rewritten once its first task ships
-  (§6.12). The text it replaces stays in git history;
+  (§6.11). The text it replaces stays in git history;
 - adds an entry to the plan's `## Evolution during execution` log (creating
   the section if the plan has none), dated, naming the rebase task and
   summarising what changed and why. On a partly built epic the entry also
@@ -210,7 +212,7 @@ On the rebase task's worktree the agent:
   and any earlier rebase's line, and sets their `Status` to
   `in design review` until the end of the rounds (§6.8), where it returns to
   `approved`;
-- drafts the **task changes**: each unstarted task to rewrite (and how),
+- drafts the **task changes**: each open task to rewrite (and how),
   each to close as superseded (and by what), and each new task to file (its
   repo, title, plan task ID and `Blocked-by:` refs). New tasks follow
   `epic-create`'s task-sizing and placement rules, including proxy epics for
@@ -232,7 +234,9 @@ alignment, each made of rounds, the human deciding every round and every
 stage stop. The rounds follow the paad review doctrine, and its reviewer
 prompt's reality check already tells the reviewer to read the recent
 `origin/develop` history of the repos the documents name, which is the
-staleness check itself. A stage may stop after one round.
+staleness check itself. A stage may stop after one round. When every item in
+the change list that is not `no effect` is `wording`, the human may skip the
+review stages; the merge review and the design approval (§6.8) still run.
 
 The one change is where the record lives. The doctrine today names the
 planning issue as the issue that holds the round comments, keys the state
@@ -273,15 +277,17 @@ this order:
 2. **Design approval.** The agent hands the human the paste-ready
    `vrg-design-approval` command for the branch, as the guard prints it, and
    waits until the approval is posted on the epic.
-3. **Sort again.** The in-flight sort of §6.1 runs again. If any task the
-   task changes name has gone in flight since preflight, stop and list them.
-4. **Rebuild and confirm.** The agent rebuilds the task changes from the
-   approved plan, posts the rebuilt list as a progress comment on the rebase
+3. **Rebuild and confirm.** The agent rebuilds the task changes from the
+   approved plan, always against the epic's tasks as they are now (read with
+   `vrg-epic-audit` and their `Plan task:` keys), never against the preflight
+   sort: a task that already matches the plan is left alone, and a task an
+   earlier apply filed that the plan now drops is closed as superseded. It
+   posts the rebuilt list as a progress comment on the rebase
    task, and has the human confirm it. No issue is edited before that
    confirmation.
-5. **Apply.** The agent:
+4. **Apply.** The agent:
    1. runs `epic-create`'s epic body sync against the rebased spec and plan;
-   2. rewrites each unstarted task body the task changes name, keeping its
+   2. rewrites each open task body the task changes name, keeping its
       `Plan task:` key and its `Blocked-by:` lines consistent with the plan;
    3. closes each superseded task as not planned, with a comment naming the
       rebase task and what supersedes it;
@@ -294,7 +300,7 @@ this order:
    resumed run can tell what is done.
 
 Any later commit that touches the spec or plan (a fix during PR repair, say)
-needs a fresh approval, and steps 2 to 5 run again against the newly
+needs a fresh approval, and steps 2 to 4 run again against the newly
 approved plan before the PR is submitted again.
 
 ### 6.9 The docs PR
@@ -319,36 +325,7 @@ the rebuilt task-changes comment and its confirmation; the apply comment's
 list of issue edits; the report-ready record. A dirty worktree is
 shown to the human, who commits or discards it, as in `epic-create`.
 
-### 6.11 The `epic-implement` pause
-
-On the development path, before it dispatches anything, `epic-implement`
-checks whether this is the epic's **first run**: no task carrying a
-`Plan task:` key, other than the closing bookends (`doc-review` and
-`retrospective`), is closed as completed or in flight. The documentation
-task and rebase tasks carry no key, and a task closed as not planned shipped
-nothing, so none of them make a later run count as started. On a first run it
-reads the baseline (§6.2). If the baseline is more than **7 days** old, it
-stops once and shows:
-
-- the epic's state and the tasks it is about to run;
-- the baseline date and what set it;
-- the recommendation to run `/vergil:epic-rebase <epic-ref>` first.
-
-The human either says go, and the run continues as today, or runs the rebase
-first. A rebase, or a quick exit's `Rebase check` comment, moves the baseline,
-so the pause does not recur once dealt with. Every other run is unchanged: a
-fresh epic, a resumed run and a partly built epic go straight on. The age is
-one named constant in the skill. The pause never blocks and never runs a
-rebase.
-
-**An open rebase stops every run.** Separately from the pause, on every run
-and before it dispatches anything, `epic-implement` looks for an open rebase
-task under the epic (by its `Rebase task:` line, §6.1). If there is one, it
-dispatches nothing and stops for the human, naming the rebase task: the plan
-on `develop` is about to change, and the rebase must finish, or be abandoned
-by the human, first.
-
-### 6.12 `epic-implement`'s plan rule
+### 6.11 `epic-implement`'s plan rule
 
 `epic-implement` says that a plan evolves append-only once its first task
 ships: its task list is not rewritten, and each change is a dated entry in
@@ -356,7 +333,7 @@ ships: its task list is not rewritten, and each change is a dated entry in
 `epic-implement`. It gains one sentence: an `epic-rebase` may have rewritten
 the plan in place, under the human's design approval, and its Evolution
 entry records what it rewrote, why and on whose authority (§6.6). This edit
-ships in the same task as the pause and the open-rebase stop (§6.11).
+ships in its own task (§8).
 
 Epic vergil-project/.github#1919 rewrites the same paragraph
 (vergil-project/vergil-claude-plugin#1608, which puts it under the design
@@ -367,8 +344,7 @@ blocked by vergil-project/vergil-claude-plugin#1608.
 
 - Everything is agent-run under the USER identity through `vrg-git`,
   `vrg-gh` and the `vrg-*` tools, except the design approval (§6.8), which
-  only the human can post. No new tool is needed; at most, a small change to
-  an existing one exposes the in-flight reader (§6.1).
+  only the human can post. No new tool or tooling change is needed.
 - Epic vergil-project/.github#1919's design guard and its
   `vrg-design-approval` command must be released before the first real
   rebase (§8).
@@ -380,37 +356,29 @@ blocked by vergil-project/vergil-claude-plugin#1608.
 
 ## 8. Delivery outline
 
-Implementation lands in vergil-project/vergil-claude-plugin, with at most one
-small vergil-tooling task:
+Implementation lands in vergil-project/vergil-claude-plugin:
 
 1. The `epic-rebase` skill, its site docs entry and the doctrine's
    tracking-issue change (§6.7).
-2. The `epic-implement` first-run pause, the open-rebase stop and the
-   plan-rule sentence (§6.11, §6.12), blocked by
-   vergil-project/vergil-claude-plugin#1608.
-3. Only if `vrg-queue`'s in-flight reader cannot be reused as it is: the
-   vergil-tooling change that exposes it, with its release, ahead of task 1.
-4. A plugin release (human) and a deployment task: `/reload-plugins` in
+2. The `epic-implement` plan-rule sentence (§6.11),
+   blocked by vergil-project/vergil-claude-plugin#1608.
+3. A plugin release (human) and a deployment task: `/reload-plugins` in
    running sessions.
-5. A validation task: the first real rebase, run with the released skill on a
+4. A validation task: the first real rebase, run with the released skill on a
    stale epic from the planning backlog, checking the change list, the
    quick exit or the rebase task, the rounds, the design approval and the
    apply step. It is blocked by the deployment and by the releases that carry
    epic vergil-project/.github#1919's design guard.
-6. The closing bookends: the documentation review and the retrospective.
+5. The closing bookends: the documentation review and the retrospective.
 
 ## 9. Left to the builder
 
 - Confirming that `vrg-state-dir --kind design-review --issue <ref>` accepts
   a rebase task, not only a planning issue, and saying so in the plan if a
   tooling change is needed after all.
-- Whether `vrg-queue`'s in-flight reader can be called for an arbitrary
-  task in any repo, and so whether delivery task 3 (§8) is needed. The plan
-  settles this before filing.
 - The exact `vrg-design-approval` arguments for a rebase branch, from the
   guard's own output.
 - How the change list finds the repos the spec and plan name, and how it
   bounds the history it reads in a busy repo.
-- The exact wording of the `Rebase check` comment and the pause message,
-  within §6.4 and §6.11.
+- The exact wording of the `Rebase check` comment, within §6.4.
 - Where the doctrine's tracking-issue change is worded, section by section.
