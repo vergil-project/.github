@@ -1,4 +1,4 @@
-# task-run-triage: tiered triage of task-run escalations — implementation plan
+# task-run-triage: tiered triage of task-run escalations — implementation plan (validation)
 
 - **Epic:** vergil-project/.github#1919
 - **Planning issue:** vergil-project/.github#1918 (review history is in its
