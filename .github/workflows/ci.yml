@@ -18,6 +18,9 @@ concurrency:
 jobs:
   quality:
     uses: vergil-project/vergil-actions/.github/workflows/ci-quality.yml@v2.1
+    permissions:
+      contents: read
+      issues: read
     with:
       language:
       container-suffix: base
