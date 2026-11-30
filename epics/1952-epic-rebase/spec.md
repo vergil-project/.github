@@ -124,7 +124,10 @@ restating it, as `epic-create` does.
 7. **The in-flight warning.** The skill lists the open tasks and tells the
    human that a rebase must not touch a task someone is building, and asks
    them to confirm before it goes on. It checks nothing itself: if a task was
-   in flight, the human lets it land first or accepts the consequence.
+   in flight, the human lets it land first or accepts the consequence. The
+   warning also tells the human not to run `epic-implement` on the epic
+   until the rebase's docs PR merges, since the task bodies change before
+   `develop`'s plan does (§6.8); nothing enforces it.
 
 ### 6.2 The baseline
 
@@ -173,8 +176,10 @@ commit), so the human and the reviewers can check it.
 
 ### 6.4 The quick exit
 
-If every item is `no effect`, the run posts one comment on the epic and
-stops. Its first line is `Rebase check <YYYY-MM-DD>: nothing since
+If every item is `no effect`, the run shows the human the change list and
+its verdicts, and only once the human confirms them posts one comment on the
+epic and stops. If the human disputes a verdict, the item takes the verdict
+the human gives, and the run goes on to the rebase task (§6.5). Its first line is `Rebase check <YYYY-MM-DD>: nothing since
 <baseline> affects this epic.`, followed by the change list. It files no
 task, makes no worktree, runs no round and opens no PR. The comment is the
 next baseline (§6.2).
@@ -248,7 +253,10 @@ the planning issue for `epic-create`, the rebase task for `epic-rebase`. The
 status of §6.6. The reviewer prompt's `{{ISSUE_REF}}`, the issue the
 reviewer must not read, becomes a list: every tracking issue of the epic, so
 for a rebase the epic's planning issue, every earlier rebase task and the
-current one. This is a doctrine change in vergil-claude-plugin's
+current one. Classification (doctrine §1.2) reads the same list: a finding
+is known when a round comment on any tracking issue of the epic raised it, so
+a rebase's rounds classify against the epic's whole review history and walk
+only what is new. This is a doctrine change in vergil-claude-plugin's
 `docs/paad-review-doctrine.md`, shipped in the same task as the skill.
 
 **A security finding stops the run.** If a rebase round raises any security
@@ -274,7 +282,10 @@ this order:
    `approved` in a last ordinary commit. `vrg-container-run -- vrg-validate`
    runs to green, then `merge-review` on the rebase task, which may still
    fix the spec or plan.
-2. **Design approval.** The agent hands the human the paste-ready
+2. **Design approval.** The agent first fetches and rebases the branch onto
+   `origin/develop`, so the approval binds the base submit will use; if that
+   rebase edits the spec or plan (a conflict resolved), step 1 runs again.
+   It then hands the human the paste-ready
    `vrg-design-approval` command for the branch, as the guard prints it, and
    waits until the approval is posted on the epic.
 3. **Rebuild and confirm.** The agent rebuilds the task changes from the
@@ -299,9 +310,13 @@ this order:
    Each issue edit is listed in the rebase task's progress comment, so a
    resumed run can tell what is done.
 
-Any later commit that touches the spec or plan (a fix during PR repair, say)
-needs a fresh approval, and steps 2 to 4 run again against the newly
-approved plan before the PR is submitted again.
+The approval binds the spec's and plan's blobs at both the merge base and
+the head, as the guard does. Any later change to either (a commit that
+touches them, such as a fix during PR repair, or a rebase onto a `develop`
+whose spec or plan has changed) needs a fresh approval: the guard's printed
+command is the cue, and steps 2 to 4 run again against the newly approved
+plan, with step 1's merge review first if the spec or plan was edited,
+before the PR is submitted again.
 
 ### 6.9 The docs PR
 
