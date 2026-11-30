@@ -2,7 +2,7 @@
 
 - **Epic:** vergil-project/.github#1954
 - **Planning issue:** vergil-project/.github#1642 (review history is in its comments)
-- **Status:** draft, in design review
+- **Status:** approved
 
 > **For agentic workers:** each task below is filed as its own issue and
 > run with `issue-implement` (operational tasks with `issue-deploy` or
