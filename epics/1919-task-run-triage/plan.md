@@ -1493,3 +1493,26 @@ from the module that owns it (`merge_review/record.py` for
 `merge-review-counts`, `design_approval.py` for `design-source-approval`),
 and changes nothing in `machine_record.py`. Their entries are otherwise
 unchanged.
+
+### 2026-11-30: citations are written in plain ASCII
+
+**Authority:** the human's ruling `accept` on N0.7 of Task 2
+(vergil-project/vergil-tooling#5575), the matching `Scope change` the human
+posted there, and the human's instruction in the `epic-implement` session
+of 2026-11-30 to record it here. Carried by vergil-project/.github#1948.
+
+**What changed.** `vrg-non-review-item post` keeps its existing plain-text
+rule (printable ASCII and newline only) for every text it handles, a
+citation's `ref` and a recommendation's `direction` included. A spec or
+plan citation is written `section 5.1`, never with the section sign, so
+Task 2's test example `test_post_tier_b_records_citation` is read with
+`ref: "section 5.1"`.
+
+**Why.** The rule keeps look-alike and invisible characters out of the
+text the ruling tools handle. Loosening it for citations is not worth
+that.
+
+**Effect on other tasks.** Task 16's rubric (its step 4, writing the item
+files) tells the driver to write a spec or plan citation's `ref` in that
+ASCII form, and any example citation in Tasks 15 to 18 is written the same
+way. Their entries are otherwise unchanged.
