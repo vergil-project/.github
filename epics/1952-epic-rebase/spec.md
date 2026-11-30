@@ -104,7 +104,12 @@ restating it, as `epic-create` does.
 4. **Security stop.** If the epic or any of its tasks carries the `security`
    label, stop and hand the run to the human. The first version does not
    apply `epic-create`'s public-wording rule.
-5. **Sort the tasks** (from `vrg-epic-audit --epic <ref>`, which includes the
+5. **An open rebase task.** A rebase task is identified by its
+   `Rebase task: <YYYY-MM-DD>` body line (§6.5), never by its title. If the
+   epic has an open one, the run resumes it (§6.10) rather than starting a
+   new rebase. Rebase tasks, open or closed, are left out of the sort below
+   and of every task change.
+6. **Sort the tasks** (from `vrg-epic-audit --epic <ref>`, which includes the
    tasks of every proxy epic):
    - **Closed:** history. Never edited or reopened. The spec and plan may be
      corrected to describe what such a task shipped, but the task is not
@@ -121,14 +126,18 @@ restating it, as `epic-create` does.
 
 ### 6.2 The baseline
 
-The baseline is the later of:
+The baseline is the date the epic's spec and plan were last brought up to
+date as a whole: the latest of
 
-- the merge time of the last PR into `develop` of the epic's home repo that
-  changed `epics/<N>-<slug>/spec.md` or `plan.md`; and
+- the time the epic's documentation task closed as completed (its docs PR
+  merged);
+- the time any rebase task of the epic (§6.5) closed as completed; and
 - the date of the latest trusted `Rebase check` comment on the epic (§6.4).
 
-A rebase that ends in a docs PR moves the baseline by the first rule; a quick
-exit moves it by the second.
+Each comes from issue state and trusted comments. Any other change to the
+spec or plan (a fleet-wide wording sweep, an Evolution entry added during
+execution, a small amendment) does not move the baseline: nobody re-checked
+the epic's premises against the ecosystem.
 
 ### 6.3 The change list
 
@@ -167,26 +176,39 @@ Otherwise the run files a rebase task under the epic in its home `.github`:
 `vrg-issue-create --epic <home>#<N> --repo <home> --title "Rebase: <slug>
 (<YYYY-MM-DD>)" --body-file <tmp>`, whose body states the scope (rebase the
 spec, plan, epic body and unstarted task bodies of the epic onto the changes
-in its change list). It makes the task's worktree under the worktree
-convention and posts the change list as the task's first progress comment.
-The rebase task carries no `Plan task:` key: it is not a plan task.
+in its change list) and carries a `Rebase task: <YYYY-MM-DD>` line, alone on
+its line, by which the skill finds it (§6.1, §6.2, §6.10). It makes the
+task's worktree under the worktree convention and posts the change list as
+the task's first progress comment. The rebase task carries no `Plan task:`
+key: it is not a plan task.
 
 ### 6.6 The draft
 
 On the rebase task's worktree the agent:
 
 - edits `spec.md` and `plan.md` in place for every `wording`, `premise` and
-  `done elsewhere` item;
+  `done elsewhere` item. This holds on a partly built epic too:
+  `epic-rebase` is the one sanctioned exception to `epic-implement`'s rule
+  that a plan's task list is not rewritten once its first task ships
+  (§6.12). The text it replaces stays in git history;
 - adds an entry to the plan's `## Evolution during execution` log (creating
   the section if the plan has none), dated, naming the rebase task and
-  summarising what changed and why. A release or human-run deployment task
-  the rebase adds is named in the entry as a reset point, as
-  `epic-implement` already reads such entries;
-- writes the **task changes**: each unstarted task to rewrite (and how),
+  summarising what changed and why. On a partly built epic the entry also
+  names every plan task whose text the rebase rewrote, so the gap between
+  the shipped tasks and the plan stays explained for `epic-retrospective`.
+  A release or human-run deployment task the rebase adds is named in the
+  entry as a reset point, as `epic-implement` already reads such entries;
+- adds a `Rebase task: <ref> (review history is in its comments)` line to
+  the header of the spec and of the plan, below the `Planning issue` line
+  and any earlier rebase's line, and sets their `Status` to
+  `in design review` until the docs PR (§6.9), where it returns to
+  `approved`;
+- drafts the **task changes**: each unstarted task to rewrite (and how),
   each to close as superseded (and by what), and each new task to file (its
   repo, title, plan task ID and `Blocked-by:` refs). New tasks follow
   `epic-create`'s task-sizing and placement rules, including proxy epics for
-  another org.
+  another org. The list is posted as a progress comment on the rebase task,
+  never committed.
 
 The spec and plan follow the doctrine's no-review-history rule: the
 Evolution entry records what changed, not which round or decision changed
@@ -205,14 +227,27 @@ which is the staleness check itself. A stage may stop after one round.
 
 The one change is where the record lives. The doctrine today names the
 planning issue as the issue that holds the round comments, keys the state
-directory and is barred from the reviewer. It is generalised to the
-**tracking issue**: the planning issue for `epic-create`, the rebase task for
-`epic-rebase`. This is a doctrine change in vergil-claude-plugin's
+directory, is barred from the reviewer, is named in every spec and plan
+header as the home of the review history (§2.8) and is the permanent record
+of the design review (§2.9). It is generalised to the **tracking issue**:
+the planning issue for `epic-create`, the rebase task for `epic-rebase`. The
+§2.8 header rule gains the `Rebase task:` line and the `in design review`
+status of §6.6. This is a doctrine change in vergil-claude-plugin's
 `docs/paad-review-doctrine.md`, shipped in the same task as the skill.
+
+**A security finding stops the run.** If a rebase round raises any security
+finding, the run stops after the round's walk-through and recording, and the
+rebase is handed to the human, as the `security`-label stop in §6.1 does. The
+first version gives a rebase no advisory handoff of its own: an advisory a
+rebase round records must be handed on by the human before the rebase task
+closes.
 
 ### 6.8 Apply
 
-Once the human stops the alignment stage, the agent:
+Once the human stops the alignment stage, the agent first rebuilds the task
+changes from the final plan, since the rounds may have changed it, posts the
+rebuilt list as a progress comment on the rebase task, and has the human
+confirm it. No issue is edited before that confirmation. Then it:
 
 1. runs `epic-create`'s epic body sync against the rebased spec and plan;
 2. rewrites each unstarted task body the task changes name, keeping its
@@ -229,7 +264,9 @@ run can tell what is done.
 
 ### 6.9 The docs PR
 
-`vrg-container-run -- vrg-validate` to green, then `merge-review` on the
+The spec's and plan's `Status` return to `approved` in a last ordinary
+commit. Then `vrg-container-run -- vrg-validate` to green, then
+`merge-review` on the
 rebase task, then `vrg-pr-workflow report-ready` with the merge review's
 eligibility line in `--notes`, then `vrg-submit-pr`, watched to the merge as
 `issue-implement` says. The merge closes the rebase task.
@@ -237,17 +274,22 @@ eligibility line in `--notes`, then `vrg-submit-pr`, watched to the merge as
 ### 6.10 Resuming
 
 There is no stage checklist. A run on an epic with an open rebase task
-resumes it, finding where it stopped from the task's trusted comments and
-branch, in this order: the change-list comment; the draft commit; each
-stage's round comments and the progress comment that stops it; the apply
-comment's list of issue edits; the report-ready record. A dirty worktree is
+(found by its `Rebase task:` line, §6.1) resumes it, finding where it
+stopped from the task's trusted comments and branch, in this order: the
+change-list comment; the draft commit and the drafted task-changes comment;
+each stage's round comments and the progress comment that stops it; the
+rebuilt task-changes comment and its confirmation; the apply comment's list
+of issue edits; the report-ready record. A dirty worktree is
 shown to the human, who commits or discards it, as in `epic-create`.
 
 ### 6.11 The `epic-implement` pause
 
 On the development path, before it dispatches anything, `epic-implement`
-checks whether this is the epic's **first run**: no implementation task (any
-task but the documentation task) is closed or in flight. On a first run it
+checks whether this is the epic's **first run**: no task carrying a
+`Plan task:` key, other than the closing bookends (`doc-review` and
+`retrospective`), is closed as completed or in flight. The documentation
+task and rebase tasks carry no key, and a task closed as not planned shipped
+nothing, so none of them make a later run count as started. On a first run it
 reads the baseline (§6.2). If the baseline is more than **7 days** old, it
 stops once and shows:
 
@@ -261,6 +303,15 @@ so the pause does not recur once dealt with. Every other run is unchanged: a
 fresh epic, a resumed run and a partly built epic go straight on. The age is
 one named constant in the skill. The pause never blocks and never runs a
 rebase.
+
+### 6.12 `epic-implement`'s plan rule
+
+`epic-implement` says that a plan evolves append-only once its first task
+ships: its task list is not rewritten, and each change is a dated entry in
+`## Evolution during execution`. The rule stays for every run of
+`epic-implement`. It gains one sentence: an `epic-rebase` may have rewritten
+the plan in place, and its Evolution entry records what it rewrote and why
+(§6.6). This edit ships in the same task as the pause.
 
 ## 7. Constraints
 
@@ -277,8 +328,8 @@ rebase.
 All implementation lands in vergil-project/vergil-claude-plugin:
 
 1. The `epic-rebase` skill, its site docs entry and the doctrine's
-   tracking-issue change.
-2. The `epic-implement` first-run pause.
+   tracking-issue change (§6.7).
+2. The `epic-implement` first-run pause and the plan-rule sentence (§6.12).
 3. A plugin release (human) and a deployment task: `/reload-plugins` in
    running sessions.
 4. A validation task: the first real rebase, run with the released skill on a
