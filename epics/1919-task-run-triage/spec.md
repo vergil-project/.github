@@ -107,7 +107,12 @@ This epic fails, even if it works mechanically, if:
   merge-review record's per-kind counts, the design-source approval) is a
   JSON machine record in the comment that carries it, validated against
   its kind's schema. Readers read only the machine record; the prose around
-  it is for people and is never parsed. Item text written by an agent is
+  it is for people and is never parsed. A record is only ever the last
+  line of its comment, and each kind is read only from the comments that
+  carry it, picked by a trusted author and the comment's first line: a
+  record-looking line anywhere else, or in any other comment (such as a
+  merge-review step comment carrying a reviewer's reply), is plain text,
+  never a record and never an error. Item text written by an agent is
   data: it can never form or alter a record or a ruling line. This is the
   fleet's direction for records generally (vergil-project/.github#1932),
   applied here to everything new.
@@ -221,9 +226,11 @@ The gate's settling records, in merge-review's "Non-review items first"
 doctrine §1.7, gain one entry beside `Human ruling:` and `Recorded:`: the
 item's Tier A or Tier B entry in a settled-items machine record. The gate
 and the checklist learn each item's state from a tool that reads the
-machine records, never by reading the prose. Merge-review's step 5
-("never decides an item itself") and the checklist's "with no
-classification of them" change to match.
+machine records, never by reading the prose. Merge-review's step 5 posts
+any item still pending as a Tier C item with a recommendation, and never
+tiers an item A or B or settles one. `issue-implement`'s "never decides an
+item itself" and the checklist's "with no classification of them" change
+to match.
 
 Doctrine §1.7 is amended in two more paragraphs, and `issue-implement`'s
 matching passage with them:
@@ -350,7 +357,9 @@ direct the agents.
   section is not a change under the guard above, and needs no approval.
   Neither is one that creates the section: when the base plan has no such
   heading, a PR whose only change appends the heading and its entries
-  after the plan's last line passes the same way. A plan with more than
+  after the plan's last line passes the same way. Either case passes only
+  when the plan with its Evolution log dropped, the text the driver and
+  the reviewer read, is unchanged from the base. A plan with more than
   one such heading, or a change anywhere else in a published spec or plan
   (an edit inside the section to an existing entry included), needs the
   approval.
@@ -396,9 +405,12 @@ ordering rule stands: draft only when no ruling exchange is open.
   doctrine §1.7 defines (security and batch-stop rulings included), and
   only an item ruling on a non-review item settles it. A comment posted
   before this change (an `Awaiting a ruling` comment with no machine
-  record) is never read: `status` and `tally` refuse, naming it, and the
-  remedy is to delete it and run the task again, which posts its open
-  items in the new form.
+  record) is never read: `status` refuses, naming it, and the remedy is to
+  delete it and run the task again, which posts its open items in the new
+  form. `tally` counts such a comment as a legacy comment, with no item
+  count, and goes on, so a closed task from before this change still gives
+  a row. A `Human ruling:` line whose item ID is in no record settles
+  nothing.
 - **A `tally` subcommand** that reads the task issue's trusted comments
   (the item records with their driver rulings, the human ruling lines, and
   the merge review's records) and prints the task's tally line, for

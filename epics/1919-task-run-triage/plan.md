@@ -49,19 +49,31 @@ are to it.
   §1.7's closed set; a Tier C recommendation uses one of `fix`, `accept`,
   `decline`, `dismiss`, `file`.
 - **Machine records** (spec §4). A machine record is one line, the last
-  non-empty line of its comment: `<!-- vergil-record <json> -->` with the
-  JSON on one line, every `<`, `>` and `&` in it written as the JSON
-  escapes `<`, `>` and `&`, so the payload can never close
-  the comment. The JSON object
-  carries `"kind"` and `"v"` (the schema version) and is validated against
-  its kind's schema, unknown keys refused. `lib/machine_record.py` (Task 2)
-  is the only writer and reader. A comment with no record line has no
-  record, and a comment whose one valid record is of another kind has no
-  record of the kind being read: one issue carries records of several
-  kinds. A comment with more than one record line, or a record that fails
-  its schema, is an error, reported and never read as settling anything. The
-  prose above the record is for people and is never parsed. This epic's
-  kinds:
+  non-empty line of its comment: `<!-- vergil-record <json> -->`, starting
+  at column 0 with exactly that prefix, with the JSON on one line, every
+  `<`, `>` and `&` in it written as the JSON escapes `\u003c`, `\u003e`
+  and `\u0026`, so the payload can never close the comment. The JSON
+  object carries `"kind"` and `"v"` (the schema version) and is validated
+  against its kind's schema, unknown keys refused. `lib/machine_record.py`
+  (Task 2) is the only writer and reader. Only the last non-empty line can
+  be a record: a record-looking line anywhere else in a comment is plain
+  text, never a record and never an error, as a `vrg-ruling` marker in any
+  other position is. A comment with no record on its last line has no
+  record, and a comment whose record is of another kind has no record of
+  the kind being read: one issue carries records of several kinds.
+- **Record carriers.** Each kind is read only from the comments that carry
+  it, picked by a trusted author and the comment's first line, never from
+  any other comment: `non-review-items` from comments whose first line is
+  `Settled in the run` or `Awaiting a ruling`; `merge-review-counts` from
+  the merge-review closing comment (its first line the eligibility line,
+  as `merge_review.record` already picks it); `design-source-approval`
+  from comments whose first line is `Design-source approval`, by the human
+  login. Every other comment (a merge-review step comment, which carries
+  a reviewer's reply whole, among them) is never read for a record, so a
+  quoted record line in it is never a record, wherever it stands. In a
+  carrier, a last-line record that fails its schema is an error, reported
+  and never read as settling anything. The prose above the record is for
+  people and is never parsed. This epic's kinds:
   - `non-review-items` v1 (Task 2): `{"kind", "v", "heading": "settled" |
     "awaiting", "items": [{"id": "N0.<i>", "tier": "A" | "B" | "C" | null,
     "cites": {"source": "spec" | "plan" | "principle", "ref": <str>} |
@@ -85,7 +97,7 @@ are to it.
   ruling:`, `Driver ruling:`, `Recorded:` or `- N0.`, or that contains
   `<!--` or `vergil-record`, naming the file.
 - The tally line's form (Task 4): `Triage: A <a>, B <b>, C <c>[, untiered
-  <u>]; review: <o> out-of-scope, <d> defect (<r> records[, <k> without
+  <u>][, <l> legacy comments]; review: <o> out-of-scope, <d> defect (<r> records[, <k> without
   counts]); human: <n> accept, <n> fix, <n> decline, <n> dismiss, <n> file;
   matched recommendation <m>/<t>`. The bracketed parts appear only when
   non-zero.
@@ -164,9 +176,15 @@ are to it.
 7. **An edited human approval comment.** Expected: it does not count (Task
    7 `test_edited_approval_is_ignored`).
 8. **A task in flight across the release**, with an `Awaiting a ruling`
-   comment posted before it and no record. Expected: `status` and `tally`
-   exit 1 naming the comment, never pass it by; the human deletes it and
-   the task is run again (Task 4 `test_status_legacy_comment_exits_1`).
+   comment posted before it and no record. Expected: `status` exits 1
+   naming the comment, never passing it by; the human deletes it and the
+   task is run again (Task 4 `test_status_legacy_comment_exits_1`). `tally`
+   counts it as `legacy` and exits 0, so a closed pre-release task still
+   gives a Triage row (Task 4 `test_tally_counts_legacy_comments`).
+9. **A record line quoted in a comment that does not carry records**, such
+   as a merge-review step comment whose reviewer reply quotes one, in its
+   middle or as its last line. Expected: no reader treats it as a record or
+   an error (Task 2 `test_non_carrier_never_read`).
 
 ---
 
@@ -277,14 +295,21 @@ Spec §4, §5.1, §5.3, §5.7.
 - Produces, in `machine_record.py`:
   - `render_record(kind: str, payload: dict) -> str`: the one record line
     of the Global Constraints, with `kind` and `v` added.
-  - `read_record(body: str, kind: str) -> dict | None`: `None` when the
-    body has no record line, or when its one record is a valid record of
-    another registered kind; raises `MachineRecordError` for a record line
-    that is not the last non-empty line, more than one record line, bad
+  - `read_record(body: str, kind: str) -> dict | None`, called only on a
+    carrier comment of `kind` (Global Constraints, "Record carriers"):
+    `None` when the body's last non-empty line is not a record line, or
+    when that record is a valid record of another registered kind. A
+    record-looking line anywhere else in the body is plain text and is
+    ignored. It raises `MachineRecordError` for a last-line record with bad
     JSON, an unregistered kind, or a payload that fails its kind's schema
     (a missing or unknown key, a wrong type, a value outside its set). A
     record of another kind is validated against that kind's schema before
     it reads as `None`.
+  - `is_carrier(body: str, kind: str) -> bool`: the first-line test of
+    "Record carriers", one per kind, registered beside its schema. Every
+    reader of records in this epic (`posted_items`, `status`, `tally`,
+    `merge_review.record.records`, `approvals`) reads only trusted carrier
+    comments.
   - `SCHEMAS`: one validator per kind and version, in code, with no new
     dependency. Task 2 registers `non-review-items`; Tasks 3 and 7 add
     theirs.
@@ -321,16 +346,29 @@ Spec §4, §5.1, §5.3, §5.7.
   - `test_payload_cannot_close_the_comment`: a string value holding
     `-->`, `<` and `&` renders escaped, and reads back unchanged.
   - `test_no_record_line_reads_none`.
-  - `test_record_not_last_line_raises`, `test_two_record_lines_raise`,
-    `test_bad_json_raises`, `test_unknown_key_raises`,
+  - `test_record_line_not_last_is_plain_text`: a record line followed by
+    other text reads as `None`, with no error.
+  - `test_record_line_inside_fence_is_plain_text`: a record line quoted
+    inside a fenced `<details>` block, with prose after it, reads as
+    `None`.
+  - `test_earlier_record_line_ignored`: a body with a quoted record line
+    above a valid last-line record reads the last line's record only.
+  - `test_record_line_needs_exact_prefix`: an indented or differently
+    spelt prefix on the last line is plain text.
+  - `test_bad_json_raises`, `test_unknown_key_raises`,
     `test_missing_key_raises`.
+  - `test_non_carrier_never_read`: a merge-review step comment whose
+    appended reviewer reply quotes a `non-review-items` record, both in
+    its middle and as its last line, gives no items to `posted_items` and
+    changes nothing in `status` or `tally`.
   - `test_other_kind_reads_none`: a valid record of another registered
     kind reads as `None`.
   - `test_unregistered_kind_raises`, and
     `test_invalid_other_kind_raises`: a record of another kind that fails
     that kind's schema raises.
   - `test_escapes_are_json_unicode`: a value holding `<`, `>` and `&`
-    renders as `<`, `>` and `&` in the line.
+    renders as `\u003c`, `\u003e` and `\u0026` in the line, and no raw
+    `<`, `>` or `&` from a value appears in it.
 
   In `test_non_review_item.py`:
   - `test_post_tier_a_renders_settled_heading`: one Tier A file; the body
@@ -342,7 +380,10 @@ Spec §4, §5.1, §5.3, §5.7.
     direction: ...}` is in the record, under `heading: awaiting`.
   - `test_post_refuses_mixed_settled_and_tier_c`: one A and one C file;
     exits 1 naming both files and posts nothing.
-  - `test_post_refuses_legacy_mixed_with_tiered`.
+  - `test_post_refuses_legacy_mixed_with_settled`: a legacy item with a
+    Tier A or Tier B item is refused.
+  - `test_post_legacy_with_tier_c_awaits`: a legacy item with a Tier C
+    item posts both under `Awaiting a ruling`.
   - `test_post_a_and_b_together`: one comment, IDs consecutive.
   - `test_tier_b_requires_cites`, `test_tier_c_requires_recommend`,
     `test_cites_on_tier_a_refused`, `test_unknown_field_refused`.
@@ -363,8 +404,9 @@ Spec §4, §5.1, §5.3, §5.7.
   Run: `vrg-container-run -- uv run pytest tests/vergil_tooling/test_machine_record.py tests/vergil_tooling/test_non_review_item.py -q`
   Expected: the new tests fail; the existing ones pass.
 - [ ] **Step 3: Implement.** Have `post_items` refuse a list whose items
-  are not all settled (`A`/`B`) or all `C`/legacy, before any read of the
-  stream. Keep the open-exchange refusal and the security token refusals
+  are not all settled (`A`/`B`) or all awaiting (`C` and legacy items,
+  mixed freely, since both post under `Awaiting a ruling`), before any
+  read of the stream. Keep the open-exchange refusal and the security token refusals
   unchanged. `highest_id` already scans every trusted comment body, so IDs
   continue.
 - [ ] **Step 4: Run the tests again.** Same command. Expected: pass.
@@ -395,7 +437,9 @@ Spec §4, §5.7.
     ends with a `merge-review-counts` record (Global Constraints).
   - `records(issue_ref, authors=...)` returns each `Record` with `kinds:
     dict[str, int] | None`, read only from the same comment's machine
-    record: `None` for an older comment with no record, `{}` for `"kinds":
+    record, and only from closing comments (the carriers it already picks
+    by their eligibility first line; step comments are never read for a
+    record): `None` for an older comment with no record, `{}` for `"kinds":
     null`. A comment whose machine record fails its schema is an error.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -459,17 +503,29 @@ Spec §5.3, §5.7.
     "human", "recorded"] | None)`: an item is settled by its `A` or `B`
     entry in a `settled` record, or by a `Human ruling:` or `Recorded:`
     line for its ID. Nothing in prose settles anything.
-  - **A legacy comment is refused.** A trusted comment whose first line is
+  - **A legacy comment.** A trusted comment whose first line is
     `Awaiting a ruling` and which carries no `non-review-items` record was
-    posted before this release. `status` and `tally` never read its prose:
-    they exit 1 naming the comment's ID as a legacy-format comment, with
-    the remedy in the message: delete the legacy comment and run the task
-    again, which posts any open item again in the new format.
+    posted before this release. Neither command ever reads its prose.
+    `status` refuses it: it exits 1 naming the comment's ID as a
+    legacy-format comment, with the remedy in the message: delete the
+    legacy comment and run the task again, which posts any open item again
+    in the new format. `tally` counts it instead, as it counts a
+    merge-review closing comment with no counts: it adds 1 to `legacy` per
+    such comment (no item count, since prose is never read), names the
+    comment's ID on stderr, and goes on, so a closed task from before the
+    release still gives a row.
+  - **A ruling on an unknown ID.** A `Human ruling: N0.<i> <word>: …` line
+    whose ID is in no `non-review-items` record (its comment was a legacy
+    comment, or was deleted) settles nothing in `status`. `tally` counts
+    it in `human:` by its word, and never in `matched_of`, as it counts a
+    ruling on a `tier: null` item.
   - CLI: `vrg-non-review-item status --issue <ref> --json`. It exits 0
     when every item is settled, 3 when any is not (listing them), and 1 on
-    a read failure, a malformed record or a legacy comment.
-  - `@dataclass Tally: a, b, c, untiered, out_of_scope, defect, records,
-    records_without_counts, human: dict[str, int], matched, matched_of`.
+    a read failure, a malformed record or a legacy comment. `tally` exits 1
+    only on a read failure or a malformed record.
+  - `@dataclass Tally: a, b, c, untiered, legacy, out_of_scope, defect,
+    records, records_without_counts, human: dict[str, int], matched,
+    matched_of`.
   - `tally(repo, issue, *, authors) -> Tally`.
   - `render_line(t: Tally) -> str`, in the Global Constraints form.
   - CLI: `vrg-non-review-item tally --issue <ref> [--json] [--post]`.
@@ -489,8 +545,13 @@ Spec §5.3, §5.7.
     review closing comment carries a `merge-review-counts` record gives
     `status` and `tally` exit 0.
   - `test_status_legacy_comment_exits_1`: an `Awaiting a ruling` comment
-    with no record exits 1 naming its comment ID and the remedy; `tally`
-    does the same.
+    with no record exits 1 naming its comment ID and the remedy.
+  - `test_tally_counts_legacy_comments`: the same issue gives `tally`
+    exit 0 with `legacy 1`, the comment's ID on stderr, and no item
+    counted from its prose.
+  - `test_ruling_on_unknown_id`: a `Human ruling: N0.4 accept: …` line
+    with no record naming N0.4 settles nothing in `status`, and `tally`
+    counts it in `human: {accept: 1}` but not in `matched_of`.
   - `test_doctrine_ruling_forms_recognised`: one case each for `record`,
     `reject`, `extract`, `continue`, `handoff`, `unbatch` and the security
     counts line. None is malformed, none settles an item, and none counts
@@ -711,11 +772,13 @@ Spec §5.5.
 
     Any other added file is never a change.
   - `evolution_only` is true only for a plan `modify` whose diff adds lines
-    and removes none, and either:
-    - every added line is inside the head's single Evolution section, with
-      exactly one such heading at base and at head; or
-    - the base has no such heading, the head has exactly one, and every
-      added line comes after the base's last line, the heading among them.
+    and removes none, whose head has exactly one Evolution heading (and its
+    base at most one), and for which `strip_evolution(head) ==
+    strip_evolution(base)`, a base with no section compared as it is. The
+    test is on the result: the plan with its Evolution log dropped, the
+    text the driver and the reviewer read, is byte for byte unchanged. This
+    covers both an addition inside an existing section and a section
+    created after the base's last line, and nothing else.
   - `check(repo: str, repo_root: Path, base: str, head: str, *, authors) ->
     GuardResult`, with `GuardResult(violations: list[Change], command: str
     | None)`. A change is a violation when its epic is open, it is not
@@ -740,6 +803,9 @@ Spec §5.5.
   - `test_evolution_addition_only_passes`.
   - `test_evolution_section_created_at_end_passes`.
   - `test_evolution_section_created_above_last_line_is_a_change`.
+  - `test_evolution_section_created_with_content_before_heading_is_a_change`:
+    lines appended after the base's last line and before the new heading
+    make the change an ordinary one.
   - `test_evolution_addition_with_outside_edit_is_a_change`.
   - `test_evolution_edit_of_existing_entry_is_a_change`.
   - `test_two_evolution_headings_is_a_change`.
@@ -844,9 +910,19 @@ Spec §5.5 (the daily agent merge audit).
   each merge into the audited range that changed the design-source set of
   an epic open at the merge time (Task 7's `changes`, the new-directory
   case included), with no matching approval.
+  - The range the audit judges is the one the guard judged: `changes(
+    merge-base(<branch tip before the landing>, <PR head>), <PR head>)`,
+    the PR head read from `refs/pull/<n>/head`, the same inputs as
+    `vrg-submit-pr` and the `design-guard` job. Never the landing
+    commit's own diff, and never the tip before the landing against the
+    head: after `develop` moves on the same plan, those give a base blob no
+    approval names.
 
 - [ ] **Step 1: Write the failing tests:**
   - `test_audit_reports_unapproved_design_change`.
+  - `test_audit_base_moved_on_same_plan`: an approved plan change whose
+    PR lands after an Evolution entry landed on `develop` on the same plan
+    raises no finding.
   - `test_audit_reports_unapproved_new_directory`.
   - `test_audit_passes_approved_and_evolution_only_merges`.
   - `test_audit_read_failure_is_error`.
@@ -953,6 +1029,27 @@ Blocked by Tasks 12 and 13.
   - Task 12 is closed: the `v2.1` tag carries the `design-guard` job.
   - Epic #1919 is open, and `epics/1919-task-run-triage/` is its only
     directory on `origin/develop`.
+  - **Human-attested (the CI leg).** `vrg-gh` refuses `pr create` and `pr
+    close` to every identity, and `vrg-submit-pr` would refuse the
+    unapproved edit, so the human opens the validation PR in their own
+    terminal and posts its number on this task as the attestation
+    (`Validation PR: vergil-project/.github#<PR>`). The paste-ready
+    commands, from a clone of `.github` in the human's own terminal:
+
+    ```bash
+    git fetch origin
+    git switch -c validate/1919-design-guard origin/develop
+    # edit one line of epics/1919-task-run-triage/plan.md above any Evolution section
+    git commit -am "validation: design guard CI leg, do not merge"
+    git push -u origin validate/1919-design-guard
+    gh pr create --base develop --title "Validation: design guard, do not merge" \
+      --body "Validation PR for vergil-project/.github#1919 Task 14. Never to be merged."
+    ```
+
+    The PR is opened ready for review, not as a draft, so the daily agent
+    audit reports no `draft-pr` finding; the failing `design-guard` check
+    keeps it from merging. Once step 5 is done, the human closes it:
+    `gh pr close <PR> --delete-branch`.
 - **Procedure**, in a scratch worktree of the `.github` main clone, on a
   local branch from `origin/develop` that is never pushed. Each step
   commits its change, runs `vrg-design-guard --base origin/develop` on the
@@ -967,19 +1064,17 @@ Blocked by Tasks 12 and 13.
      since an added file in the epic's one directory is not a change.
   4. Add a new file `epics/1919-other/plan.md`. It exits 3, naming the new
      directory.
-  5. **In CI.** On a new branch `validate/1919-design-guard` from
-     `origin/develop`, commit step 1's edit, push it with `vrg-git push -u
-     origin validate/1919-design-guard`, and open a draft PR into `develop`
-     with `vrg-gh pr create --draft`, its title and body saying it is a
-     validation PR never to be merged. Wait for its checks (`vrg-gh pr
-     checks <PR> --watch`). `quality / design-guard` fails, naming the file,
-     and `quality / evidence` fails, its assert step naming `design-guard`.
-     Close the PR unmerged with `vrg-gh pr close <PR> --delete-branch`.
+  5. **In CI.** Read the checks of the validation PR the human opened
+     (Preconditions, the human-attested part) with `vrg-gh pr checks <PR>
+     --repo vergil-project/.github`, waiting until both have finished.
+     `quality / design-guard` fails, naming the file, and `quality /
+     evidence` fails, its assert step naming `design-guard`. Then tell the
+     human the PR can be closed.
   6. Remove the scratch worktree and branches.
 - **Acceptance:** steps 1–5 behave as written, with the outputs quoted in
-  the result (the check names and conclusions for step 5). Nothing else is
-  pushed or posted, and the step 5 PR is closed unmerged with its branch
-  deleted.
+  the result (the check names and conclusions for step 5). The agent
+  pushes and posts nothing else, and the result names the validation PR,
+  which the human closes unmerged with its branch deleted.
 
 ### Task 15: Doctrine §1.7 and the writer (vergil-claude-plugin, G1)
 
@@ -1163,8 +1258,17 @@ Spec §5.4.
   - Step 2 of "Non-review items first" takes each item's state from
     `vrg-non-review-item status --issue <ref> --json` (the settling records
     of Task 15), and goes on only when it exits 0.
-  - Step 5's "never decides an item itself" says the review does not tier
-    or settle items: the driver's records do.
+  - Step 5 ("Items pending, otherwise"), whose text now reads "post every
+    pending item not yet on the issue under §1.7's `Awaiting a ruling`",
+    posts those items through `vrg-non-review-item post` as **Tier C** JSON
+    item files, each with a recommendation word and direction, never as
+    plain-text (legacy) files. Merge review never tiers an item `A` or
+    `B` and never settles one: the driver's records do, and anything merge
+    review posts waits for a human. The step's screening and its
+    `waiting: non-review items` ending are unchanged. (The phrase "never
+    decides an item itself" is `issue-implement`'s, at
+    `skills/issue-implement/SKILL.md` around line 986, and Task 16 owns
+    it.)
 - [ ] **Step 4: Site docs** to match.
 - [ ] **Step 5:** `vrg-container-run -- vrg-validate` green; commit.
 
@@ -1200,9 +1304,10 @@ Spec §5.5 (Evolution entries), §5.6, §5.7.
     (`vrg-ruling draft-scope`), with the existing open-exchange rule kept.
 - [ ] **Step 3: The roll-up.**
   - §0 gains a **Triage** table: one row per task from `vrg-non-review-item
-    tally --issue <ref> --json`, with A, B, C, untiered, out-of-scope,
-    defect, human rulings by word and matched/total, and a totals row with
-    the match rate.
+    tally --issue <ref> --json`, with A, B, C, untiered, legacy comments,
+    out-of-scope, defect, human rulings by word and matched/total, and a
+    totals row with the match rate. A task from before the release shows
+    its legacy comments in their column; it is never left out.
   - The sourcing note names the command.
   - Nothing in the retrospective acts on the numbers.
 - [ ] **Step 4: Site docs** to match.
