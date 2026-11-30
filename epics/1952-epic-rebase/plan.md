@@ -20,11 +20,15 @@ rounds `epic-create` uses, and costs one comment when nothing has changed.
   only (`vrg-epic-parent`, `vrg-epic-audit`, `vrg-issue-read`,
   `vrg-issue-create`, `vrg-epic-create --proxy-for`, `vrg-release-group`,
   `vrg-state-dir`, `vrg-security-record`, `vrg-design-approval`,
-  `merge-review`, `vrg-pr-workflow`, `vrg-submit-pr`);
+  `vrg-design-guard`, `merge-review`, `vrg-pr-workflow`, `vrg-submit-pr`);
 - the paad review doctrine generalised from the planning issue to the
   **tracking issue** (the planning issue, or a rebase task);
 - the skill's entries in the README, the site docs and the lists of
   docs-PR skills in its neighbouring skills;
+- two behaviour changes in neighbouring skills, both keyed on a task whose
+  body carries the `Rebase task:` line: `merge-review` takes the branch's
+  own spec and plan as the design sources, and `pr-repair` hands a repair
+  that touches them back to `epic-rebase`;
 - one sentence in `epic-implement`'s plan-evolution rule, on top of
   vergil-project/vergil-claude-plugin#1608's version of that paragraph.
 
@@ -65,9 +69,13 @@ are to it.
 - The doctrine keeps every existing heading, so the many links to its
   anchors (`#29-the-planning-issue`, `#28-no-review-history`, …) from
   `epic-create` and elsewhere still resolve.
-- No skill other than `epic-implement` (Task 3) changes behaviour. The
-  neighbouring skills change only where they list the skills that hand off
-  a docs PR of their own.
+- Outside `epic-rebase` itself, behaviour changes only in `epic-implement`
+  (Task 3) and in the two rebase-task cases of `merge-review` and
+  `pr-repair` (Task 2 Step 10). Otherwise the neighbouring skills change
+  only where they list the skills that hand off a docs PR of their own.
+- The design approval is checked only by `vrg-design-guard --base
+  origin/develop` exiting 0, never by finding an approval comment: an
+  approval matches a change only on its exact operation, paths and blobs.
 - Releases are human actions. A deployment task never cuts one.
 
 ## Review Focus
@@ -113,7 +121,7 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 | ID | Repo | Kind | Delivers | Blocked by | Group |
 | --- | --- | --- | --- | --- | --- |
 | 1 | .github | task (#1953) | Spec and plan, this PR | — | - |
-| 2 | vergil-claude-plugin | task | The `epic-rebase` skill, the doctrine's tracking-issue change, and the skill's README, site docs and docs-PR-list entries | — | - |
+| 2 | vergil-claude-plugin | task | The `epic-rebase` skill, the doctrine's tracking-issue change, the rebase-task cases in `merge-review` and `pr-repair`, and the skill's README, site docs and docs-PR-list entries | — | - |
 | 3 | vergil-claude-plugin | task | `epic-implement`'s plan-evolution rule gains the `epic-rebase` sentence | vergil-project/vergil-claude-plugin#1608 | - |
 | 4 | vergil-claude-plugin | deployment | Plugin release attested: it carries Tasks 2 and 3; every running session reloads its plugins | 2, 3 | - |
 | doc-review | vergil-claude-plugin | bookend | Documentation review: epic-rebase | 4 | - |
@@ -176,9 +184,11 @@ Spec §3, §6.1–§6.10, §7.
     `merge-reviewer` row and the `merge-review` row.
   - `skills/merge-review/SKILL.md`: the `description`, the overview
     paragraph (around line 12), **Human present** (around line 128) and
-    **Who fixes** (around line 815) lists of docs-PR callers.
-  - `skills/pr-repair/SKILL.md` (around line 37) and
-    `skills/issue-implement/SKILL.md` (around line 966): the same lists.
+    **Who fixes** (around line 815) lists of docs-PR callers, and step 2,
+    **The design sources** (around line 488), for the rebase-task case.
+  - `skills/pr-repair/SKILL.md`: the docs-PR caller list (around line 37)
+    and the hand-back for a rebase task's docs PR.
+  - `skills/issue-implement/SKILL.md` (around line 966): the same list.
 
 **Interfaces:**
 
@@ -199,9 +209,10 @@ Spec §3, §6.1–§6.10, §7.
     issue of the epic**, each read with `vrg-issue-read`.
   - §1.5 `design-review` row: `<M>` is the tracking issue's number, and
     `--issue` the tracking issue; the directory is unchanged.
-  - §2.2 step 6, §2.4, §2.6 and §2.7: "the planning issue" becomes "the
-    tracking issue" where it names where the round comment is posted, the
-    state directory is keyed or the scratch copy lives.
+  - §2.2 steps 4 and 6, §2.4, §2.6 and §2.7: "the planning issue" becomes
+    "the tracking issue" where it names the issue a dropped finding's
+    intake item links, where the round comment is posted, the state
+    directory is keyed or the scratch copy lives.
   - §2.3: `{{ISSUE_REF}}` becomes "every tracking issue of the epic, as a
     list of `<owner>/<repo>#<N>` refs, whose comments hold the earlier
     rounds", and the git history rule says the review never reads any of
@@ -247,11 +258,12 @@ Spec §3, §6.1–§6.10, §7.
     and plan contain, plus the epic's home.
   - Sources, each bounded by the baseline: epics closed in the org
     (`vrg-gh issue list --repo <owner>/.github --label epic --state closed
-    --search "closed:><baseline>"`), with their retrospectives; PRs merged
-    in each repo (`vrg-gh pr list --repo <repo> --state merged --search
-    "merged:><baseline>" --json number,title,mergedAt,files --limit 500`;
-    a repo that reaches the limit stops for the human rather than being
-    read in part); commits touching the tools and skills the documents
+    --search "closed:><baseline>" --json number,title,closedAt --limit
+    500`), leaving out any titled `[archived]`, with their retrospectives;
+    PRs merged in each repo (`vrg-gh pr list --repo <repo> --state merged
+    --search "merged:><baseline>" --json number,title,mergedAt,files
+    --limit 500`). A query that reaches its limit stops for the human
+    rather than being read in part. Commits touching the tools and skills the documents
     name (`vrg-git log --since=<baseline> origin/develop -- <paths>` in
     each repo's main clone, after `vrg-git fetch origin`).
   - Each item gets one verdict from §6.3's table, by ref. An item is read
@@ -296,14 +308,17 @@ Spec §3, §6.1–§6.10, §7.
   task, and otherwise stops naming them.
 - [ ] **Step 8: Close, approve, rebuild, apply** (§6.8), in its four steps.
   - Step 1 sets both `Status` lines to `approved` in an ordinary commit,
-    validates to green and runs `merge-review --issue '<home>#<T>'`.
+    validates to green and runs `merge-review --issue '<home>#<T>'`, whose
+    design sources are the branch's own spec and plan (Step 10).
   - Step 2 runs `vrg-git fetch origin` and `vrg-git rebase origin/develop`
     in the worktree (a conflict in the spec or plan sends the run back to
     step 1), then hands the human, as a separate copy-paste block for
     their own terminal: `cd <worktree>` and `vrg-design-approval --base
-    origin/develop`. It waits until the human says it is posted, then
-    checks the epic's trusted comments for the `Design-source approval`
-    comment (Review Focus 4).
+    origin/develop`. Once the human says it is posted, it runs
+    `vrg-design-guard --base origin/develop --json` in the worktree:
+    exit 0 goes on to step 3; exit 3 hands the human the command it prints
+    again and waits; exit 1 (or any other) stops for the human. Nothing
+    else counts as the approval (Review Focus 4).
   - Step 3 posts the rebuilt list as `Rebase task changes: rebuilt`, built
     against `vrg-epic-audit` and each task's `Plan task:` key (Review
     Focus 3), and, on the human's confirmation, `Rebase task changes:
@@ -312,13 +327,26 @@ Spec §3, §6.1–§6.10, §7.
     whose first line is `Rebase apply: <ref> <rewritten|closed|filed|group
     recorded>`. Tasks in another org go under its proxy (Review Focus 5).
 - [ ] **Step 9: Docs PR and resuming** (§6.9, §6.10). Before submit:
-  refuse while an advisory tracks the rebase task. Then `vrg-pr-workflow
+  refuse while an advisory tracks the rebase task, and run
+  `vrg-design-guard --base origin/develop --json` once more (exit 0
+  required; otherwise back to Step 8's step 2). Then `vrg-pr-workflow
   report-ready --issue <home>#<T>` with the eligibility line in `--notes`,
   and `vrg-submit-pr`, watched as `issue-implement`'s "Submit and watch to
-  the merge" says. A guard refusal at submit (the approval no longer
-  matches) sends the run back to Step 8's step 2. The resume order is
-  §6.10's, matched by the first lines above; a dirty worktree is shown to
-  the human, who commits or discards it.
+  the merge" says.
+  - **A guard refusal at submit** (the approval no longer matches, because
+    something changed after the pre-check): `vrg-pr-workflow unfreeze`,
+    then Step 8's steps 2–4 again, then `report-ready` again at the new
+    head, then `vrg-submit-pr`.
+  - **A repair that touches the spec or plan.** Once the PR is open, any
+    `pr-repair` commit or rebase that changes the epic's `spec.md` or
+    `plan.md` is handed back to `/vergil:epic-rebase` before it is pushed
+    (Step 10). The resumed run re-runs Step 8 from step 2 (from step 1
+    when the commit edited the documents), so the issues match the newly
+    approved plan, then pushes and finalizes.
+  - **Resuming:** the order is §6.10's, matched by the first lines above;
+    the approval is re-checked with `vrg-design-guard`, never by finding a
+    comment. A dirty worktree is shown to the human, who commits or
+    discards it.
 - [ ] **Step 10: Listings.** README row: `epic-rebase` | USER agent: bring
   a stale epic's spec, plan, epic body and open tasks up to date with what
   has landed since they were last checked — a change list, a one-comment
@@ -327,8 +355,17 @@ Spec §3, §6.1–§6.10, §7.
   `## epic-rebase` section summarising Steps 2–9 at the depth of `##
   epic-retrospective`. `models.md`, `merge-review`, `pr-repair` and
   `issue-implement`: add `epic-rebase` (on the rebase task) to each list
-  of skills that hand off a docs PR of their own; nothing else in them
-  changes.
+  of skills that hand off a docs PR of their own. Two behaviour changes,
+  each keyed on a task whose body carries the `Rebase task:` line:
+  - `merge-review` step 2, **The design sources**: for such a task the
+    design sources are the epic's `spec.md` and `plan.md` read from the
+    branch under review, not the versions the epic's Documents section
+    links from `develop`, because the task's own diff replaces those.
+  - `pr-repair`: on such a task's PR, a fix or rebase that changes the
+    epic's `spec.md` or `plan.md` is not pushed; it stops and hands the run
+    to `/vergil:epic-rebase <epic-ref>`, naming the rebase task.
+
+  Nothing else in them changes.
 - [ ] **Step 11:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
@@ -381,32 +418,28 @@ vergil-project/vergil-actions#1484.
   - Task 4, vergil-project/vergil-tooling#5581 and
     vergil-project/vergil-actions#1484 are closed.
   - Human-attested: the human has run `/vergil:epic-rebase <epic-ref>` on
-    an open development epic whose spec and plan were published at least
-    a week earlier, and posted a comment on this task: `Rebase run: <epic
-    ref>, <rebase task ref or Rebase check comment URL>`.
+    an open development epic known to have drifted (a later epic or
+    change is known to have altered one of its premises), the run took
+    the rebase-task path, and the human posted a comment on this task:
+    `Rebase run: <epic ref>, <rebase task ref>`.
 - **Procedure:**
-  1. Read the epic and, if named, the rebase task with `vrg-issue-read`.
-  2. Quick exit: the epic carries a trusted comment whose first line
-     matches the `Rebase check` form, followed by a change list in which
-     every item has a ref and the verdict `no effect`.
-  3. Rebase task: its body carries the `Rebase task:` line; its comments
+  1. Read the epic and the rebase task with `vrg-issue-read`.
+  2. Rebase task: its body carries the `Rebase task:` line; its comments
      carry, in order, `Rebase change list`, `Rebase task changes: draft`,
      the round comments and `Rebase stage stopped:` lines of each stage
      (or the skipped-review line), a merge-review closing comment,
      `Rebase task changes: rebuilt` and `confirmed by the human`, and one
      `Rebase apply:` comment per edit.
-  4. The epic carries a trusted `Design-source approval` comment, and the
+  3. The epic carries a trusted `Design-source approval` comment, and the
      docs PR merged, closing the rebase task as completed.
-  5. The merged spec and plan carry the `Rebase task:` header line and
+  4. The merged spec and plan carry the `Rebase task:` header line and
      `Status: approved`, and the plan's Evolution entry names the rebase
      task and the approval.
-  6. Each `Rebase apply:` edit is visible on its issue (body rewritten,
+  5. Each `Rebase apply:` edit is visible on its issue (body rewritten,
      task closed as not planned with a comment naming the rebase task, or
      task filed with its `Plan task:` key).
-- **Acceptance:** steps 3–6 hold for a run that took the rebase-task
-  path. A quick exit is recorded (step 2) but does not complete the task:
-  it stays open, and the checks run on the next rebase, until one takes
-  the rebase-task path; the result names each run checked.
+- **Acceptance:** steps 2–5 hold. A run that ended in a quick exit does
+  not meet the precondition.
 
 ### Bookends
 
