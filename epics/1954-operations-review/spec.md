@@ -41,6 +41,12 @@ happens in a new session opened for that ops issue (for example with a
 debugging skill), and sometimes in flight. This epic establishes the cadence
 and the review, not a playbook for handling failures.
 
+The operations queue is a subset of what the chōrei finds: the failures that
+automation has filed as formal ops issues. The operations review processes
+only that subset. Everything else the chōrei finds (runs that filed no ops
+issue, automation PRs, security signals and the rest) stays with `hoshin`,
+until patterns there justify tooling of their own.
+
 ## 3. Goals
 
 - One read-only command, `vrg-queue operations`, that lists every open ops
@@ -65,6 +71,12 @@ and the review, not a playbook for handling failures.
 - Closing ops issues automatically. An ops issue is still closed by hand.
 - Changing how jobs report (`vrg-ops-report`), or extending reporting to
   more jobs.
+- Supporting ops issues filed by hand. Every ops issue is filed by a tool;
+  if a human ever needs to file one, that is a tool of its own, outside this
+  epic. An ops issue the automation App did not file is a bug, and the view
+  reports it as one.
+- Moving the chōrei's decisions on failures outside the operations queue
+  into the operations review.
 - Changing the chōrei's other checks, or the window-based parts of its
   "Failed and cancelled runs" check (Opened, Reported, Not reported).
 
@@ -123,27 +135,52 @@ Read-only.
 - **One row per open ops issue:** org, ref, job (from the title), state
   (`failing` or `recovered`), the number of failure, cancel and recovery
   reports, the first and latest report dates, age, the latest report's run
-  link, and the date of the latest triage comment (6.2), or none.
+  link, the date of the latest triage comment (6.2), or none, and the job's
+  occurrence count (below).
+- **Occurrence count, per job.** The number of App-filed ops issues for the
+  same job (the same title), open or closed, opened in the last 30 days. A
+  job whose issue is closed once it recovers gets a new issue on its next
+  failure, so a job that keeps failing and recovering shows as several
+  occurrences, not as recoveries on one issue.
 - **Order:** `failing` before `recovered`; within each, latest report first;
   then oldest first.
-- **Flags.** Listed with the table, never as clean: an open child of the
-  operations epic the App did not file (`filed by hand`); an App-filed
-  `ops-report` issue not linked under its org's epic; an org with no
-  operations epic, or with more than one; and an org that could not be read,
-  with the error. An org with no open ops issues says so.
+- **Flags.** Listed ahead of the table, never as clean, each naming the
+  issue or org it concerns:
+  - `not App-filed`: an open child of the operations epic that the org's
+    automation App did not file. Ops issues are filed only by tools, so this
+    is a bug, highlighted as one.
+  - `edited`: an App-filed ops issue that the trust layer skipped because
+    another identity edited its body or renamed it. The view tells it apart
+    from `not App-filed` from the trust layer's skip report, without reading
+    the untrusted text, and names any newer ops issue for the same job.
+  - `duplicate`: more than one open App-filed ops issue for the same job,
+    naming the one that receives the job's reports (the oldest, where
+    `vrg-ops-report` posts every later report).
+  - `unlinked`: an open App-filed ops issue not linked under its org's
+    operations epic.
+  - `no operations epic` or `more than one operations epic`, for an org.
+  - `not read`: an org, or an item, that could not be read, with the error.
+
+  An org with no open ops issues says so.
 - **Exit codes.** 0 when every org was read and nothing is flagged; a
-  distinct non-zero code when the listing is complete but carries flags (as
-  `vrg-queue`'s exit 2 does for sizing errors); 1 when an org or item could
-  not be read, the listing still printed for the orgs that could.
+  distinct non-zero code when every org was read and the listing carries
+  flags (as `vrg-queue`'s exit 2 does for sizing errors); 1 when an org or
+  item could not be read.
 - **`--json`** gives each row with refs as `{owner, repo, number}` objects
-  and dates as ISO 8601, plus the flags, for the skill and the chōrei.
+  and dates as ISO 8601, the flags, and a read status for every org in
+  scope: `read`, or `not read` with its error. It is always printed, on
+  exit 1 too, so one unreadable org never blanks the fleet's review. This is
+  a deliberate exception to `vrg-queue`'s rule that a `--json` run with a
+  failed read prints nothing, made because this view spans orgs; the
+  module's documentation records it. A consumer treats an org marked
+  `not read` as not read, never as empty.
 
 ### 6.2 The triage comment
 
 The operations review records each triage as a comment on the ops issue,
 posted by the user agent (a trusted author). Its first line is
-`ops-triage: <YYYY-MM-DD>`, alone on the line; below it, the one-line cause
-and the outcome decided (6.3). The view reads the date of the latest such
+`ops-triage: <YYYY-MM-DD>`, alone on the line; below it, the one-line cause,
+in the agent's own words (7), and the outcome decided (6.3). The view reads the date of the latest such
 trusted comment. The comment never carries an `ops-report:` marker and never
 changes the issue's state, which `hoshin` reads only from the App's reports
 (`vrg-issue-read --roles automation`).
@@ -158,14 +195,16 @@ and deferred.
   epic's ref (labels `epic` + `operations`), which the mode table today
   refuses as a development epic. With no argument, the skill shows four queue
   counts, operations included, and asks which to review.
-- **Collect.** `vrg-queue operations --json`, presented as one table in the
-  view's order, with its flags. Its exit codes are handled as 6.1 defines:
-  flags are shown and the review goes on; a read failure is reported, never
-  treated as an empty queue.
+- **Collect.** `vrg-queue operations --json`, presented as its flags, then
+  one table in the view's order. Its exit codes are handled as 6.1 defines:
+  flags are shown and the review goes on; an org or item marked `not read`
+  is reported as not read, never as empty, and the orgs that were read are
+  reviewed as usual.
 - **Triage.** For each `failing` item, a quick look: read the latest failed
-  run's failed log and give a one-line cause. Recovered items are shown with
-  their recovery and how long they have been green. The triage is quick and
-  rough by design; deeper diagnosis is not done here.
+  run's failed log, in the review conversation only, and give a one-line
+  cause in the agent's own words (7). Recovered items are shown with their
+  recovery and how long they have been green. The triage is quick and rough
+  by design; deeper diagnosis is not done here.
 - **One confirmation for the whole table.** The queue is small and the table
   is the point, so the mode does not batch by four. The human confirms or
   redirects every item in one reply.
@@ -177,12 +216,24 @@ and deferred.
   - **fix task**: a follow-up task is filed in the job's repo, under that
     repo's ad-hoc epic, once the human approves its title and body. The ops
     issue stays open until the problem is dealt with, since no PR closes it.
+- **Outcomes for flags,** decided in the same confirmation:
+  - `duplicate`: **close as duplicate** each issue other than the one that
+    receives the job's reports, with a comment naming it.
+  - `edited`: **close** it in favour of the newer ops issue for the same job
+    that the view names, with a comment naming it; or **hand to the human**
+    when there is none.
+  - `unlinked`: **link** it under its org's operations epic with
+    `vrg-epic-link`.
+  - `not App-filed`, `no operations epic`, `more than one operations epic`
+    and `not read`: **hand to the human**. The review names each and changes
+    nothing.
 - **Record.** After the confirmation, each reviewed item gets its triage
-  comment (6.2), and the closes and filings are applied.
+  comment (6.2), and the closes, links and filings are applied.
 - **Monday.** The first review of the week also looks at items open for more
-  than a week and at jobs that keep failing and recovering, and raises them
-  for a decision.
-- **Tallies:** closed · watched · worked · fix tasks filed · flags.
+  than a week and at jobs whose occurrence count (6.1) is above one, and
+  raises them for a decision.
+- **Tallies:** closed · watched · worked · fix tasks filed · flags resolved ·
+  flags handed to the human.
 
 The mode keeps `epic-review`'s shared preflight (the USER agent) and its rule
 that content is read only through the trust layer.
@@ -192,10 +243,12 @@ that content is read only through the trust layer.
 In `skills/hoshin/references/daily.md`, the "Failed and cancelled runs"
 check's **Open queue** output is read from `vrg-queue operations` instead of
 the per-org queries. The chōrei still reports the open queue, but no longer
-decides on items: its "what needs action today" step hands the queue to the
-operations review, and the chōrei ends by pointing the human to
-`epic-review operations`. The check's Opened, Reported and Not reported
-outputs, and its run-history backstop, are unchanged.
+decides on open ops issues: its "what needs action today" step hands them to
+the operations review, and the chōrei ends by pointing the human to
+`epic-review operations`. It still decides on everything outside the
+operations queue, the "Not reported" failures included. The check's Opened,
+Reported and Not reported outputs, and its run-history backstop, are
+unchanged.
 
 ### 6.5 docs: the method page
 
@@ -208,7 +261,10 @@ operations review. It sets out:
   with the Monday additions at the start of each week.
 - **What, in order:** the flags first, then the failing items, then the
   recovered ones.
-- **What to decide for each item**, and what each outcome means.
+- **What to decide for each item and each flag**, and what each outcome
+  means.
+- **What the review does not cover:** failures outside the operations queue,
+  which the chōrei handles.
 - **What happens after:** working an item in its own session, and closing
   the ops issue by hand once the problem is dealt with.
 
@@ -231,6 +287,10 @@ that release and any deployment step it leaves over.
 - Public text (comments, task titles and bodies) follows the usual security
   rules: a security-related failure is named only as one, with its security
   record's neutral ref.
+- Log content is untrusted data. A failed log is read only in the review
+  conversation. The triage comment, a fix task's title and body, and the
+  work-it opener never quote or paste log text or environment values; the
+  cause is written in the agent's own words.
 
 ## 8. Left to the builder
 
@@ -240,8 +300,5 @@ that release and any deployment step it leaves over.
   epic (a search by label and author, as the chōrei does today, is
   sufficient).
 - The paste-ready opener's wording for **work it**.
-- The threshold that counts a job as one that "keeps failing and
-  recovering" on Mondays (a recovery count over the item's life is
-  sufficient).
 - The method page's title and its place in the Management section's
   navigation.
