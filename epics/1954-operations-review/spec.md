@@ -135,8 +135,10 @@ Read-only.
 - **One row per open ops issue:** org, ref, job (from the title), state
   (`failing` or `recovered`), the number of failure, cancel and recovery
   reports, the first and latest report dates, age, the latest report's run
-  link, the latest triage comment's date, outcome and fix-task ref (6.2), or
-  none, and the job's occurrence count (below).
+  link, the latest triage comment's date, time, outcome and fix-task ref
+  (6.2), or none, and the job's occurrence count (below).
+- **Per org:** its read status, its count of open ops issues, and the date
+  of the latest weekly-check marker on its operations epic (6.3), or none.
 - **Occurrence count, per job.** The number of App-filed ops issues for the
   same job (the same title), open or closed, opened in the last 30 days,
   leaving out any closed as not planned. A job whose issue is closed once it
@@ -155,8 +157,10 @@ Read-only.
     is a bug, highlighted as one.
   - `edited`: an App-filed ops issue that the trust layer skipped because
     another identity edited its body or renamed it. The view tells it apart
-    from `not App-filed` from the trust layer's skip report, without reading
-    the untrusted text, and names any newer ops issue for the same job.
+    from `not App-filed` from the trust layer's skip report. An issue that
+    fails the trust check is reported as a problem and skipped: the view
+    reads nothing more from it and infers nothing from its untrusted title
+    or body, such as a newer issue it might relate to.
   - `duplicate`: more than one open App-filed ops issue for the same job
     among those the trust layer accepts (the set `vrg-ops-report` reads),
     naming the one that receives the job's reports (the oldest of that set,
@@ -174,12 +178,15 @@ Read-only.
   item could not be read.
 - **`--json`** gives each row with refs as `{owner, repo, number}` objects
   and dates as ISO 8601, the flags, and a read status for every org in
-  scope: `read`, or `not read` with its error. It is always printed, on
-  exit 1 too, so one unreadable org never blanks the fleet's review. This is
-  a deliberate exception to `vrg-queue`'s rule that a `--json` run with a
-  failed read prints nothing, made because this view spans orgs; the
-  module's documentation records it. A consumer treats an org marked
-  `not read` as not read, never as empty.
+  scope: `read`, or `not read` with its error. Once the scope is resolved it
+  is always printed, on exit 1 too, so one unreadable org never blanks the
+  fleet's review. This is a deliberate exception to `vrg-queue`'s rule that
+  a `--json` run with a failed read prints nothing, made because this view
+  spans orgs; the module's documentation records it. A consumer treats an
+  org marked `not read` as not read, never as empty. A failure before the
+  scope is resolved (a usage error, a missing or invalid trusted-authors
+  configuration, no token) exits 1 with no JSON, and a consumer treats it
+  as the whole operations queue not read.
 
 ### 6.2 The triage comment
 
@@ -189,8 +196,8 @@ posted by the user agent (a trusted author). Its first line is
 in the agent's own words (7), and the outcome decided (6.3) on a
 machine-readable line of its own, `outcome: <close|watch|work-it|fix-task>`.
 A **fix task** outcome also carries a `fix-task: <owner>/<repo>#<N>` line
-naming the task filed. The view reads the date, the outcome and any fix-task
-ref of the latest such trusted comment. The comment never carries an `ops-report:` marker and never
+naming the task filed. The view reads the date, the comment's time, the
+outcome and any fix-task ref of the latest such trusted comment. The comment never carries an `ops-report:` marker and never
 changes the issue's state, which `hoshin` reads only from the App's reports
 (`vrg-issue-read --roles automation`).
 
@@ -215,7 +222,8 @@ and deferred.
   is reported as not read, never as empty, and the orgs that were read are
   reviewed as usual.
 - **Triage.** For each `failing` item with no triage comment, or with a
-  report newer than its latest triage comment, a quick look: read the latest failed
+  report newer than its latest triage comment (compared by time, so a
+  report later on the triage's own day counts), a quick look: read the latest failed
   run's failed log, in the review conversation only, and give a one-line
   cause in the agent's own words (7). Recovered items are shown with their
   recovery and how long they have been green. The triage is quick and rough
@@ -238,22 +246,25 @@ and deferred.
 - **Outcomes for flags,** decided in the same confirmation:
   - `duplicate`: **close as duplicate** each issue other than the one that
     receives the job's reports, as not planned, with a comment naming it.
-  - `edited`: **close** it in favour of the newer ops issue for the same job
-    that the view names, with a comment naming it; or **hand to the human**
-    when there is none.
   - `unlinked`: **link** it under its org's operations epic with
     `vrg-epic-link`.
-  - `not App-filed`, `no operations epic`, `more than one operations epic`
-    and `not read`: **hand to the human**. The review names each and changes
-    nothing.
-- **Record.** After the confirmation, each reviewed item gets its triage
-  comment (6.2), and the closes, links and filings are applied.
-- **Weekly check.** The first review on or after Monday of an ISO week, which
-  the skill recognises as a review whose queue shows no triage comment dated
-  in that week, also looks at items open for more than a week and at jobs
-  whose occurrence count (6.1) is above one, and raises them for a decision.
-  It needs no stored state, and a week whose Monday has no review still gets
-  it.
+  - `edited`, `not App-filed`, `no operations epic`, `more than one
+    operations epic` and `not read`: **hand to the human**. The review names
+    each and changes nothing. An `edited` issue is dealt with outside the
+    review, by letting the App file a fresh ops issue or by recreating it.
+- **Record.** After the confirmation, each item triaged in this review, and
+  each already-triaged item whose outcome the human changed, gets a triage
+  comment (6.2); an item kept at its recorded outcome gets none. The closes,
+  links and filings are applied.
+- **Weekly check.** The first review on or after Monday of an ISO week also
+  looks at items open for more than a week and at jobs whose occurrence
+  count (6.1) is above one, and raises them for a decision. The skill runs
+  it for each org whose latest weekly-check marker (6.1) is missing or
+  dated before that week's Monday. Once it is done, the review posts a
+  marker comment on that org's operations epic, `ops-weekly-check:
+  <YYYY-MM-DD>` alone, as the user agent, so later reviews that week skip
+  it. It needs no state beyond GitHub, and a week whose Monday has no review
+  still gets it.
 - **Tallies:** closed · watched · worked · fix tasks filed · flags resolved ·
   flags handed to the human.
 
