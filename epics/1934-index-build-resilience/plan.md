@@ -64,7 +64,7 @@ are to it.
    workspace is a bind mount. Expected: every remaining step of both jobs
    (checkout, `setup/vergil`, the download and upload actions,
    `attest-build-provenance`, the gpg and rpmsign script) works unchanged.
-   Tasks 5 and 6 each grep their job for `sudo`, and Tasks 9 and 10 prove
+   Tasks 5 and 6 each grep their job for `sudo`, and Tasks 9 and 11 prove
    the rest on real runs.
 2. **A tool that installs but does not run** (a missing shared library, an
    `rpmsign` split into another package). Expected: the base image build
@@ -80,7 +80,7 @@ are to it.
    the allow-list cannot hide a new path (Task 7 `stale_allow_entry_fails`).
 5. **A release cut from vergil-actions `develop` between Task 5's merge and
    the proofs**, for another epic's reasons. Expected: that release starts
-   the freeze, whoever cuts it (Reset points), and Tasks 9 and 10 run
+   the freeze, whoever cuts it (Reset points), and Tasks 9 and 11 run
    against it.
 
 ---
@@ -102,9 +102,10 @@ repo its PR lands in (or its operational task runs against). The ID is the
 | 7 | vergil-actions | task | `scripts/bin/check-bare-apt`, its tests, wired into `validate-custom` | 5, 6 | - |
 | 8 | vergil-actions | deployment | vergil-actions release attested: `v2.1` carries Tasks 5–7 | 5, 6, 7 | - |
 | 9 | packages | validation | A dispatched publish-index runs `build-index` in the container and succeeds | 8 | - |
-| 10 | packages | validation | A vergil-project/packages release runs `package-sign` in the container and succeeds | 9 | - |
+| 10 | packages | task | The README says where the index is built and the packages signed: the change the proof release carries | 8 | - |
+| 11 | packages | validation | A vergil-project/packages release runs `package-sign` in the container and succeeds | 9, 10 | - |
 | doc-review | vergil-actions | bookend | Documentation review: index-build-resilience | 8 | - |
-| 11 | vergil-tooling | validation | The next vergil-tooling release runs both jobs in the container | 10 | - |
+| 12 | vergil-tooling | validation | The next vergil-tooling release runs both jobs in the container | 11 | - |
 | retrospective | .github | bookend | Retrospective: index-build-resilience | all | - |
 
 - **No groups.** Each vergil-actions change is its own reviewable PR, and
@@ -119,17 +120,19 @@ repo its PR lands in (or its operational task runs against). The ID is the
   `[package]` section, so `cd-release`'s `package-matrix` disables
   `package-sign` for every fixture, and no fixture calls `publish-index`.
   The fixture-run rule therefore seeds none, and a fixture run would prove
-  nothing. Task 10 proves `package-sign` instead with a release of
+  nothing. Task 11 proves `package-sign` instead with a release of
   vergil-project/packages (the noarch keyring), the smallest product that
   runs it: its release lock holds only the packages repo's submits, not
-  vergil-tooling's. The alignment stage should bring §6.6 into line.
+  vergil-tooling's. The packages repo changes rarely, so Task 10 gives
+  that release a change to carry: a README correction this epic needs
+  anyway. The alignment stage should bring §6.6 into line.
 - **Fresh `dev-` images.** No later step runs against `dev-` images: Tasks
   5 and 6's own CI does not run either job, and every caller uses `prod`.
   Task 4 still checks `dev-base`, as §6.2 asks.
 - **Workflow-file pushes.** Tasks 5 and 6 change files under
   `.github/workflows/`. If GitHub refuses the agent's push for them,
   `issue-implement`'s handoff to the human applies.
-- **Filing.** Tasks 2–11 and the two bookends are filed at `file-tasks`,
+- **Filing.** Tasks 2–12 and the two bookends are filed at `file-tasks`,
   each in its repo, linked under #1934, with the `Blocked-by:` refs above.
   Task 1 is #1935. Every repo is in `vergil-project`, so no proxy epic.
 - **The advisory.** GHSA-7hc3-4j5h-72qv tracks the planning issue. Before
@@ -147,19 +150,20 @@ repo its PR lands in (or its operational task runs against). The ID is the
   `vrg-release`, moving the `v2.1` tag (Task 8's precondition). **The
   freeze starts at this release** (§6.6), or at any earlier vergil-actions
   release that carries Task 5 or 6, whoever cuts it: no release of
-  vergil-tooling, vergil-python or vergil-project/packages until Task 10
-  closes, except Task 10's own proof release.
+  vergil-tooling, vergil-python or vergil-project/packages until Task 11
+  closes, except Task 11's own proof release.
 - **Right after that release (Task 9):** the human dispatches
   publish-index in vergil-project/packages and posts the run, since
   `vrg-gh` refuses `workflow run` to the agent.
-- **Once Task 9 closes (Task 10):** the human cuts a vergil-project/packages
-  release with `vrg-release` and posts its version. The freeze lifts when
-  Task 10 closes.
-- **If Task 9 or Task 10 fails:** the human cuts a vergil-actions revert
+- **Once Tasks 9 and 10 close (Task 11):** the human cuts a
+  vergil-project/packages release with `vrg-release`, carrying Task 10,
+  and posts its version. The freeze lifts when
+  Task 11 closes.
+- **If Task 9 or Task 11 fails:** the human cuts a vergil-actions revert
   release at once, restoring the bare-runner jobs with the fail-fast apt
   step (§6.6). The failed task stays open, the freeze lifts with the
   revert, and the forward fix is a follow-up task under this epic.
-- **Task 11** waits for the human's next vergil-tooling release, cut
+- **Task 12** waits for the human's next vergil-tooling release, cut
   whenever it is due.
 
 ---
@@ -475,7 +479,7 @@ Blocked by Tasks 5, 6 and 7.
      the three tasks' merge commits.
 - **Acceptance:** every record check passes, or the attestation is present,
   and every ancestry check exits 0. The result names the release version
-  and says the freeze is in force until Task 10 closes.
+  and says the freeze is in force until Task 11 closes.
 
 ### Task 9: `build-index` proven in the container (validation)
 
@@ -508,9 +512,28 @@ Blocked by Task 8.
   response is a vergil-actions revert release (Reset points), naming the
   failing step.
 
-### Task 10: `package-sign` proven in the container (validation)
+### Task 10: The packages README names where the jobs run (packages)
 
-Blocked by Task 9.
+Spec §6.3, §6.4. Blocked by Task 8, so it merges only once callers run the
+containerised jobs, and the release that carries it is Task 11's proof.
+
+**Files:**
+
+- Modify: `README.md` ("How the index is published" and "Signing")
+
+- [ ] **Step 1:** In "How the index is published", add after the sentence
+  ending "deploys to GitHub Pages": the index is built in the Vergil base
+  container image (`prod-base`), which carries `createrepo_c`, `rpm`,
+  `dpkg-deb` and `gpg`, so a rebuild installs nothing from Ubuntu's
+  mirrors at run time (epic vergil-project/.github#1934).
+- [ ] **Step 2:** In "Signing", the **Package signing** bullet says the
+  package-sign job runs in the same base image.
+- [ ] **Step 3:** `vrg-container-run -- vrg-validate` green; commit with
+  `vrg-commit --type docs --scope readme`.
+
+### Task 11: `package-sign` proven in the container (validation)
+
+Blocked by Tasks 9 and 10.
 
 - **Intro:** the first real run of the containerised `package-sign`,
   through a release of vergil-project/packages, whose lock holds only the
@@ -518,12 +541,12 @@ Blocked by Task 9.
   release also triggers a publish-index run, a second proof of
   `build-index`.
 - **Preconditions:**
-  - Task 9 is closed.
-  - **Human-attested: the proof release.** The human cuts a release of
-    vergil-project/packages with `vrg-release` and posts on this task:
-    `Proof release: vergil-project/packages v<X.Y.Z>.` If the packages
-    repo has no change to release, the human says so on this task, and
-    the plan evolves. The freeze still holds.
+  - Tasks 9 and 10 are closed.
+  - `vrg-release-record check vergil-project/packages#<Task 10>` exits 0:
+    the human has cut the packages release that carries Task 10, the proof
+    release. On exit 4 (no record), the precondition is attested instead
+    by a comment on this task: `Release attested: packages v<X.Y.Z>
+    carries vergil-project/packages#<Task 10's PR>.`
 - **Procedure:**
   1. Find the packages repo's CD run on `main` for the release:
      `vrg-gh run list --repo vergil-project/packages --workflow cd.yml
@@ -542,16 +565,16 @@ Blocked by Task 9.
 - **Acceptance:** steps 1–4 hold. The result names the release and both
   runs, and says the freeze is lifted. On a failure, as Task 9.
 
-### Task 11: The next vergil-tooling release (validation)
+### Task 12: The next vergil-tooling release (validation)
 
-Blocked by Task 10.
+Blocked by Task 11.
 
 - **Intro:** the final check that a real product release, the one that hit
   the outage, runs both jobs in the container (§3 goal 4, §6.6).
-- **Preconditions:** Task 10 is closed. **Human-attested:** the human
+- **Preconditions:** Task 11 is closed. **Human-attested:** the human
   posts the version of the first vergil-tooling release cut after it:
   `Release: vergil-tooling v<X.Y.Z>.`
-- **Procedure:** the checks of Task 10 steps 1–3 on vergil-tooling's CD
+- **Procedure:** the checks of Task 11 steps 1–3 on vergil-tooling's CD
   run on `main` for that release, and on the publish-index run it
   triggered (run-name naming `vergil-project/vergil-tooling`).
 - **Acceptance:** both jobs ran in the container and concluded `success`.
