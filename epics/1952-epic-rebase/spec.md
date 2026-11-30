@@ -359,7 +359,10 @@ blocked by vergil-project/vergil-claude-plugin#1608.
 
 - Everything is agent-run under the USER identity through `vrg-git`,
   `vrg-gh` and the `vrg-*` tools, except the design approval (§6.8), which
-  only the human can post. No new tool or tooling change is needed.
+  only the human can post. No new tool is needed. One tooling change is:
+  `vrg-design-sources fetch` gains a `--rev <ref>` option, so the merge
+  review of a rebase task reads the spec and plan of the branch under
+  review through the same tool (§6.8).
 - Epic vergil-project/.github#1919's design guard and its
   `vrg-design-approval` command must be released before the first real
   rebase (§8).
@@ -371,14 +374,15 @@ blocked by vergil-project/vergil-claude-plugin#1608.
 
 ## 8. Delivery outline
 
-Implementation lands in vergil-project/vergil-claude-plugin:
+Implementation lands in vergil-project/vergil-claude-plugin, except one
+vergil-tooling change:
 
 1. The `epic-rebase` skill, its site docs entry and the doctrine's
-   tracking-issue change (§6.7).
+   tracking-issue change (§6.7), after the vergil-tooling change of §7.
 2. The `epic-implement` plan-rule sentence (§6.11),
    blocked by vergil-project/vergil-claude-plugin#1608.
-3. A plugin release (human) and a deployment task: `/reload-plugins` in
-   running sessions.
+3. The vergil-tooling and plugin releases (human) and a deployment task:
+   `/reload-plugins` in running sessions.
 4. A validation task: the first real rebase, run with the released skill on a
    stale epic from the planning backlog, checking the change list, the
    quick exit or the rebase task, the rounds, the design approval and the

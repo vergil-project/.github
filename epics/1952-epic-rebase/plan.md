@@ -14,7 +14,13 @@ stale epic's spec, plan, epic body and open tasks up to date with what has
 landed since they were last checked, through the same human-gated review
 rounds `epic-create` uses, and costs one comment when nothing has changed.
 
-**Architecture:** everything lands in vergil-claude-plugin, as Markdown:
+**Architecture:** one small vergil-tooling change, then everything else
+lands in vergil-claude-plugin, as Markdown:
+
+- `vrg-design-sources fetch` gains a `--rev <ref>` option (Task 6), so a
+  rebase task's merge review reads the spec and plan of the branch under
+  review through the same tool, with the same paths, checks and Evolution
+  handling, instead of a bypass;
 
 - a new skill, `skills/epic-rebase/SKILL.md`, which calls existing tools
   only (`vrg-epic-parent`, `vrg-epic-audit`, `vrg-issue-read`,
@@ -27,14 +33,18 @@ rounds `epic-create` uses, and costs one comment when nothing has changed.
   docs-PR skills in its neighbouring skills;
 - two behaviour changes in neighbouring skills, both keyed on a task whose
   body carries the `Rebase task:` line: `merge-review` takes the branch's
-  own spec and plan as the design sources, and `pr-repair` hands a repair
-  that touches them back to `epic-rebase`;
+  own spec and plan as the design sources (`vrg-design-sources fetch
+  --rev HEAD`), and `pr-repair` hands back to `epic-rebase` any push the
+  design guard would refuse;
 - one sentence in `epic-implement`'s plan-evolution rule, on top of
   vergil-project/vergil-claude-plugin#1608's version of that paragraph.
 
-No tooling change is needed: `vrg-state-dir --kind design-review --issue
-<owner/name#N>` keys the directory by issue number only and checks only
-that the clone is the `.github` docs repo
+The plugin changes are written against epic vergil-project/.github#1919's
+versions of `merge-review` and `issue-implement`
+(vergil-project/vergil-claude-plugin#1607 and #1606), which land first. No
+other tooling change is needed: `vrg-state-dir --kind design-review
+--issue <owner/name#N>` keys the directory by issue number only and checks
+only that the clone is the `.github` docs repo
 (`src/vergil_tooling/bin/vrg_state_dir.py`), so a rebase task, which lives
 in `.github`, is accepted as it stands.
 
@@ -69,9 +79,10 @@ are to it.
 - The doctrine keeps every existing heading, so the many links to its
   anchors (`#29-the-planning-issue`, `#28-no-review-history`, …) from
   `epic-create` and elsewhere still resolve.
-- Outside `epic-rebase` itself, behaviour changes only in `epic-implement`
-  (Task 3) and in the two rebase-task cases of `merge-review` and
-  `pr-repair` (Task 2 Step 10). Otherwise the neighbouring skills change
+- Outside `epic-rebase` itself, behaviour changes only in
+  `vrg-design-sources` (Task 6, a new option; its default is unchanged),
+  `epic-implement` (Task 3) and the two rebase-task cases of
+  `merge-review` and `pr-repair` (Task 2 Step 10). Otherwise the neighbouring skills change
   only where they list the skills that hand off a docs PR of their own.
 - The design approval is checked only by `vrg-design-guard --base
   origin/develop` exiting 0, never by finding an approval comment: an
@@ -107,9 +118,11 @@ sentence is there, and Task 5 exercises what a real run reaches.
    Step 8).
 5. **An epic with tasks in another org** (a proxy epic), where the rebase
    adds a task there. Expected: the new task is filed under that org's
-   proxy, created with `vrg-epic-create --proxy-for` if absent, and its
-   ref is written in full in the plan and every `Blocked-by:` (Task 2
-   Step 8).
+   proxy, created with `vrg-epic-create --proxy-for` if absent. The plan
+   names it by its plan task ID only, as it names every task, since the
+   plan cannot change after the approval; its full ref is written in
+   every `Blocked-by:` that names it and in its `Rebase apply:` comment
+   (Task 2 Step 8).
 
 ---
 
@@ -121,17 +134,24 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 | ID | Repo | Kind | Delivers | Blocked by | Group |
 | --- | --- | --- | --- | --- | --- |
 | 1 | .github | task (#1953) | Spec and plan, this PR | — | - |
-| 2 | vergil-claude-plugin | task | The `epic-rebase` skill, the doctrine's tracking-issue change, the rebase-task cases in `merge-review` and `pr-repair`, and the skill's README, site docs and docs-PR-list entries | — | - |
+| 6 | vergil-tooling | task | `vrg-design-sources fetch --rev <ref>`: read the design sources at a local ref instead of the home's `develop` | — | - |
+| 2 | vergil-claude-plugin | task | The `epic-rebase` skill, the doctrine's tracking-issue change, the rebase-task cases in `merge-review` and `pr-repair`, and the skill's README, site docs and docs-PR-list entries | 6, vergil-project/vergil-claude-plugin#1606, vergil-project/vergil-claude-plugin#1607 | - |
 | 3 | vergil-claude-plugin | task | `epic-implement`'s plan-evolution rule gains the `epic-rebase` sentence | vergil-project/vergil-claude-plugin#1608 | - |
-| 4 | vergil-claude-plugin | deployment | Plugin release attested: it carries Tasks 2 and 3; every running session reloads its plugins | 2, 3 | - |
+| 4 | vergil-claude-plugin | deployment | Releases attested: the vergil-tooling release carries Task 6 and the plugin release Tasks 2 and 3; every running session reloads its plugins | 2, 3, 6 | - |
 | doc-review | vergil-claude-plugin | bookend | Documentation review: epic-rebase | 4 | - |
 | 5 | vergil-claude-plugin | validation | A real rebase with the released skill | 4, vergil-project/vergil-tooling#5581, vergil-project/vergil-actions#1484 | - |
 | retrospective | .github | bookend | Retrospective: epic-rebase | all | - |
 
-- **No group.** Tasks 2 and 3 are independent: Task 2 ships the skill and
-  its doctrine together in one PR, and Task 3 is one sentence that waits
-  on another epic's task. Task 4 is blocked by both, so the release it
-  attests carries both.
+- **No group.** Task 6 is in another repo from Tasks 2 and 3. Task 2
+  ships the skill and its doctrine together in one PR, after Task 6, whose
+  option its `merge-review` case calls. Task 3 is one sentence that waits
+  on another epic's task. Task 4 is blocked by all three, so the releases
+  it attests carry them. Task 6 is listed before Task 2 because Task 2
+  depends on it; IDs are keys, not an order.
+- **Epic #1919's plugin tasks come first.** Task 2 rewrites passages of
+  `merge-review` step 2 and `issue-implement` that
+  vergil-project/vergil-claude-plugin#1607 and #1606 rewrite, so it is
+  blocked by both and written against their versions.
 - **Epic vergil-project/.github#1919's guard comes first** (§7). Task 5 is
   blocked by that epic's vergil-tooling release
   (vergil-project/vergil-tooling#5581, which ships `vrg-design-approval`
@@ -142,7 +162,7 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 - **No fixture run.** The epic changes no language support, container
   image, shared CI workflow or release tooling. No step needs fresh `dev-`
   images.
-- **Filing.** Tasks 2–5 and the two bookends are filed at `file-tasks`,
+- **Filing.** Tasks 6 and 2–5 and the two bookends are filed at `file-tasks`,
   each in its repo, linked under #1952, with the `Blocked-by:` refs above
   (the cross-epic ones as full refs). Task 1 is #1953.
 - **Advisories.** GHSA-9233-w7vc-m9vh tracks the planning issue. Before
@@ -152,10 +172,10 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 
 ## Reset points
 
-- **After Tasks 2 and 3 merge:** the human releases vergil-claude-plugin
-  with `vrg-release`, then runs `/reload-plugins` in each running Claude
-  Code session (Task 4's precondition and human-run step). The doc-review
-  follows.
+- **After Tasks 6, 2 and 3 merge:** the human releases vergil-tooling and
+  vergil-claude-plugin with `vrg-release`, then runs `/reload-plugins` in
+  each running Claude Code session (Task 4's preconditions and human-run
+  step). The doc-review follows.
 - **Before Task 5:** the releases of epic vergil-project/.github#1919
   (vergil-project/vergil-tooling#5581, vergil-project/vergil-actions#1484)
   must be closed; they are that epic's human stops. Then the human runs
@@ -164,9 +184,40 @@ repo its PR lands in. The ID is the `Plan task:` key `file-tasks` writes.
 
 ---
 
+### Task 6: `vrg-design-sources fetch --rev` (vergil-tooling)
+
+Spec §6.8 (the merge review of the rebased documents). Blocked by
+nothing.
+
+**Files:**
+
+- Modify: `src/vergil_tooling/bin/vrg_design_sources.py` (argument
+  parsing and its docstring), `src/vergil_tooling/lib/design_sources.py`
+  (`resolve` and `read_sources`), their tests, and the tool's reference
+  page under `docs/site/docs/reference/`.
+
+- [ ] **Step 1: Tests first.** With `--rev <ref>`, the sources are read
+  from `<ref>`'s tree in the current clone, with no fetch; the paths, the
+  `design-<n>-<basename>` names, the JSON listing, the Evolution log left
+  out of the plan and every exit (3, 4, 1) are as without it. A `--rev`
+  run from a clone whose `origin` is not the epic's home exits 1, naming
+  both, and so does a `<ref>` that does not resolve. Without `--rev`,
+  behaviour is unchanged.
+- [ ] **Step 2:** Implement: `resolve` takes an optional rev; with one, it
+  checks the current clone's `origin` against the home and reads `<rev>`
+  in place of `FETCH_HEAD`.
+- [ ] **Step 3:** The docstring and the reference page name the option
+  and its one use, a rebase task's merge review.
+- [ ] **Step 4:** `vrg-container-run -- vrg-validate` green; commit with
+  `vrg-commit`.
+
 ### Task 2: The `epic-rebase` skill and the tracking-issue doctrine (vergil-claude-plugin)
 
-Spec §3, §6.1–§6.10, §7.
+Spec §3, §6.1–§6.10, §7. Blocked by Task 6,
+vergil-project/vergil-claude-plugin#1606 and
+vergil-project/vergil-claude-plugin#1607. Every line reference below is
+to the files as those two tasks leave them; re-read each passage on
+`origin/develop` before editing it.
 
 **Files:**
 
@@ -184,15 +235,17 @@ Spec §3, §6.1–§6.10, §7.
     `merge-reviewer` row and the `merge-review` row.
   - `skills/merge-review/SKILL.md`: the `description`, the overview
     paragraph (around line 12), **Human present** (around line 128) and
-    **Who fixes** (around line 815) lists of docs-PR callers, and step 2,
-    **The design sources** (around line 488), for the rebase-task case.
+    **Who fixes** (around line 815) lists of docs-PR callers, and the step
+    that fetches the design sources with `vrg-design-sources fetch` (#1607's
+    version of steps 1 and 2), for the rebase-task case.
   - `skills/pr-repair/SKILL.md`: the docs-PR caller list (around line 37)
-    and the hand-back for a rebase task's docs PR.
+    and the guard check before a push on a rebase task's docs PR.
   - `skills/issue-implement/SKILL.md` (around line 966): the same list.
 
 **Interfaces:**
 
-- Consumes: the tools in the Architecture list, unchanged.
+- Consumes: the tools in the Architecture list, and Task 6's
+  `vrg-design-sources fetch --rev`.
 - Produces: the `Rebase task:` body line and the `Rebase check` comment,
   which Task 3's sentence and Task 5's checks rely on; the doctrine's term
   **tracking issue** and §2.10.
@@ -252,8 +305,12 @@ Spec §3, §6.1–§6.10, §7.
     completed, stop for the human (Review Focus 1). `closedAt` and
     `stateReason` come from `vrg-gh issue view <N> --repo <repo> --json
     state,stateReason,closedAt`. `Rebase check` comments are the epic's
-    trusted comments whose first line starts `Rebase check`, timed by
-    their `at`.
+    comments posted by the agent login (`vrg-issue-read --json`, `role`
+    agent) whose first line matches the whole Global Constraints form,
+    anchored: `^Rebase check [0-9]{4}-[0-9]{2}-[0-9]{2}: nothing since
+    <ISO 8601 timestamp> affects this epic\.$`, timed by their `at`.
+    Any other comment, a human's that begins with the same words
+    included, never moves the baseline.
   - Repos: every `<owner>/<repo>` ref and every member repo name the spec
     and plan contain, plus the epic's home.
   - Sources, each bounded by the baseline: epics closed in the org
@@ -263,9 +320,10 @@ Spec §3, §6.1–§6.10, §7.
     PRs merged in each repo (`vrg-gh pr list --repo <repo> --state merged
     --search "merged:><baseline>" --json number,title,mergedAt,files
     --limit 500`). A query that reaches its limit stops for the human
-    rather than being read in part. Commits touching the tools and skills the documents
-    name (`vrg-git log --since=<baseline> origin/develop -- <paths>` in
-    each repo's main clone, after `vrg-git fetch origin`).
+    rather than being read in part. There is no separate commit source:
+    every `develop` commit lands through a PR, and each merged PR's
+    `files` already lists the paths it touched, so no local clone of a
+    named repo is needed.
   - Each item gets one verdict from §6.3's table, by ref. An item is read
     beyond its title and files only when they touch something the
     documents name. `no effect` items are listed one line each, after the
@@ -337,10 +395,12 @@ Spec §3, §6.1–§6.10, §7.
     something changed after the pre-check): `vrg-pr-workflow unfreeze`,
     then Step 8's steps 2–4 again, then `report-ready` again at the new
     head, then `vrg-submit-pr`.
-  - **A repair that touches the spec or plan.** Once the PR is open, any
-    `pr-repair` commit or rebase that changes the epic's `spec.md` or
-    `plan.md` is handed back to `/vergil:epic-rebase` before it is pushed
-    (Step 10). The resumed run re-runs Step 8 from step 2 (from step 1
+  - **A repair the guard would refuse.** Once the PR is open, before any
+    push, `pr-repair` runs `vrg-design-guard --base origin/develop --json`
+    in the worktree; an exit 3 hands the run back to
+    `/vergil:epic-rebase` (Step 10). This catches a clean rebase onto a
+    `develop` that changed the spec's or plan's blob as well as a fix that
+    edits them. The resumed run re-runs Step 8 from step 2 (from step 1
     when the commit edited the documents), so the issues match the newly
     approved plan, then pushes and finalizes.
   - **Resuming:** the order is §6.10's, matched by the first lines above;
@@ -357,13 +417,18 @@ Spec §3, §6.1–§6.10, §7.
   `issue-implement`: add `epic-rebase` (on the rebase task) to each list
   of skills that hand off a docs PR of their own. Two behaviour changes,
   each keyed on a task whose body carries the `Rebase task:` line:
-  - `merge-review` step 2, **The design sources**: for such a task the
-    design sources are the epic's `spec.md` and `plan.md` read from the
-    branch under review, not the versions the epic's Documents section
-    links from `develop`, because the task's own diff replaces those.
-  - `pr-repair`: on such a task's PR, a fix or rebase that changes the
-    epic's `spec.md` or `plan.md` is not pushed; it stops and hands the run
-    to `/vergil:epic-rebase <epic-ref>`, naming the rebase task.
+  - `merge-review`'s design-sources step: for such a task it runs
+    `vrg-design-sources fetch --issue <task> --rev HEAD --out <dir>` from
+    the task's worktree instead of the plain `fetch`, so the design
+    sources are the spec and plan of the branch under review, not
+    `develop`'s, which the task's own diff replaces. Everything else in
+    the step (the plan's Evolution log left out, the exits and the D1 and
+    D2 stops on them) is as for any task.
+  - `pr-repair`: on such a task's PR, before any push, it runs
+    `vrg-design-guard --base origin/develop --json` in the worktree. Exit
+    0 goes on; exit 3 does not push, and hands the run to
+    `/vergil:epic-rebase <epic-ref>`, naming the rebase task; exit 1 (or
+    any other) stops for the human.
 
   Nothing else in them changes.
 - [ ] **Step 11:** `vrg-container-run -- vrg-validate` green; commit with
@@ -390,17 +455,19 @@ Spec §6.11. Blocked by vergil-project/vergil-claude-plugin#1608.
 - [ ] **Step 2:** The site docs passage, if any, to match.
 - [ ] **Step 3:** `vrg-container-run -- vrg-validate` green; commit.
 
-### Task 4: Plugin release attested (deployment)
+### Task 4: Releases attested (deployment)
 
-Blocked by Tasks 2 and 3.
+Blocked by Tasks 2, 3 and 6.
 
-- **Intro:** the plugin release carries Tasks 2 and 3. Per the plugin's
-  `release-coverage.md`, the release installs the plugin on the host that
-  ran it and in every running VM. What it leaves over is `/reload-plugins`
-  in each running session.
+- **Intro:** the vergil-tooling release carries Task 6 and the plugin
+  release carries Tasks 2 and 3. Per `release-coverage.md`, each release
+  installs itself on the host that ran it and in every running VM, which
+  leaves nothing over for vergil-tooling. What the plugin release leaves
+  over is `/reload-plugins` in each running session.
 - **Preconditions:** `vrg-release-record check
-  vergil-project/vergil-claude-plugin#<T>` exits 0 for each of Tasks 2
-  and 3.
+  vergil-project/vergil-tooling#<T>` exits 0 for Task 6, and
+  `vrg-release-record check vergil-project/vergil-claude-plugin#<T>` for
+  each of Tasks 2 and 3.
 - **Procedure:** those checks.
 - **Human-run steps:** `/reload-plugins` in each running Claude Code
   session, attested by a comment on this task: `Plugins reloaded: every
