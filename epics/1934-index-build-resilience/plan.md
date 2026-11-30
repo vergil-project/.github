@@ -37,8 +37,8 @@ are to it.
 - **The image reference**, in both jobs, exactly:
   `ghcr.io/vergil-project/${{ inputs.container-prefix || 'prod' }}-base:latest`
   (§6.1, §6.3). It follows the moving tag; a digest pin is made only if
-  Task 4's step 4 finds a path that can write `prod-base` without equally
-  writing the `prod-<suffix>` images (§7).
+  Task 4's step 4 finds a path that can write `prod-base` or `dev-base`
+  without equally writing the matching `prod-` or `dev-` images (§7).
 - **The tools** the image must carry and run, and base's invariants check:
   `createrepo_c`, `rpm`, `rpmkeys`, `rpmsign`, `dpkg-deb`, `gpg`, `gh`
   (goal 1). `dpkg-dev` is not installed.
@@ -113,18 +113,15 @@ repo its PR lands in (or its operational task runs against). The ID is the
 - **The image comes first** (§6.2). Tasks 5 and 6 are blocked by Task 4,
   so neither job can reach a vergil-actions release before `prod-base`
   carries the tools.
-- **No fixture run, and a departure from §6.6.** §6.6 proves `package-sign`
-  with fixture runs of "each fixture repo that builds packages". No fixture
-  builds packages: none of the six fixtures' `vergil.toml` has a
-  `[package]` section, so `cd-release`'s `package-matrix` disables
-  `package-sign` for every fixture, and no fixture calls `publish-index`.
-  The fixture-run rule therefore seeds none, and a fixture run would prove
-  nothing. Task 11 proves `package-sign` instead with a release of
-  vergil-project/packages (the noarch keyring), the smallest product that
-  runs it: its release lock holds only the packages repo's submits, not
-  vergil-tooling's. The packages repo changes rarely, so Task 10 gives
-  that release a change to carry: a README correction this epic needs
-  anyway. The alignment stage should bring §6.6 into line.
+- **No fixture run** (§6.6). No fixture builds packages: none of the six
+  fixtures' `vergil.toml` has a `[package]` section, so `cd-release`'s
+  `package-matrix` disables `package-sign` for every fixture, and no
+  fixture calls `publish-index`. The fixture-run rule therefore seeds none.
+  Task 11 proves `package-sign` with a release of vergil-project/packages
+  (the noarch keyring), the smallest product that runs it: its release
+  lock holds only the packages repo's submits, not vergil-tooling's. The
+  packages repo changes rarely, so Task 10 gives that release the change
+  §6.6 names for it to carry, the README update.
 - **Fresh `dev-` images.** No later step runs against `dev-` images: Tasks
   5 and 6's own CI does not run either job, and every caller uses `prod`.
   Task 4 still checks `dev-base`, as §6.2 asks.
@@ -166,7 +163,10 @@ repo its PR lands in (or its operational task runs against). The ID is the
   install step with all five fail-fast options, modelled on
   `cd-release.yml`'s current `apt_opts` array (the old `publish-index.yml`
   step had none), so it passes the guard's rule 3. The failed task stays open, the freeze lifts with the
-  revert, and the forward fix is a follow-up task under this epic.
+  revert, and the forward fix is a follow-up task under this epic. If
+  Task 11's packages release is the one that failed, the human then
+  resumes it with `vrg-release --resume`, so it completes on the
+  bare-runner jobs and frees the packages repo's release lock.
 - **Task 12** waits for the human's next vergil-tooling release, cut
   whenever it is due.
 
@@ -293,16 +293,19 @@ Blocked by Task 3.
      calls `cd-docker-publish.yml` (scheduled, manual and cleanup jobs
      included, wherever they publish, retag, untag or delete). For each,
      confirm that it can equally write the `prod-<suffix>` images, under
-     the same repository `GITHUB_TOKEN` and the same grant. If any of them
-     can write `prod-base` and not those images, the task fails and stops
+     the same repository `GITHUB_TOKEN` and the same grant. Make the same
+     comparison for `dev-base` against the `dev-<suffix>` images, since
+     both jobs run in `dev-base` under `container-prefix: dev`. If any of
+     them can write a base image and not the matching images, the task fails and stops
      for the human: the design then needs a digest pin and a per-release
      bump task, which is a plan change. Tasks 5 and 6 both wait on this
      task, so neither job reaches a release before the check.
 - **Acceptance:** both runs succeeded, all four base build jobs carry the
   invariant line, both tag-promoting jobs succeeded, and step 4 found no
-  path that can write `prod-base` without equally writing the
-  `prod-<suffix>` images. The result names the two run URLs and every
-  workflow and job step 4 listed, each with the grant it holds.
+  path that can write `prod-base` or `dev-base` without equally writing the
+  matching `prod-<suffix>` or `dev-<suffix>` images. The result names the
+  two run URLs and every workflow and job step 4 listed, each with the
+  grant it holds.
 
 ### Task 5: `build-index` in the container (vergil-actions)
 
@@ -321,14 +324,20 @@ Spec §6.3.
 **Interfaces:**
 
 - Produces: `publish-index.yml` gains `on.workflow_call.inputs.container-prefix`
-  (`type: string`, `default: prod`, a description in the manner of
-  `cd-release.yml`'s). Callers that pass nothing get `prod`. The packages
-  repo's caller is not changed.
+  (`type: string`, `required: false`, `default: prod`, a description in
+  the manner of `cd-release.yml`'s), the shape the repo's convention in
+  `.github/workflows/README.md` gives and
+  `actions/shared/setup/primary-suffix/tests/container-prefix.test.sh`
+  enforces. Callers that pass nothing get `prod`. The packages repo's
+  caller is not changed.
 
-- [ ] **Step 1: Add the input** under `on.workflow_call`, `inputs:` above
-  `secrets:`.
-- [ ] **Step 2: Add `container:`** to `build-index`, the exact reference in
-  Global Constraints, after `runs-on`.
+- [ ] **Step 1 (red): Add `container:`** to `build-index`, the exact
+  reference in Global Constraints, after `runs-on`. Run
+  `bash actions/shared/setup/primary-suffix/tests/container-prefix.test.sh`;
+  expected FAIL, since the workflow uses `inputs.container-prefix` without
+  declaring it.
+- [ ] **Step 2 (green): Add the input** under `on.workflow_call`, `inputs:`
+  above `secrets:`. Run the test again; expected PASS.
 - [ ] **Step 3: Delete "Install index tools"** and its comment.
 - [ ] **Step 4: Correct the comments.** The header's `build-index` bullet
   says it runs in the base image, which carries its tools (epic
@@ -370,27 +379,31 @@ Spec §6.4.
 - Consumes: the existing `inputs.container-prefix` of `cd-release.yml`.
   Update its description so it also names `package-sign`'s base image.
 
-- [ ] **Step 1: Add `container:`** to `package-sign`, the exact reference in
+- [ ] **Step 1 (red):** confirm the change is still to make:
+  `yq '.jobs."package-sign".container' .github/workflows/cd-release.yml`
+  prints `null`, and the job has an "Install rpm signing tools" step.
+- [ ] **Step 2: Add `container:`** to `package-sign`, the exact reference in
   Global Constraints, after `runs-on`.
-- [ ] **Step 2: Delete "Install rpm signing tools"** and its six-line
-  comment block about the hosted image's sources.
-- [ ] **Step 3: Correct the comments.** "Check every package's runtime"
+- [ ] **Step 3: Delete "Install rpm signing tools"** and its six-line
+  comment block about the hosted image's sources. Run the step 1 query
+  again (green): it prints the image reference, and the step is gone.
+- [ ] **Step 4: Correct the comments.** "Check every package's runtime"
   says `dpkg-deb` and `rpm` come from the base image, not "on the runner"
   and "installed above". Update the `container-prefix` input's
   description.
-- [ ] **Step 4: Check for runner-only assumptions.** `grep -n sudo` over the
+- [ ] **Step 5: Check for runner-only assumptions.** `grep -n sudo` over the
   job returns nothing. `GNUPGHOME`, the passphrase file and the rpm
   database stay under `RUNNER_TEMP`, which the container maps to
   `/__w/_temp`. That path is short, so gpg-agent's socket path stays well
   within its limit. No other change.
-- [ ] **Step 5: Correct the site docs.** In
+- [ ] **Step 6: Correct the site docs.** In
   `docs/site/docs/actions/package-setup.md`, rewrite the "Job timeouts and
   the runner host" section's opening paragraph: `package-sign` runs in
   `<prefix>-base`, which carries `rpm` and `gnupg`, and installs nothing,
   so the apt options it lists no longer apply to it. Keep the paragraph
   listing every package job's `timeout-minutes`, and retitle the section
   if "the runner host" no longer fits it.
-- [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 7:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit --type fix --scope cd-release`.
 
 ### Task 7: The apt guard (vergil-actions)
@@ -407,7 +420,8 @@ Spec §3 goal 3, §6.5.
 
 **Interfaces:**
 
-- Produces: `check-bare-apt <repo-root>`: exit 0 with a one-line summary
+- Produces: `check-bare-apt [--allow-list-file <path>] <repo-root>` (the
+  option for its tests only): exit 0 with a one-line summary
   (`Bare apt check: <n> files OK, <k> allow-listed`), or exit 1 with one
   `ERROR: <path>:<line>: <reason>` line per violation on stderr. It needs
   yq v4 (mikefarah), as `check-secret-environments` does.
@@ -508,9 +522,15 @@ call to check`. An allow-listed file is skipped by rules 2 and 3 only.
   - `after_andand_fails`: `true && apt-get update`; exit 1.
   - `allow_listed_passes`: a bare `apt-get` in an allow-listed path; exit 0.
   - `stale_allow_entry_fails`: an allow-list naming a missing path; exit 1.
-    The test points the check at an alternative allow-list through an
-    environment variable, `CHECK_BARE_APT_ALLOW` (one entry per line),
-    which the check reads only when it is set.
+    The test points the check at an alternative allow-list with a
+    test-only argument, `--allow-list-file <path>` (one entry per line),
+    which only `bare-apt.test.sh` passes. The check reads no environment
+    variable for its lists, and `validate-custom` calls it without the
+    argument, so a normal run always uses the allow-list in the check
+    (§6.5).
+  - `env_does_not_replace_allow_list`: a stale entry passed through the
+    environment instead of the argument is ignored; exit 0 on a repo whose
+    built-in allow-list is current.
   - `release_job_renamed_fails`: a tracked `publish-index.yml` whose
     containerised job is named `index` instead of `build-index`, with an
     `apt-get` carrying all five options; exit 1, reason
@@ -588,7 +608,7 @@ Blocked by Task 8.
 
 ### Task 10: The packages README names where the jobs run (packages)
 
-Spec §6.3, §6.4. Blocked by Task 8, so it merges only once callers run the
+Spec §6.3, §6.4, §6.6. Blocked by Task 8, so it merges only once callers run the
 containerised jobs, and the release that carries it is Task 11's proof.
 
 **Files:**
@@ -611,7 +631,7 @@ Blocked by Tasks 9 and 10.
 
 - **Intro:** the first real run of the containerised `package-sign`,
   through a release of vergil-project/packages, whose lock holds only the
-  packages repo (the departure from §6.6 the delivery table explains). The
+  packages repo (§6.6; the delivery table explains why no fixture run). The
   release also triggers a publish-index run, a second proof of
   `build-index`.
 - **Preconditions:**
@@ -637,7 +657,10 @@ Blocked by Tasks 9 and 10.
      the packages repo's release lock is free (the human's `vrg-release`
      output or a later agent submit in that repo shows it).
 - **Acceptance:** steps 1–4 hold. The result names the release and both
-  runs, and says the freeze is lifted. On a failure, as Task 9.
+  runs, and says the freeze is lifted. On a failure, as Task 9, and once
+  the revert release is out and the human has resumed the packages release
+  (Reset points), the result records that the packages repo's release lock
+  is free.
 
 ### Task 12: The next vergil-tooling release (validation)
 

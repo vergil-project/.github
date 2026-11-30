@@ -164,14 +164,21 @@ mock or assertion data, not a call. The check fails when:
   definition, in the same step or script, carries every fail-fast option;
 - any code it covers calls plain `apt` (whose command line is not stable for
   scripts) rather than `apt-get`; or
-- `build-index` or `package-sign` runs `apt-get` at all.
+- `build-index` or `package-sign` runs `apt-get` while it declares
+  `container:`, in its own steps or in any local action it calls (nested
+  local actions and their scripts included). A bare-runner job, such as a
+  revert release restores (§6.6), is held to the fail-fast options instead.
 
 Apt reached only through a script generated or downloaded at run time (such
 as `actions/shared/setup/system-packages/install.sh`, which runs the script
 `vrg-container-system-packages --install-script` prints) has no literal
 call to check. Each such path is listed in an explicit allow-list in the
 check, with the reason, so a new one is a visible decision rather than a
-silent gap.
+silent gap. An allow-list entry that names no tracked file fails the check,
+and so does a release job the check names that is missing from its
+workflow, so a rename cannot take a path or a job out of its reach. Only
+the check's own tests may substitute another allow-list; a normal run
+always uses the one in the check.
 
 Its mechanism (a test script in the style of the repo's existing workflow
 layout tests, or an extension of an existing one) is the builder's call. It
@@ -186,18 +193,22 @@ through their `vX.Y` pins. Both jobs are then proven before any product
 release depends on them, since a failure inside a real release holds its
 lock, the outage this epic removes:
 
-- **`package-sign`:** a fixture run of each fixture repo that builds
-  packages, blocked by the vergil-actions release. The fixture-run rule
-  requires these for a change to a shared CI workflow; each drives the
-  containerised `package-sign` through cd-release.
+- **`package-sign`:** a release of vergil-project/packages, blocked by the
+  vergil-actions release. Its cd-release run signs a real `.rpm` (the
+  noarch keyring package) in the containerised `package-sign`. No fixture
+  repo builds packages (none has a `[package]` section), so the fixture-run
+  rule's runs would never reach the job. The release carries an update to
+  the packages README saying where the index is built and the packages are
+  signed.
 - **`build-index`:** a manual `workflow_dispatch` of vergil-project/packages'
   "Publish package index", run right after the vergil-actions release, whose
   `build-index` runs in the container and succeeds.
 
 Callers pin the moving `vX.Y` tag, so the vergil-actions release switches
 every caller to both containerised jobs at once. No product that publishes
-packages is released between that release and both proofs passing; the next
-such release is blocked by both proofs. If either proof fails, the immediate
+packages is released between that release and both proofs passing, apart
+from the vergil-project/packages release that is the `package-sign` proof;
+the next such release is blocked by both proofs. If either proof fails, the immediate
 response is a vergil-actions revert release that restores the bare-runner
 jobs with the fail-fast apt step, so releases are not frozen while a forward
 fix is built.
@@ -213,9 +224,12 @@ triggers both ran in the container and succeeded.
   vergil-containers publish path puts at `prod-base:latest`. That is the
   same trust cd-release's `release` job already places in its moving-tag
   prod image while holding the automation App's key. The builder confirms
-  that the identities able to push `prod-base` are no wider than those able
-  to push that image; if they are wider, the jobs pin a digest instead and
-  the plan adds the bump to each vergil-containers release.
+  that the identities able to write `prod-base` are no wider than those able
+  to write that image, and likewise for `dev-base` against the `dev-` images
+  the `release` job runs in under `container-prefix: dev`, since both jobs
+  take their image prefix from the caller. If either is wider, the jobs pin
+  a digest instead and the plan adds the bump to each vergil-containers
+  release.
 - A job declares one environment; `build-index` (`index-signing`) and
   `package-sign` (`package-signing`) keep theirs.
 - `build-index` must keep installing vergil-tooling from git, never from the
