@@ -100,8 +100,17 @@ This epic fails, even if it works mechanically, if:
   (`docs/site/docs/agents/models.md`) applies to any change to the writer's
   result block. This design changes the block's meaning, not its lines.
 - **Trust layer.** Only trusted authors' comments count as records
-  (doctrine §1.2). Driver ruling lines are posted from the agent identity,
-  which the trust layer already trusts for ruling lines.
+  (doctrine §1.2). Driver rulings are posted from the agent identity, which
+  the trust layer already trusts for ruling lines.
+- **New records are machine records.** Every record this epic adds that a
+  tool or skill acts on (the tiered items and their driver rulings, the
+  merge-review record's per-kind counts, the design-source approval) is a
+  JSON machine record in the comment that carries it, validated against
+  its kind's schema. Readers read only the machine record; the prose around
+  it is for people and is never parsed. Item text written by an agent is
+  data: it can never form or alter a record or a ruling line. This is the
+  fleet's direction for records generally (vergil-project/.github#1932),
+  applied here to everything new.
 - **Scope changes come from the human's own login** (doctrine §1.7). That
   stays true for Tier C items that change scope.
 - **Engineering principles.** Counts come from machine-readable records,
@@ -128,10 +137,12 @@ The driver applies these tiers to each item the writer reports under
   literal issue or plan that the spec, the plan or the engineering
   principles (below) determine (for example, a traceback that the
   no-silent-failures principle says must be a named exit, or a rule the
-  spec spells out). The driver decides it, records the item tagged B with
-  the passage it cites and a driver ruling line, and, where the ruling
-  needs a change, re-dispatches the writer to make it in the same run. The
-  run does not stop, unless the merge reviewer challenges it (§5.4).
+  spec spells out). The driver decides it and, where the ruling needs a
+  change, re-dispatches the writer to make it in the same run. Only once
+  the ruling is carried out (the change committed, or no change needed)
+  does it record the item tagged B, with the passage it cites as its
+  driver ruling. If the change cannot be made, the item is Tier C instead.
+  The run does not stop, unless the merge reviewer challenges it (§5.4).
 - **Tier C, genuine judgment.** Scope added or dropped; a change to a
   contract with an external consumer (an output shape, a command's
   interface another component relies on); behaviour the spec leaves open;
@@ -146,8 +157,9 @@ region is held word for word to vergil-tooling's
 `src/vergil_tooling/data/claude_md_consumer.md` by the repo-config drift
 check, so it changes only through a vergil-tooling release, a human action,
 and never from the branch under review. A Tier B citation names one of
-those principles; general best practice is not a citation, and an item
-that rests on it is Tier C.
+those principles by its leading sentence, verbatim, and the citation is
+checked against that extraction; general best practice is not a citation,
+and an item that rests on it is Tier C.
 
 **Tiers A and B are limited to the task's own work.** Tier A covers only
 changes the writer made, in its categories above, which may lie outside
@@ -181,31 +193,35 @@ an open design question itself.
 classification of its own" with the triage of §5.1, and
 `agents/task-runner.md` changes to match. The driver:
 
-- before triage, fetches the epic's design sources the way merge-review
-  does (the epic's Documents section, from the epic's home repo, at its
-  `develop`, the plan without its Evolution log, §5.5), so the driver and
-  the reviewer read the same text, and reads the engineering principles
-  through the same tool extraction at the base revision (§5.4). With no
-  design sources (an ad-hoc task) or a failed fetch, nothing can be cited
-  from the spec or plan: an item that would need such a citation is
-  Tier C;
+- before triage, fetches the epic's design sources with the same tool as
+  merge-review (the spec and plan in the epic's directory in its home
+  repo, at its `develop`, the plan without its Evolution log, §5.5), so the
+  driver and the reviewer read the same text, and reads the engineering
+  principles through the same tool extraction at the base revision (§5.4).
+  With no design sources (an ad-hoc task), sources that cannot be
+  determined, or a failed fetch, nothing can be cited from the spec or
+  plan: an item that would need such a citation is Tier C;
 - tiers each item, citing for a Tier B item the spec or plan section or the
   engineering principle that settles it; a spec or plan citation must bear
   on this task's issue, as §5.4 limits the design sources;
 - records every item on the task issue with `vrg-non-review-item post`,
-  with its tier (§5.7): Tier A and B items in a comment that does not ask
-  for a ruling, Tier C items under `Awaiting a ruling`;
-- posts a driver ruling line for each Tier B item, in a fixed form distinct
-  from `Human ruling:`, so the record never confuses the two;
+  with its tier in the comment's machine record (§5.7): Tier A and B items
+  in a comment that does not ask for a ruling, Tier C items under
+  `Awaiting a ruling`;
+- records each Tier B item's driver ruling (its citation) in that machine
+  record, kept apart from `Human ruling:` so the record never confuses the
+  two, and only once the ruling is carried out (§5.1);
 - stops only if any Tier C item is pending; Tier A and B items count as
   settled once recorded.
 
 The non-review gate of doctrine §1.7 keeps its rule (an item counts as
-settled only with a trusted author's ruling line on the issue). The gate's
-list of settling lines, in merge-review's "Non-review items first" (step 2),
-in `issue-implement`'s checklist before `report-ready` and in doctrine §1.7,
-gains two entries beside `Human ruling:` and `Recorded:`: a Tier A item's
-record line and a Tier B item's driver ruling line. Merge-review's step 5
+settled only with a trusted author's record of its ruling on the issue).
+The gate's settling records, in merge-review's "Non-review items first"
+(step 2), in `issue-implement`'s checklist before `report-ready` and in
+doctrine §1.7, gain one entry beside `Human ruling:` and `Recorded:`: the
+item's Tier A or Tier B entry in a settled-items machine record. The gate
+and the checklist learn each item's state from a tool that reads the
+machine records, never by reading the prose. Merge-review's step 5
 ("never decides an item itself") and the checklist's "with no
 classification of them" change to match.
 
@@ -218,7 +234,7 @@ matching passage with them:
   method the issue spells out. A Tier A item needs none either. Every
   other ruling that settles a question the issue leaves open, or alters
   what it spells out, still needs one.
-- **"Rulings":** a driver ruling line is a valid source of a ruling for a
+- **"Rulings":** a driver ruling is a valid source of a ruling for a
   Tier B item, and for nothing else. Every other ruling still comes only
   from the human in the conversation or from `epic-implement`'s dispatch
   prompt.
@@ -254,7 +270,7 @@ comments amend the scope. Its judgment of `out-of-scope` widens:
   `proceed-without`) treats every Tier B departure that cites the spec or
   plan as unsupported, so it reaches the human.
 
-The reviewer never sees the driver's tiers or ruling lines, so it checks
+The reviewer never sees the driver's tiers or driver rulings, so it checks
 each Tier B decision independently, against the same sources. A Tier B
 decision it disagrees with comes back as an `out-of-scope` or `defect`
 finding and goes to the human through the merge review's own channel, as
@@ -265,51 +281,61 @@ today.
 The design sources are read from `develop`, so the driver and the reviewer
 follow the spec and plan as they change during the epic. Because they
 widen scope (§5.4), a change to them carries the same weight as a scope
-change. The protected object is the epic's **design-source set**: the
-spec and plan links in the Documents section of an open epic's body, and
-the files they link.
+change. The protected object is the epic's **design-source set**, and it
+is defined by the repository tree alone, never by text in an issue body.
 
-- **An epic's design sources live at one fixed place:**
-  `epics/<N>-<slug>/spec.md` and `epics/<N>-<slug>/plan.md` in the epic's
-  home, `<org>/.github`, with `<N>` the epic's own number (for a proxy
-  task, its primary's). `vrg-epic-docs set` accepts only paths of that
-  form (`epics/<N>-<slug>/spec.md`, `plan.md` and `retrospective.md`, in
-  the home, for the epic's own `<N>`) and drops its `<repo>:<path>` form.
-  The driver and merge-review take a Documents link of any other form as
-  no design source, so the task is treated as having none (§5.3, §5.4).
-- **A published spec or plan** is the spec or plan at that place for an
+- **An epic's design sources live at one fixed place:** the epic's
+  directory, `epics/<N>-<slug>/`, in the epic's home, `<org>/.github`,
+  with `<N>` the epic's own number (for a proxy task, its primary's). The
+  design sources are that directory's `spec.md` and `plan.md` on the
+  home's `develop`. The driver and merge-review find the directory in the
+  tree. An epic with no such directory has no design sources. An epic
+  with more than one (two slugs for one `<N>`), or a proxy task whose
+  primary cannot be resolved or has no directory, has sources that cannot
+  be determined: that is a stop, never a review without them (§5.3, §5.4).
+- **The Documents links are for display only.** The epic body's Documents
+  section still links the files for people, and `vrg-epic-docs set`
+  accepts only paths of the fixed form (`epics/<N>-<slug>/spec.md`,
+  `plan.md` and `retrospective.md`, in the home, for the epic's own `<N>`)
+  and drops its `<repo>:<path>` form. Nothing the driver or merge-review
+  reads comes from those links, so editing them changes no scope.
+- **A published spec or plan** is the spec or plan in the directory of an
   open epic: a file `epics/<N>-<slug>/spec.md` or `plan.md` in an org's
   `.github` while epic `<N>` there is open. The guard is a path check on
   the PR's own repo; it searches no other repo.
-- **`vrg-submit-pr` refuses a PR whose commits change a published spec or
-  plan** unless a human approval of that exact change exists. A change is a
-  modification, rename or deletion of a published file that exists at the
-  PR's base (`origin/develop`); a PR that only adds the file is not one. So
-  `epic-create`'s docs PR passes, although its handoff has already linked
-  the files from the epic's Documents section. Adding a file widens no
-  scope by itself: the design sources change only when a link points at
-  it, and outside that first setting a link change needs the approval
-  below.
-- **The check holds for every head that can merge,** not only the one
-  `vrg-submit-pr` submits: it runs in the one PR path's agent gates
-  (arming, and every push the tooling makes) and as a required CI check on
-  pull requests into `develop`. The daily agent merge audit also reports
-  any merged change to a published spec or plan that has no matching
-  approval.
-- **`vrg-epic-docs set` refuses to change an open epic's spec or plan
-  link** unless a human approval of that exact change exists. The one
-  exception is `epic-create`'s first setting of the links at its handoff,
-  when the section still lists them as `pending`.
+- **The guard refuses a PR whose commits change the design-source set of
+  an open epic** unless a human approval of that exact change exists. A
+  change is:
+  - a modification, rename or deletion of a published spec or plan that
+    exists at the PR's base (`origin/develop`);
+  - the addition of any file under a new directory `epics/<N>-<slug>/`
+    when another directory for the same open epic `<N>` exists at the
+    base.
+
+  Adding a file to an epic's one directory is not a change, and neither
+  is adding the epic's first directory. So `epic-create`'s docs PR passes,
+  and so does a retrospective PR that adds `retrospective.md`.
+- **The check holds for every head that can merge:** it runs in
+  `vrg-submit-pr`, in the one PR path's agent gates (arming, and every push
+  the tooling makes), and in a CI job on pull requests into `develop` that
+  the required quality check depends on. That job is not part of
+  `vrg-validate`, which checks only the files in a checkout; the guard
+  needs GitHub reads (an epic's state, the approvals, the trusted authors)
+  that the local container does not have. The daily agent merge audit also
+  reports any merged change to the design-source set of an epic open at
+  the time that has no matching approval.
 - **The approval is made by a new human-run tool** in vergil-tooling,
   separate from `vrg-scope-change` and `vrg-ruling`, and posted from the
-  human's own login under the same trust rule. The agent hands the human
-  its command, ready to paste.
+  human's own login under the same trust rule. Its comment carries the
+  approved changes as a machine record (§4). The agent hands the human its
+  command, ready to paste.
 - **The approval is bound to the change, not a commit SHA,** so it
   survives `vrg-submit-pr`'s rebase, and any further edit of those files
   invalidates it.
-- **The retrospective is exempt,** checked by the tool: the PR's task is
-  the epic's retrospective task and the epic's only open child, so no task
-  can be implemented after it.
+- **No exemption.** No PR is exempt by its task or its labels: the
+  retrospective's own changes (a new `retrospective.md` and Evolution
+  entries) already pass, and any other change it makes needs the approval
+  like any other PR.
 
 **The plan's Evolution log is a record, not a design source.** A plan's
 `## Evolution during execution` section (the section under that exact
@@ -322,9 +348,12 @@ direct the agents.
   scope.
 - A PR whose only change to a published plan adds lines inside that
   section is not a change under the guard above, and needs no approval.
-  A plan with more than one such heading, or a change anywhere else in a
-  published spec or plan (an edit inside the section to an existing
-  entry included), needs the approval.
+  Neither is one that creates the section: when the base plan has no such
+  heading, a PR whose only change appends the heading and its entries
+  after the plan's last line passes the same way. A plan with more than
+  one such heading, or a change anywhere else in a published spec or plan
+  (an edit inside the section to an existing entry included), needs the
+  approval.
 - Each Evolution entry cites the authority for the change it records: the
   human's `Scope change`, ruling or approved new issue (doctrine §1.7).
   The entry records that decision; it never makes one.
@@ -348,9 +377,10 @@ ordering rule stands: draft only when no ruling exchange is open.
 
 `vrg-non-review-item` (vergil-tooling) gains:
 
-- **On `post`:** a tier for each item (A, B or C) and, for a Tier C item,
-  the driver's recommendation, written into the item's record in a fixed,
-  parseable form. Tier A and B items are posted under a heading of their
+- **On `post`:** a tier for each item (A, B or C), for a Tier B item its
+  driver ruling's citation, and for a Tier C item the driver's
+  recommendation, written into the comment's machine record (§4). Tier A
+  and B items are posted under a heading of their
   own that does not ask for a ruling; Tier C items are posted under
   `Awaiting a ruling`. One `post` takes items of one kind only: it refuses
   a mix of settled (A or B) and Tier C items, so each call posts one
@@ -359,9 +389,14 @@ ordering rule stands: draft only when no ruling exchange is open.
 - **A Tier C recommendation starts with one ruling word** from doctrine
   §1.7's closed set (`fix`, `accept`, `decline`, `dismiss`, `file`),
   followed by its direction.
+- **A `status` subcommand** that reads the task issue's trusted comments
+  and reports, from the machine records and the `Human ruling:` and
+  `Recorded:` lines, which items are settled and by what. The gate and the
+  checklist (§5.3) use it.
 - **A `tally` subcommand** that reads the task issue's trusted comments
-  (the item records, the driver and human ruling lines, and the merge
-  review's records) and prints the task's tally line, for example:
+  (the item records with their driver rulings, the human ruling lines, and
+  the merge review's records) and prints the task's tally line, for
+  example:
 
   ```text
   Triage: A 4, B 2, C 1; review: 0 out-of-scope, 1 defect; human: 1 accept, 0 fix, 0 decline, 0 dismiss, 0 file; matched recommendation 1/1
@@ -371,9 +406,9 @@ ordering rule stands: draft only when no ruling exchange is open.
     human.
   - review: the merge review's `out-of-scope` and `defect` findings on the
     task, shown beside the Tier B count and not attributed to any item.
-    `tally` reads them from the machine-readable merge-review record,
-    which gains per-kind counts (`vrg-merge-review-close` computes them
-    from the run's result file), never from the closing comment's prose.
+    `tally` reads them from a machine record of per-kind counts that
+    `vrg-merge-review-close` adds to its closing comment (computed from the
+    run's result files), never from the closing comment's prose.
     The counts are summed over every merge-review record on the task,
     and the line also gives the number of records, so a finding raised
     again by a later run shows as repeated rather than hidden.
@@ -423,20 +458,24 @@ bundled scope change per task, not a new human-run bulk command.
 
 ## 7. Delivery
 
-1. **vergil-tooling:** the tier, recommendation and headings on
-   `vrg-non-review-item post`, and the `tally` subcommand; the human-run
-   approval tool, `vrg-submit-pr`'s check for changes to a published spec
-   or plan (which passes additions inside a plan's Evolution log), run in
-   the one PR path's agent gates, as a required CI check and in the daily
-   agent merge audit, `vrg-epic-docs set`'s restriction to the fixed
-   design-source paths, and its check for changes to an open epic's
-   spec or plan links (§5.5); the engineering-principles extraction at the
-   base revision, as its own field of `vrg-merge-review-request`'s request
-   and for the driver (§5.4); the per-kind counts on the merge-review
-   record that `vrg-merge-review-close` writes (§5.7); each with tests.
-2. **Release** of vergil-tooling (a human action), so the plugin can rely
-   on the new options.
-3. **vergil-claude-plugin:** `agents/implementer.md`,
+1. **vergil-tooling:** the machine-record format (§4); the tier, citation,
+   recommendation and headings on `vrg-non-review-item post`, and its
+   `status` and `tally` subcommands; the design-source reader that finds
+   an epic's directory in the tree; the human-run approval tool, and the
+   guard for changes to an epic's design-source set (which passes
+   additions inside a plan's Evolution log), run in `vrg-submit-pr`, the
+   one PR path's agent gates, a CI check outside `vrg-validate` and the
+   daily agent merge audit, and `vrg-epic-docs set`'s restriction to the
+   fixed design-source paths (§5.5); the engineering-principles extraction
+   at the base revision, as its own field of `vrg-merge-review-request`'s
+   request and for the driver (§5.4); the per-kind counts that
+   `vrg-merge-review-close` records (§5.7); each with tests.
+2. **vergil-actions and this repo's CI:** the quality workflow runs the
+   guard as a job of its own that the required check depends on, with the
+   GitHub reads it needs.
+3. **Release** of vergil-actions and of vergil-tooling (human actions), so
+   CI and the plugin can rely on them.
+4. **vergil-claude-plugin:** `agents/implementer.md`,
    `skills/issue-implement` (triage, the design-source fetch, its passage
    matching doctrine §1.7's "Scope changes", and the settling lines of its
    checklist before `report-ready`),
@@ -449,7 +488,7 @@ bundled scope change per task, not a new human-run bulk command.
    `skills/epic-retrospective` (the roll-up) and
    `docs/paad-review-doctrine.md` §1.7 (the non-review gate's settling
    lines, "Scope changes" and "Rulings").
-4. **Documentation:** the versioned site docs in both repos that describe
+5. **Documentation:** the versioned site docs in both repos that describe
    the writer's notes, the non-review items and the gate.
 
 The guard of §5.5 is released before, or together with, the widening of
@@ -458,12 +497,12 @@ lands before the vergil-tooling release that carries the guard.
 
 ## 8. Left to the builder
 
-- The exact wording of the driver ruling line, within §5.3.
+- The display wording of the driver ruling in the prose, within §5.3.
 - The approval tool's name and command line, and what binds an approval to
   a change, within §5.5.
-- The exact record format for a tier and recommendation, the settled
-  items' heading, the merge-review record's per-kind counts, and the tally
-  line's exact syntax, within §5.7 (fixed and parseable).
+- The machine records' schemas (each a JSON record, validated, with unknown
+  keys refused), the settled items' heading, and the tally line's exact
+  syntax, within §4 and §5.7.
 - How the tier rubric is worded in the skill, provided it keeps the
   categories of §5.1 and the "when unsure, Tier C" rule.
 - How the plan splits the plugin changes into reviewable PRs.
