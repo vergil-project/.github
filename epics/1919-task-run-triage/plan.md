@@ -3,7 +3,7 @@
 - **Epic:** vergil-project/.github#1919
 - **Planning issue:** vergil-project/.github#1918 (review history is in its
   comments)
-- **Status:** draft
+- **Status:** approved
 
 > **For agentic workers:** each implementation task is one PR, run with
 > `issue-implement`; operational tasks are run with `issue-deploy` or

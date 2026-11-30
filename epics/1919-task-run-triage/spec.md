@@ -3,7 +3,7 @@
 - **Epic:** vergil-project/.github#1919
 - **Planning issue:** vergil-project/.github#1918 (review history is in its
   comments)
-- **Status:** design approved; in review
+- **Status:** approved
 
 ## 1. Intent
 
