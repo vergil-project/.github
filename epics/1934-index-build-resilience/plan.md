@@ -3,7 +3,7 @@
 - **Epic:** vergil-project/.github#1934
 - **Planning issue:** vergil-project/.github#1933 (review history is in its
   comments)
-- **Status:** draft, in design review
+- **Status:** approved
 
 > **For agentic workers:** each implementation task is one PR, run with
 > `issue-implement`; operational tasks are run with `issue-deploy` or
@@ -131,11 +131,10 @@ repo its PR lands in (or its operational task runs against). The ID is the
 - **Filing.** Tasks 2–12 and the two bookends are filed at `file-tasks`,
   each in its repo, linked under #1934, with the `Blocked-by:` refs above.
   Task 1 is #1935. Every repo is in `vergil-project`, so no proxy epic.
-- **The advisory.** GHSA-7hc3-4j5h-72qv tracks the planning issue. Before
-  `Tasks filed: yes`, retarget it from the planning issue to the task its
-  notes say fixes it, chosen from the advisory's own notes, never from
-  this plan. Every candidate task is in `vergil-project`, so it does not
-  move.
+- **Advisories.** Before `Tasks filed: yes`, every advisory that tracks the
+  planning issue is retargeted from it to the task that fixes it, chosen
+  from the advisory itself, never from this plan. Every candidate task is
+  in `vergil-project`, so none moves.
 
 ## Reset points
 
