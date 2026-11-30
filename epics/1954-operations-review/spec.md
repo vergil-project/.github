@@ -1,0 +1,247 @@
+# Daily operations-queue review — design
+
+- **Epic:** vergil-project/.github#1954
+- **Planning issue:** vergil-project/.github#1642 (review history is in its comments)
+- **Status:** approved
+
+## 1. Intent
+
+Put a review cadence in place for the operations queue. A new
+`epic-review operations` mode shows the fleet's open ops issues as one sorted
+table, gives each a quick triage, and records a decision for each. A new
+fleet-wide `vrg-queue operations` view does the mechanical part, so the agent
+spends its effort on triage, not on querying and building tables. A short
+written method says when the review runs, what it looks at, in what order,
+and what each outcome means.
+
+## 2. Why
+
+Vergil has been built engineering-first, and its operational side has lagged
+behind. That is the right balance for now, but the routines and tools need to
+be in place before operations grows. The architecture is that every unattended
+job files an ops issue when it fails (with email as the fallback where it
+cannot), and the `hoshin` reviews catch what falls through. Not every job
+reports yet; coverage is work in progress. As it spreads and the fleet grows,
+the operations queue becomes the main operational signal, and it must not go
+stale.
+
+Today the queue is small: `Epic (operations): vergil-project`
+(vergil-project/.github#1541) holds three open ops issues, and eighteen have
+been filed in all, every one in vergil-project. The `hoshin start` 朝礼 chōrei
+already lists the open queue in its "Failed and cancelled runs" check, and on
+2026-11-27 it closed eight recovered issues and passed one on for
+investigation. But the chōrei is a summary of the whole fleet's unattended
+work; it is not the place to work a queue item by item. The human wants a
+separate, reusable session, in which `epic-review operations` is run every
+morning after `hoshin start`, and whenever a failure needs attention, to keep
+the queue moving.
+
+How each item is handled is ad hoc by definition: a deeper diagnosis usually
+happens in a new session opened for that ops issue (for example with a
+debugging skill), and sometimes in flight. This epic establishes the cadence
+and the review, not a playbook for handling failures.
+
+## 3. Goals
+
+- One read-only command, `vrg-queue operations`, that lists every open ops
+  issue across the fleet as one sorted table, with the facts a reviewer needs
+  computed mechanically, and that flags anything it could not read or that
+  breaks the queue's rules, never showing it as empty.
+- An `epic-review operations` mode that presents that table, triages each
+  failing item quickly, and applies the human's decision for each in one
+  confirmation.
+- A triage record on each reviewed ops issue, so a later session and the next
+  review start from it.
+- The `hoshin` chōrei reads the open queue through the same command, reports
+  it without deciding on items, and hands off to the operations review.
+- A written method for the daily operations review.
+
+## 4. Non-goals
+
+- Tooling for deep diagnosis or for working an ops issue. That stays ad hoc,
+  in a session of its own; triage tooling may grow later, outside this epic.
+- A priority field, label or score. The table's order comes from facts the
+  reports already carry.
+- Closing ops issues automatically. An ops issue is still closed by hand.
+- Changing how jobs report (`vrg-ops-report`), or extending reporting to
+  more jobs.
+- Changing the chōrei's other checks, or the window-based parts of its
+  "Failed and cancelled runs" check (Opened, Reported, Not reported).
+
+## 5. Anti-goals
+
+- A review that reads the queue by looping queries in the agent. The
+  mechanical part belongs in the command.
+- An org, an epic or an ops issue that could not be read shown as an empty
+  queue. A failed read is always visible.
+- A triage comment that changes an ops issue's state. The state comes only
+  from the automation App's reports.
+- The operations review turning into open-ended debugging. It decides what
+  happens next; the work happens elsewhere.
+
+## 6. Approach
+
+Three approaches were considered for the queue listing:
+
+- **A. A per-org `vrg-queue operations` view**, like the intake, planning and
+  deferred views, with the skill calling it once per org and merging the
+  results. Smallest change to `vrg-queue`'s model, but the agent does the
+  looping and merging every morning, which is the token spend this epic
+  removes.
+- **B. A fleet-wide `vrg-queue operations` view** (chosen). One call reads
+  every org and prints one table, with `--repo` narrowing it to one org. It is
+  the first `vrg-queue` view to span orgs, a small departure from the others,
+  in exchange for a single mechanical morning view that flags an unreadable
+  org in its output.
+- **C. A separate `vrg-ops-queue` command.** Dropped: it would overlap the
+  `vrg-*-status` family planned in vergil-project/.github#1886 and split the
+  queue views across two tools.
+
+For how far the review goes with an item, three depths were considered:
+decide only, decide after a quick look, and work the item in the review
+session. The chosen depth is the quick look: a decision with no cause is a
+guess, and working an item in the review would turn a review into
+open-ended work.
+
+### 6.1 vergil-tooling: `vrg-queue operations`
+
+A new view of `vrg-queue`, named only when asked for, like `adhoc` and
+`hoshin` (a bare `vrg-queue` still shows intake, planning and deferred).
+Read-only.
+
+- **Scope.** By default, every org in the Vergil configuration (the `orgs`
+  keys of `vrg-trusted-authors --json`, the list the outsider report uses).
+  `--repo <owner>/<repo>` narrows it to that repo's org. The App token is
+  scoped to each org in turn, as the other views scope it to their target.
+- **What it reads, per org.** The org's operations epic,
+  `Epic (operations): <org>` in `<org>/.github` (labelled `epic` +
+  `operations`), and its children; and the open `ops-report` issues the
+  org's automation App filed. Every read of an ops issue's content goes
+  through the trust layer, and the state is taken only from the App's
+  reports (the existing `ops_report.latest_state`, under which a cancel
+  counts as `failing`).
+- **One row per open ops issue:** org, ref, job (from the title), state
+  (`failing` or `recovered`), the number of failure, cancel and recovery
+  reports, the first and latest report dates, age, the latest report's run
+  link, and the date of the latest triage comment (6.2), or none.
+- **Order:** `failing` before `recovered`; within each, latest report first;
+  then oldest first.
+- **Flags.** Listed with the table, never as clean: an open child of the
+  operations epic the App did not file (`filed by hand`); an App-filed
+  `ops-report` issue not linked under its org's epic; an org with no
+  operations epic, or with more than one; and an org that could not be read,
+  with the error. An org with no open ops issues says so.
+- **Exit codes.** 0 when every org was read and nothing is flagged; a
+  distinct non-zero code when the listing is complete but carries flags (as
+  `vrg-queue`'s exit 2 does for sizing errors); 1 when an org or item could
+  not be read, the listing still printed for the orgs that could.
+- **`--json`** gives each row with refs as `{owner, repo, number}` objects
+  and dates as ISO 8601, plus the flags, for the skill and the chōrei.
+
+### 6.2 The triage comment
+
+The operations review records each triage as a comment on the ops issue,
+posted by the user agent (a trusted author). Its first line is
+`ops-triage: <YYYY-MM-DD>`, alone on the line; below it, the one-line cause
+and the outcome decided (6.3). The view reads the date of the latest such
+trusted comment. The comment never carries an `ops-report:` marker and never
+changes the issue's state, which `hoshin` reads only from the App's reports
+(`vrg-issue-read --roles automation`).
+
+### 6.3 vergil-claude-plugin: `epic-review operations`
+
+A fourth mode of `epic-review`, with its own section beside intake, planning
+and deferred.
+
+- **Entry.** The keyword `operations`; the trigger phrases "review
+  operations", "ops review", "review the operations queue"; or an operations
+  epic's ref (labels `epic` + `operations`), which the mode table today
+  refuses as a development epic. With no argument, the skill shows four queue
+  counts, operations included, and asks which to review.
+- **Collect.** `vrg-queue operations --json`, presented as one table in the
+  view's order, with its flags. Its exit codes are handled as 6.1 defines:
+  flags are shown and the review goes on; a read failure is reported, never
+  treated as an empty queue.
+- **Triage.** For each `failing` item, a quick look: read the latest failed
+  run's failed log and give a one-line cause. Recovered items are shown with
+  their recovery and how long they have been green. The triage is quick and
+  rough by design; deeper diagnosis is not done here.
+- **One confirmation for the whole table.** The queue is small and the table
+  is the point, so the mode does not batch by four. The human confirms or
+  redirects every item in one reply.
+- **Outcomes:**
+  - **close**: a recovered, stable item is closed by hand with a comment.
+  - **watch**: the item stays open, to be seen at the next review.
+  - **work it**: the item stays open; the review gives the human a
+    paste-ready opener for a new session tied to the ops issue.
+  - **fix task**: a follow-up task is filed in the job's repo, under that
+    repo's ad-hoc epic, once the human approves its title and body. The ops
+    issue stays open until the problem is dealt with, since no PR closes it.
+- **Record.** After the confirmation, each reviewed item gets its triage
+  comment (6.2), and the closes and filings are applied.
+- **Monday.** The first review of the week also looks at items open for more
+  than a week and at jobs that keep failing and recovering, and raises them
+  for a decision.
+- **Tallies:** closed · watched · worked · fix tasks filed · flags.
+
+The mode keeps `epic-review`'s shared preflight (the USER agent) and its rule
+that content is read only through the trust layer.
+
+### 6.4 vergil-claude-plugin: the `hoshin` chōrei
+
+In `skills/hoshin/references/daily.md`, the "Failed and cancelled runs"
+check's **Open queue** output is read from `vrg-queue operations` instead of
+the per-org queries. The chōrei still reports the open queue, but no longer
+decides on items: its "what needs action today" step hands the queue to the
+operations review, and the chōrei ends by pointing the human to
+`epic-review operations`. The check's Opened, Reported and Not reported
+outputs, and its run-history backstop, are unchanged.
+
+### 6.5 docs: the method page
+
+A page in the docs repo's Management section
+(`docs/site/docs/management/`), beside the hōshin kanri page: the daily
+operations review. It sets out:
+
+- **When:** every working morning after `hoshin start`, in a reusable
+  session kept for operations; on demand, when a failure needs attention;
+  with the Monday additions at the start of each week.
+- **What, in order:** the flags first, then the failing items, then the
+  recovered ones.
+- **What to decide for each item**, and what each outcome means.
+- **What happens after:** working an item in its own session, and closing
+  the ops issue by hand once the problem is dealt with.
+
+### 6.6 Release
+
+The skill changes (6.3, 6.4) run `vrg-queue operations`, so they need the
+vergil-tooling release that ships it, a human-gated step. The plan places
+that release and any deployment step it leaves over.
+
+## 7. Constraints
+
+- `vrg-queue` stays read-only.
+- Every read of ops-issue content goes through the trust layer; an ops
+  issue's state comes only from the automation App's reports.
+- Machine-readable output (`--json`, exit codes) is the interface between
+  the command and the skills; the skills never parse the text table.
+- Ops issues are not PR-workable; a fix is always a separate task in the
+  job's repo.
+- Filing a fix task needs the human's approval of its text.
+- Public text (comments, task titles and bodies) follows the usual security
+  rules: a security-related failure is named only as one, with its security
+  record's neutral ref.
+
+## 8. Left to the builder
+
+- The exact text-table columns and widths, and the non-zero exit code for a
+  flagged listing.
+- How the view finds App-filed ops issues that are not linked under the
+  epic (a search by label and author, as the chōrei does today, is
+  sufficient).
+- The paste-ready opener's wording for **work it**.
+- The threshold that counts a job as one that "keeps failing and
+  recovering" on Mondays (a recovery count over the item's life is
+  sufficient).
+- The method page's title and its place in the Management section's
+  navigation.
