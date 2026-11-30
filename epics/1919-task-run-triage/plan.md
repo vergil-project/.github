@@ -128,6 +128,15 @@ are to it.
 
   The list lives in one place, the issue-implement skill's rubric (Task 16),
   and the merge reviewer's definition names it by link (Task 17).
+- **Tier A's "files touched to keep the build or tests green" is an
+  allow-list** (§5.1): only a source or test file, by the source
+  extensions in vergil-tooling's `src/vergil_tooling/lib/languages.py` for
+  the task repo's languages, and not on the list above. Every other file
+  outside the code the task directs (any configuration file, of a listed
+  language or not, and vergil-tooling's `src/vergil_tooling/configs/**`
+  among them) is Tier C. The rubric states the rule beside the list
+  (Task 16), and the reviewer's definition names it by the same link
+  (Task 17).
 - Every new `vrg-*` command gets a console-script entry in `pyproject.toml`,
   a section in `docs/site/docs/reference/cli-tools-overview.md`, a row in
   `docs/site/docs/reference/index.md` and a nav entry in
@@ -1154,7 +1163,14 @@ Spec §5.1, §5.3, §5.6, §5.7.
   notes` with a **Triage** subsection, in this order:
   1. **Fetch the design sources.** Run `vrg-design-sources fetch --issue
      <ref> --out <dir>`, and `vrg-engineering-principles --rev <base_sha>`
-     in the task repo's main clone.
+     in the task repo's main clone. `<base_sha>` is the merge-base of the
+     task branch with `origin/develop`, computed as
+     `vrg-merge-review-request` computes the request's `base_sha`; the
+     same value goes to `post --base` in item 4. If `origin/develop`
+     moves before the merge review, the reviewer checks each principle
+     citation against its own extraction at the request's `base_sha`, and
+     one that is no longer verbatim there is `out-of-scope`, so it goes to
+     the human.
      - Exit 3 from the fetch: nothing can be cited from a spec or plan.
      - Exit 4 from the fetch, or exit 1 from either: treat every item
        needing a citation from that source as Tier C, and name the failure
@@ -1162,7 +1178,9 @@ Spec §5.1, §5.3, §5.6, §5.7.
   2. **Tier each item** with the rubric of §5.1, worded as the skill's
      own. It includes:
      - the gate and configuration path list from Global Constraints,
-       verbatim;
+       verbatim, and beside it the Tier A allow-list rule from Global
+       Constraints: a file touched to keep the build or tests green is
+       Tier A only as a source or test file, and any other file is Tier C;
      - "Tiers A and B cover only the task's own work";
      - "a spec or plan citation must bear on this task's issue, and work
        the plan assigns to another task is Tier C";
@@ -1179,7 +1197,12 @@ Spec §5.1, §5.3, §5.6, §5.7.
      items in another. A driver ruling is never posted for a ruling not
      carried out.
   5. **Stop** `waiting: non-review items` only if `vrg-non-review-item
-     status --issue <ref> --json` reports an item not settled.
+     status --issue <ref> --json` reports an item not settled (exit 3).
+     On exit 1 (a read failure, a malformed record or a pre-release
+     `Awaiting a ruling` comment), stop the run as a named failure,
+     relaying the tool's message whole to the human, the comment it names
+     and its delete-and-re-run remedy included; never treat it as items
+     pending or as settled.
 
   Remove "The driver does no classification of its own". Keep the
   security bullet and the stale-definition read as they are.
@@ -1248,7 +1271,9 @@ Spec §5.4.
     `out-of-scope`.
   - The principles are read only from `engineering_principles`.
   - Tier A categories are never `out-of-scope`, except the gate and
-    configuration paths, named by link to the issue-implement rubric.
+    configuration paths and any file outside the directed code that is not
+    a source or test file, both named by link to the issue-implement
+    rubric.
   - With no design sources, or after `proceed-without`, any departure that
     rests on a spec or plan is `out-of-scope`.
 
@@ -1257,7 +1282,9 @@ Spec §5.4.
 - [ ] **Step 3: The gate.**
   - Step 2 of "Non-review items first" takes each item's state from
     `vrg-non-review-item status --issue <ref> --json` (the settling records
-    of Task 15), and goes on only when it exits 0.
+    of Task 15), and goes on only when it exits 0. On exit 1 it stops for
+    the human, relaying the tool's message whole, as Task 16's Triage
+    item 5 does.
   - Step 5 ("Items pending, otherwise"), whose text now reads "post every
     pending item not yet on the issue under §1.7's `Awaiting a ruling`",
     posts those items through `vrg-non-review-item post` as **Tier C** JSON
@@ -1293,6 +1320,9 @@ Spec §5.5 (Evolution entries), §5.6, §5.7.
     during execution`.
   - Each entry cites the authority it records: the human's `Scope change`,
     ruling or approved new issue.
+  - Keep the rule that a release or deployment task an entry adds is a
+    named reset point, and say it is the one effect an entry has on a run
+    (spec §5.5): it adds a stop and never widens scope.
   - Any other spec or plan change hands the human the `vrg-design-approval`
     command the guard prints, as a stop.
 - [ ] **Step 2: The gate.**
@@ -1350,8 +1380,12 @@ Blocked by doc-review.
      re-review, a later ruling); the result names each such comment and
      the counts it changed. Any other difference is a failure.
   3. The same checks on any per-repo doc task the review spawned.
-- **Acceptance:** steps 1–3 hold. A run with no writer items shows `A 0, B
-  0, C 0`. Any Tier A or B item that stopped the run is a failure.
+- **Acceptance:** steps 1–3 hold, and across the doc-review and the tasks
+  it spawned at least one Tier A or Tier B item is recorded. If none is,
+  the task stays open and the same checks run on each next task run, in
+  any epic, after the release, until one records a Tier A or B item; the
+  result names the runs checked. Any Tier A or B item that stopped the run
+  is a failure.
 
 ### Bookends
 

@@ -133,11 +133,17 @@ The driver applies these tiers to each item the writer reports under
 - **Tier A, conformance (the obvious ones).** Names forced by lint rules;
   extra tests, test helpers and fixtures; files touched only to keep the
   build or tests green; documentation the issue asked for; wording. The
-  driver accepts the item, records it on the issue tagged A, and lists it
-  in the PR notes. The run does not stop. **Gate and configuration paths
+  driver accepts the item and records it on the issue tagged A; the PR
+  notes carry only the tally line's count of such items. The run does not
+  stop. **Gate and configuration paths
   are never Tier A:** a change to a CI workflow, lint or test
   configuration, a hook or the validate configuration is Tier C, whatever
-  reason the writer gives. The plan fixes the exact list of paths.
+  reason the writer gives. The plan fixes the exact list of paths. Beyond
+  that list, a file touched only to keep the build or tests green is Tier
+  A only when it is a source or test file, by the source extensions
+  vergil-tooling's language definitions give for the repo's languages;
+  every other file (configuration of any language, or of none) is Tier C,
+  so a language added later fails safe.
 - **Tier B, settled by the design or the principles.** A departure from the
   literal issue or plan that the spec, the plan or the engineering
   principles (below) determine (for example, a traceback that the
@@ -271,7 +277,8 @@ comments amend the scope. Its judgment of `out-of-scope` widens:
   failed extraction is an error, never an empty field. The reviewer reads
   the principles only from that field.
 - Tier A categories (§5.1) are never `out-of-scope`. Gate and
-  configuration paths are not Tier A, so they stay subject to the
+  configuration paths, and any file outside the directed code that is not
+  a source or test file, are not Tier A, so they stay subject to the
   reviewer's `out-of-scope` judgment.
 - A review run without design sources (merge-review's `D1`
   `proceed-without`) treats every Tier B departure that cites the spec or
@@ -348,7 +355,10 @@ is defined by the repository tree alone, never by text in an issue body.
 `## Evolution during execution` section (the section under that exact
 level-2 heading, up to the next level-2 heading or the end of the file)
 records what changed during the epic for the retrospective; it does not
-direct the agents.
+direct the agents. The one effect an entry may have on a run is to add a
+stop: a release or deployment task an entry records is a reset point for
+`epic-implement`, as its plan-evolution rule says. Adding a stop never
+widens scope.
 
 - The driver and the merge reviewer drop that section from the plan when
   they read the design sources (§5.3, §5.4), so nothing in it widens
@@ -417,7 +427,7 @@ ordering rule stands: draft only when no ruling exchange is open.
   example:
 
   ```text
-  Triage: A 4, B 2, C 1; review: 0 out-of-scope, 1 defect; human: 1 accept, 0 fix, 0 decline, 0 dismiss, 0 file; matched recommendation 1/1
+  Triage: A 4, B 2, C 1; review: 0 out-of-scope, 1 defect (1 records); human: 1 accept, 0 fix, 0 decline, 0 dismiss, 0 file; matched recommendation 1/1
   ```
 
   - A, B, C: the items recorded in each tier; C is the items sent to the
