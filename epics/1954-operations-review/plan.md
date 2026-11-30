@@ -89,16 +89,17 @@ section numbers below (6.1, 6.3, …) are the spec's.
 |---|---|---|---|
 | vergil-tooling | `src/vergil_tooling/lib/ops_queue.py` | create: read, rows, flags, occurrences, triage parse, sort | 1a |
 | vergil-tooling | `tests/vergil_tooling/test_ops_queue.py` | create | 1a |
-| vergil-tooling | `src/vergil_tooling/lib/trust.py` | expose `created_at: str` on `TrustedHit` and `IssueContent` | 1a |
-| vergil-tooling | `tests/vergil_tooling/test_trust.py` | test the new `created_at` fields | 1a |
+| vergil-tooling | `src/vergil_tooling/lib/trust.py` | expose `created_at: str` on `IssueContent` | 1a |
+| vergil-tooling | `tests/vergil_tooling/test_trust.py` | test the new `created_at` field | 1a |
 | vergil-tooling | `tests/vergil_tooling/test_vrg_issue_read.py` | test that `vrg-issue-read --json` serialises `created_at` | 1a |
-| vergil-tooling | every other test file that constructs `IssueContent` or `TrustedHit` (about a dozen; find them with `vrg-git grep`) | pass `created_at` | 1a |
+| vergil-tooling | every other test file that constructs `IssueContent` (find them with `vrg-git grep`) | pass `created_at` | 1a |
 | vergil-tooling | `src/vergil_tooling/lib/ops_report.py` | make `EDITED_SKIPS` public | 1a |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_queue.py` | add the `operations` view: scope, text, JSON, exit codes, module docs | 1b |
 | vergil-tooling | `tests/vergil_tooling/test_vrg_queue.py` | add the view's tests | 1b |
 | vergil-tooling | `docs/site/docs/reference/cli-tools-overview.md` | name the new view | 1b |
 | vergil-claude-plugin | `skills/epic-review/SKILL.md` | the operations mode | 3a |
-| vergil-claude-plugin | `skills/hoshin/references/daily.md` | the chōrei's open queue and hand-off | 3b |
+| vergil-claude-plugin | `skills/hoshin/references/daily.md` | the chōrei's open queue, fleet coverage and hand-off | 3b |
+| vergil-claude-plugin | `skills/hoshin/references/logbook.md` | allow a check partly switched to its tool, and a brief linking the merged reference file before a release | 3b |
 | docs | `docs/site/docs/management/operations-review.md` | create: the method page | 4 |
 | docs | `docs/site/mkdocs.yml`, `docs/site/docs/management/index.md`, `docs/site/docs/management/hoshin-kanri.md` | nav entry and links | 4 |
 
@@ -122,9 +123,11 @@ section numbers below (6.1, 6.3, …) are the spec's.
   directly and neither is useful alone; both are code tasks in one repo with
   no task between them.
 
-**Security advisories.** GHSA-5fcc-2g9f-74hq is fixed by task 3a,
-GHSA-2fhg-mjwq-9rvq by task 1a, and GHSA-4g46-pxc8-xc4q by task V1;
-`file-tasks` retargets each from the planning issue to its task.
+**Security advisories.** GHSA-5fcc-2g9f-74hq and GHSA-99rg-3q38-3h9j are
+fixed by task 3a; GHSA-2fhg-mjwq-9rvq, GHSA-xpmq-3vqr-q6r7 and
+GHSA-j28w-hhmc-9cg5 by task 1a; and GHSA-4g46-pxc8-xc4q by task V1, whose
+own procedure it concerns. `file-tasks` retargets each from the planning
+issue to its task.
 
 **No fixture runs.** The epic changes no language support, container image,
 shared CI workflow or release tooling.
@@ -160,7 +163,7 @@ the reusable operations session afterwards.
 **Interfaces:**
 
 - Consumes: `trust.search_items`, `trust.read_issue`, `trust.Role`,
-  `trust.Skipped`, `trust.TrustedHit.created_at` and
+  `trust.Skipped`, `trust.report_skipped` and
   `trust.IssueContent.created_at` (added by this task: expose the
   `_Content.created_at` the trust layer already reads, as an ISO 8601
   `str` like `TrustedComment.at`, a required field with no default;
@@ -176,15 +179,16 @@ the reusable operations session afterwards.
   - `@dataclass(frozen=True) class Triage: day: date; at: datetime; outcome: TriageOutcome; fix_task: IssueRef | None`
     (`day` from the `ops-triage:` line, `at` the comment's time from
     `TrustedComment.at`)
-  - `@dataclass(frozen=True) class OpsRow: org: str; ref: IssueRef; job: str; state: Literal["failing", "recovered"]; failures: int; cancels: int; recoveries: int; first_report: datetime; latest_report: datetime; run_url: str; triage: Triage | None; occurrences: int`
-  - `FlagKind = Literal["not App-filed", "edited", "duplicate", "unlinked", "untrusted", "no operations epic", "more than one operations epic", "not read"]`
+  - `@dataclass(frozen=True) class OpsRow: org: str; ref: IssueRef; job: str; state: Literal["failing", "recovered"]; failures: int; cancels: int; recoveries: int; first_report: datetime; latest_report: datetime; run_url: str; triage: Triage | None; occurrences: int; occurrences_skipped: int`
+  - `@dataclass(frozen=True) class OtherItem: org: str; ref: IssueRef; title: str; created_at: datetime`
+  - `FlagKind = Literal["edited", "duplicate", "unlinked", "untrusted", "no operations epic", "more than one operations epic", "not read"]`
   - `@dataclass(frozen=True) class OpsFlag: kind: FlagKind; org: str; ref: IssueRef | None; related: IssueRef | None; error: str | None`
     (`related` is the receiver for `duplicate`, and `None` for every other
     kind)
   - `@dataclass(frozen=True) class OrgStatus: org: str; read: bool; error: str | None; open_count: int; epic: IssueRef | None; weekly_check: date | None`
     (`epic` the org's operations epic when exactly one is found, else
     `None`; `weekly_check` from the latest weekly-check marker on it, below)
-  - `@dataclass(frozen=True) class OpsQueue: rows: tuple[OpsRow, ...]; flags: tuple[OpsFlag, ...]; orgs: tuple[OrgStatus, ...]`
+  - `@dataclass(frozen=True) class OpsQueue: rows: tuple[OpsRow, ...]; others: tuple[OtherItem, ...]; flags: tuple[OpsFlag, ...]; orgs: tuple[OrgStatus, ...]`
   - `parse_latest_triage(comments: Sequence[trust.TrustedComment]) -> Triage | None`
   - `job_of(title: str) -> tuple[str, str] | None` (repo name, job) from
     `ops: <repo> / <job> failing`
@@ -199,8 +203,8 @@ Decisions the implementer cannot make alone:
   labelled `epic` + `operations` whose title starts with
   `epics.OPERATIONS.title_prefix`. Zero gives `no operations epic`, more than
   one `more than one operations epic`; in either case the org's open
-  App-filed issues are still listed, and no `unlinked` or `not App-filed`
-  flag is computed for it, and `epic` and `weekly_check` are `None`.
+  App-filed issues are still listed, no `unlinked` flag and no other item
+  is computed for it, and `epic` and `weekly_check` are `None`.
 - **Weekly-check marker:** `trust.read_issue` on the operations epic with
   `roles={AGENTS}`; the latest `AGENTS` comment whose whole body is one line
   matching `^ops-weekly-check: (\d{4}-\d{2}-\d{2})$` gives `weekly_check`.
@@ -212,15 +216,20 @@ Decisions the implementer cannot make alone:
   `edited`. A hit whose `body_role` is `AUTOMATION` but whose title does not
   parse with `job_of` is a `not read` flag on the item (error `title does not
   parse`), whether or not it is under the epic, and gives no row; it counts
-  as App-filed, so it is never `not App-filed` or `unlinked`. Every other
+  as App-filed, so it is never an other item or `unlinked`. Every other
   skipped record of that search is an `untrusted` flag naming its ref, with
   `error` the skip's kind and cause; nothing else is read from it. The
   command prints all of the search's skipped records on stderr with
   `trust.report_skipped`, metadata only, so `--json` and stderr agree.
-- **`not App-filed`:** an **open** child of the epic (from
-  `epic_chain.chain_child_states`, closed children left out) in neither the
-  trusted set nor the edited set. **`unlinked`:** a trusted hit not among the
-  epic's children.
+- **Other items:** an **open** child of the epic (from
+  `epic_chain.chain_child_states`, closed children left out) in none of the
+  trusted, edited, `untrusted` or `not read` sets of the App-filed search; an
+  epic child in the `untrusted` set stays only `untrusted`. Each is read with
+  `trust.read_issue(repo, number)` under its default trusted roles, for its
+  title and `IssueContent.created_at`; a body the trust layer does not trust
+  gives an `untrusted` flag, and a failed read a `not read` flag on the item,
+  never an other item. Other items are ordered oldest first and raise no
+  flag. **`unlinked`:** a trusted hit not among the epic's children.
 - **`duplicate`:** within the trusted set only, more than one issue with the
   same `(repo, title)`; flag each issue but the oldest (lowest number), with
   `related` the oldest. An edited issue is never in this set.
@@ -250,7 +259,9 @@ Decisions the implementer cannot make alone:
   where `repo` is `owner/name`, taken from the row's `ref` (never the bare
   name `job_of` gives), as `ops_report._search` builds it,
   with `since = now - 30 days`; count hits with the exact title and
-  `body_role` `AUTOMATION`.
+  `body_role` `AUTOMATION`. The search's skipped records are printed on
+  stderr with `trust.report_skipped`, metadata only, and their number is the
+  row's `occurrences_skipped`; none is counted in `occurrences`.
 - **Failures:** `ops_queue.READ_ERRORS` is the tuple of exceptions one org's
   read can raise, defined for this view on its own terms:
   `github.GitHubAPIError`, `trust.TrustReadError`,
@@ -267,14 +278,14 @@ Decisions the implementer cannot make alone:
   epic's children, the weekly-check marker read) sets `read=False`. Either way the view exits 1.
   `github.MissingGitHubTokenError`
   is re-raised.
-- **`open_count`:** the org's open ops-labelled issues the view saw: every
-  row, plus each item flagged `not read`, `edited` or `untrusted`. A
-  `duplicate` issue is already a row; a `not App-filed` child is not counted.
+- **`open_count`:** the org's open items the view saw: every row, every
+  other item, plus each item flagged `not read`, `edited` or `untrusted`. A
+  `duplicate` issue is already a row.
 - **Order (`sort_rows`):** `failing` before `recovered`; within each,
   `latest_report` descending; then `first_report` ascending.
 
 - [ ] **Step 1: Write the failing tests.** In `test_trust.py`:
-  - `test_trusted_hit_and_issue_content_carry_created_at`: both carry the
+  - `test_issue_content_carries_created_at`: `IssueContent` carries the
     issue's `createdAt` as its ISO 8601 string.
 
   In `test_vrg_issue_read.py`:
@@ -305,13 +316,20 @@ Decisions the implementer cannot make alone:
   - `test_edited_issue_not_in_duplicate_set`: edited `#5` (body-edit skip)
     and trusted `#9` for the same job give one `edited` flag on `#5` with
     `related` `None`, no `duplicate`, and no read of `#5`.
-  - `test_not_app_filed_and_unlinked`: an open epic child absent from both
-    sets is `not App-filed`; a closed epic child absent from both sets is
-    not flagged; a trusted hit not under the epic is `unlinked`.
+  - `test_other_items_and_unlinked`: an open epic child in none of the
+    App-filed search's sets is an other item with its title and
+    `created_at`, and no flag; a closed one is not listed; an epic child in
+    the `untrusted` set gives only its `untrusted` flag, no other item; a
+    trusted hit not under the epic is `unlinked`.
+  - `test_other_item_untrusted_body`: an other item whose body the trust
+    layer does not trust gives an `untrusted` flag and no other item.
   - `test_unparsed_app_title_is_not_read`: an `AUTOMATION` hit whose title
     `job_of` cannot parse gives a `not read` flag on the item and no row,
-    both when it is an epic child (no `not App-filed` flag) and when it is
-    not (no `unlinked` flag).
+    both when it is an epic child (no other item) and when it is not (no
+    `unlinked` flag).
+  - `test_occurrence_skips_reported`: a skipped record in an occurrence
+    search is printed on stderr, counted in `occurrences_skipped`, and not
+    counted in `occurrences`.
   - `test_other_skips_are_untrusted`: a skipped record that is not in
     `EDITED_SKIPS` (an issue whose body author is not the App) gives one
     `untrusted` flag with its ref and its kind and cause in `error`, no row,
@@ -339,7 +357,7 @@ Decisions the implementer cannot make alone:
     flag naming that issue, rows for the other two, and the org's
     `OrgStatus` `read=True` with `open_count` 3.
   - `test_open_count_sets`: two rows, one `not read` item, one `edited` and
-    one `untrusted` issue and one `not App-filed` child give `open_count` 5.
+    one `untrusted` issue and one other item give `open_count` 6.
   - `test_weekly_marker_read_failure_is_not_read`: `read_issue` on the
     operations epic raising `TrustReadError` gives the org `read=False` with
     the error and a `not read` flag, never `weekly_check` `None` on a read
@@ -349,7 +367,7 @@ Decisions the implementer cannot make alone:
   tests/vergil_tooling/test_trust.py tests/vergil_tooling/test_vrg_issue_read.py -q`:
   fails on the missing module and fields.
 - [ ] **Step 3: Implement `ops_queue.py`** with the interfaces and decisions
-  above, add the `created_at` fields in `trust.py` and pass a real value at
+  above, add the `created_at` field to `IssueContent` in `trust.py` and pass a real value at
   every existing construction (tests included, never a default), and make
   `EDITED_SKIPS` public in `ops_report.py`.
 - [ ] **Step 4: Run them and see them pass.**
@@ -392,7 +410,9 @@ Decisions the implementer cannot make alone:
               "triage": {"date": "2026-11-29", "at": "2026-11-29T09:12:00Z",
                          "outcome": "fix-task",
                          "fix_task": {"owner": "…", "repo": "…", "number": 42}},
-              "occurrences": 2}]
+              "occurrences": 2, "occurrences_skipped": 0}],
+    "others": [{"org": "…", "ref": {…}, "title": "…",
+                "created_at": "2026-11-20T10:00:00Z"}]
   }
   ```
 
@@ -411,11 +431,13 @@ Decisions:
   with it, as for the other non-planning views. It is dispatched before
   `main` calls `github.current_repo()`, which it never calls: its default
   scope needs no current repo, so it runs outside a git checkout.
-- Scope: with no `--repo`, every org of `vergil_orgs`; with `--repo`, that
-  repo's owner only. Each org is read inside `github.target_org(org)`.
+- Scope: the trusted-authors configuration is loaded and validated before
+  the scope is resolved, on both paths, and passed to `read_operations` as
+  `authors`. With no `--repo`, every org of `vergil_orgs`; with `--repo`,
+  that repo's owner only. Each org is read inside `github.target_org(org)`.
 - Text output: the flags first, one line each, then one table of rows in
-  `sort_rows` order, then a line per org with no open ops issues
-  (`<org>: no open ops issues`) or not read (`<org>: not read: <error>`).
+  `sort_rows` order, then the other items, then a line per org with no open
+  items (`<org>: no open items`) or not read (`<org>: not read: <error>`).
 - `--json` is printed on every exit once the scope is resolved, 1 included.
   A usage error, a trusted-authors configuration error or a missing token
   before that exits 1 with no JSON, as the other views do.
@@ -435,7 +457,8 @@ Decisions:
   - `test_operations_json_printed_on_exit_1`: stdout parses as JSON and holds
     the read org's rows and the `not read` org.
   - `test_operations_no_json_before_scope`: a missing trusted-authors
-    configuration exits 1 with empty stdout and the error on stderr.
+    configuration exits 1 with empty stdout and the error on stderr, both
+    with no `--repo` and with `--repo vergil-project/docs`.
   - `test_operations_repo_narrows_to_owner`: `--repo vergil-project/docs`
     calls `read_operations(["vergil-project"], …)`.
   - `test_operations_default_scope_is_vergil_orgs`.
@@ -514,7 +537,7 @@ Changes:
   exit 1 with empty stdout shows the count as "not read" with stderr.
 - **Refusals:** the not-an-epic line names operations too.
 - **A new `## Operations mode` section,** with the steps of spec 6.3 as
-  written: Collect (flags, then the table; exit 2 is flags, exit 1 is `not
+  written: Collect (flags, then the table, then the other items; exit 2 is flags, exit 1 is `not
   read` orgs reported as not read, the rest reviewed, and an item's `not
   read` flag handed to the human while its org's other rows are reviewed as
   usual; an exit 1 with empty
@@ -532,23 +555,36 @@ Changes:
   org's `epic` in the JSON, which links an issue with no parent and
   re-parents one under another epic; `edited`, `untrusted` and the rest handed to the
   human, the review reading and changing nothing about them);
+  other-item outcomes (**watch**, **work it**, **close** as completed or as
+  not planned with a comment, or **move** to another epic with
+  `vrg-epic-move`; no triage and no triage comment);
   Record (a triage comment only on each item triaged in this review, and on
   an already-triaged item whose outcome the human changed; an item shown
   with its recorded outcome and kept gets none; each written to a temp file
   and posted with `vrg-gh issue comment … --body-file`; **close** as
-  completed, **close as duplicate** as not planned; fix tasks filed with
-  `vrg-issue-create --epic adhoc --repo <job's repo>` after the human
-  approves the text); the weekly check (run for each read org whose `epic`
+  completed, **close as duplicate** as not planned; a fix task filed with
+  `vrg-issue-create --epic adhoc --repo <job's repo>` once the human
+  approves its text, and only then its `fix-task` triage comment naming
+  it; if approval is withheld or the filing fails, no `fix-task` comment is
+  posted, and the item is reported and left for the next review); the
+  weekly check (run for each read org whose `epic`
   is not `null` and whose `weekly_check` is `null` or falls before the
   current ISO week's Monday; it raises that org's rows whose `age_days` is
   above 7 and those whose `occurrences` is above 1, each decided with the
   usual item outcomes in the same confirmation; once it is done, post a comment whose whole
   body is `ops-weekly-check: <YYYY-MM-DD>` on the epic the org's `epic`
   names, so later reviews that week skip it; an org whose `epic` is `null`
-  carries an epic-count flag and is skipped, which the tallies say);
+  carries an epic-count flag and is skipped, which the tallies say; the
+  check sees only open ops issues, so a job that failed and recovered with
+  no issue open is not raised, and the section says so);
   tallies.
-- **The log-text rule** of §7, stated in the Triage and Record steps and
-  applied to the work-it opener and fix-task text.
+- **The public-text rules** of §7, stated in the Triage and Record steps and
+  applied to the triage comment, the fix task's title and body and the
+  work-it opener: log text and environment values are never quoted, and a
+  failure the triage finds security-related is handled as hoshin's
+  `references/security.md` prescribes, its security record created first
+  when none exists, then named in public text only as one, with that
+  record's neutral ref.
 
 - [ ] **Step 1:** make the changes above.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
@@ -556,28 +592,38 @@ Changes:
 
 ### Task 3b: the `hoshin` chōrei reads the open queue from `vrg-queue operations`
 
-**Files:** Modify `skills/hoshin/references/daily.md`.
+**Files:** Modify `skills/hoshin/references/daily.md` and
+`skills/hoshin/references/logbook.md`.
 
 Changes:
 
 - **Check: Failed and cancelled runs, output 3 (Open queue):** from
   `vrg-queue operations --json`: the count, then each row's ref, job and
-  state; the view's flags listed plainly, never as clean, in place of the
+  state, then each other item's ref; the view's flags listed plainly, never as clean, in place of the
   check's own flag list for the open queue. A `not read` org is named as
   **not read** with its error; an exit 1 with empty stdout reports the
   whole open queue as **not read**, with stderr.
+- **Fleet coverage:** the check compares the orgs of the logbook's
+  `fleet.md` with the JSON's `orgs` and names each fleet org that is not
+  among them as **not covered** in the Open queue output, never as empty.
 - **Tool:** replace the per-org epic search, `vrg-epic-audit` and the
   open-queue search with `vrg-queue operations --json`. Keep the window
   searches (Opened, Reported), the per-issue reads they need, and the
   run-history backstop unchanged. The check's `Tool:` field then reads:
   `vrg-queue operations --json` for the Open queue; `none yet` for Opened,
   Reported and Not reported, followed by their remaining queries.
-- **Brief:** the check is a changed `Tool: none yet` check, so under
-  `logbook.md`'s brief rule this task posts the check's refreshed brief, as
+- **`logbook.md`, the check format and its brief rules:** a check's `Tool:`
+  field may name a tool for the outputs it covers and stay `none yet`,
+  with the remaining queries, for the rest; the ad hoc queries are removed
+  only for the outputs the tool covers. A brief posted by a plugin PR
+  before a release exists links the reference file at the PR's merge
+  commit; otherwise it links the release tag.
+- **Brief:** the check is a changed `Tool: none yet` check, so under the
+  amended brief rule this task posts the check's refreshed brief, as
   merged, as a comment on the planning issue the check names
-  (vergil-project/.github#1317), naming the brief it replaces. The task
-  closes when its PR merges, before any plugin release exists, so the brief
-  links `daily.md` at the PR's merge commit rather than at a release tag.
+  (vergil-project/.github#1317), naming the brief it replaces and linking
+  `daily.md` at the PR's merge commit, since the task closes before any
+  plugin release exists.
 - **Chōrei checklist step 6:** open ops issues are not decided here; they
   are handed to the operations review. Everything else, the Not reported
   failures included, is still decided here.
@@ -601,9 +647,11 @@ management/operations-review.md` after `Hoshin kanri`),
 
 The page covers spec 6.5: when (every working morning after `hoshin start`,
 in a reusable operations session; on demand; the weekly check in the first
-review of each week, recorded by a marker on each org's operations epic); what, in order (flags, failing, recovered); what to
-decide for each item and flag, and what each outcome means, as task 3a's
-skill states them; what the review does not cover (failures outside the
+review of each week, recorded by a marker on each org's operations epic,
+and seeing only open ops issues); what, in order (flags, failing,
+recovered, other items); what to decide for each item and flag, and what
+each outcome means, as task 3a's skill states them, with its public-text
+rules for log content and security-related failures; what the review does not cover (failures outside the
 operations queue, which the chōrei handles); what happens after (working an
 item in its own session, closing the ops issue by hand once dealt with).
 

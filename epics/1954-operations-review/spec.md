@@ -71,10 +71,11 @@ until patterns there justify tooling of their own.
 - Closing ops issues automatically. An ops issue is still closed by hand.
 - Changing how jobs report (`vrg-ops-report`), or extending reporting to
   more jobs.
-- Supporting ops issues filed by hand. Every ops issue is filed by a tool;
-  if a human ever needs to file one, that is a tool of its own, outside this
-  epic. An ops issue the automation App did not file is a bug, and the view
-  reports it as one.
+- Rows, triage or a state for operational items that `vrg-ops-report` did
+  not file. An item placed under the operations epic by another route
+  (`vrg-intake-route … one-off --epic operations`, `vrg-issue-create --epic
+  operations`) has no job or report history; the view lists it as an other
+  item (6.1), and the review decides it like ordinary work.
 - Moving the chōrei's decisions on failures outside the operations queue
   into the operations review.
 - Changing the chōrei's other checks, or the window-based parts of its
@@ -137,8 +138,15 @@ Read-only.
   reports, the first and latest report dates, age, the latest report's run
   link, the latest triage comment's date, time, outcome and fix-task ref
   (6.2), or none, and the job's occurrence count (below).
-- **Per org:** its read status, its count of open ops issues, and the date
-  of the latest weekly-check marker on its operations epic (6.3), or none.
+- **Other items.** Each open child of the operations epic that is neither an
+  App-filed ops issue nor a record the trust layer skipped: an operational
+  item placed there by another route. It is read through the trust layer and
+  listed after the table, oldest first, with its org, ref, title and opening
+  date. It has no job, state, triage or occurrence count, and it is not a
+  flag.
+- **Per org:** its read status, its count of open items (rows, other items
+  and flagged issues), and the date of the latest weekly-check marker on its
+  operations epic (6.3), or none.
 - **Occurrence count, per job.** The number of App-filed ops issues for the
   same job (the same title), open or closed, opened in the last 30 days,
   leaving out any closed as not planned. A job whose issue is closed once it
@@ -147,17 +155,16 @@ Read-only.
   issue. Duplicates are closed as not planned, both the ones `vrg-ops-report`
   closes when two runs of a job fail at once and the ones the review closes
   (6.3), so one failure is never counted twice; a real failure is never
-  closed as not planned.
+  closed as not planned. Every record the trust layer skips from an
+  occurrence search is reported, as metadata only, and the row gives how
+  many records its count left out.
 - **Order:** `failing` before `recovered`; within each, latest report first;
   then oldest first.
 - **Flags.** Listed ahead of the table, never as clean, each naming the
   issue or org it concerns:
-  - `not App-filed`: an open child of the operations epic that the org's
-    automation App did not file. Ops issues are filed only by tools, so this
-    is a bug, highlighted as one.
   - `edited`: an App-filed ops issue that the trust layer skipped because
     another identity edited its body or renamed it. The view tells it apart
-    from `not App-filed` from the trust layer's skip report. An issue that
+    from the other skipped records by the trust layer's skip report. An issue that
     fails the trust check is reported as a problem and skipped: the view
     reads nothing more from it and infers nothing from its untrusted title
     or body, such as a newer issue it might relate to.
@@ -170,11 +177,12 @@ Read-only.
     operations epic.
   - `untrusted`: any other record the trust layer skipped from the view's
     search for ops issues. The view reports every such record, as metadata
-    only (its ref, kind and cause), and reads nothing more from it.
+    only (its ref, kind and cause), and reads nothing more from it. An
+    epic child the trust layer skipped is `untrusted`, never an other item.
   - `no operations epic` or `more than one operations epic`, for an org.
   - `not read`: an org, or an item, that could not be read, with the error.
 
-  An org with no open ops issues says so.
+  An org with no open items says so.
 - **Exit codes.** 0 when every org was read and nothing is flagged; a
   distinct non-zero code when every org was read and the listing carries
   flags (as `vrg-queue`'s exit 2 does for sizing errors); 1 when an org or
@@ -222,7 +230,7 @@ and deferred.
   named beside the count, never counted as empty, and does not stop the
   menu.
 - **Collect.** `vrg-queue operations --json`, presented as its flags, then
-  one table in the view's order. Its exit codes are handled as 6.1 defines:
+  one table in the view's order, then the other items. Its exit codes are handled as 6.1 defines:
   flags are shown and the review goes on; an org or item marked `not read`
   is reported as not read, never as empty, and the orgs that were read are
   reviewed as usual.
@@ -235,7 +243,10 @@ and deferred.
   by design; deeper diagnosis is not done here. A failing item already
   triaged, with no newer report, is not triaged again: it is shown with its
   recorded outcome and any fix-task ref, and the human may keep or change
-  that outcome in the confirmation.
+  that outcome in the confirmation. A failure the triage finds
+  security-related is handled as hoshin's security procedure prescribes,
+  its security record created first when none exists, and is named in
+  public text only as one, with that record's neutral ref (7).
 - **One confirmation for the whole table.** The queue is small and the table
   is the point, so the mode does not batch by four. The human confirms or
   redirects every item in one reply.
@@ -254,14 +265,21 @@ and deferred.
   - `unlinked`: **place** it under its org's operations epic with
     `vrg-epic-move`, which links an issue with no parent and re-parents one
     that has a parent.
-  - `edited`, `untrusted`, `not App-filed`, `no operations epic`, `more than
-    one operations epic` and `not read`: **hand to the human**. The review names
+  - `edited`, `untrusted`, `no operations epic`, `more than one operations
+    epic` and `not read`: **hand to the human**. The review names
     each and changes nothing. An `edited` issue is dealt with outside the
     review, by letting the App file a fresh ops issue or by recreating it.
+- **Outcomes for other items,** decided in the same confirmation: **watch**,
+  **work it**, **close** (as completed or as not planned, with a comment),
+  or **move** it to another epic with `vrg-epic-move`. Other items are not
+  triaged and get no triage comment.
 - **Record.** After the confirmation, each item triaged in this review, and
   each already-triaged item whose outcome the human changed, gets a triage
   comment (6.2); an item kept at its recorded outcome gets none. The closes,
-  links and filings are applied.
+  links, moves and filings are applied. A fix task is filed before its
+  triage comment, which names it; if the human withholds approval of its
+  text or the filing fails, no `fix-task` comment is posted, and the item is
+  reported and left for the next review.
 - **Weekly check.** The first review on or after Monday of an ISO week also
   looks at items open for more than a week and at jobs whose occurrence
   count (6.1) is above one, and raises them for a decision. The skill runs
@@ -270,7 +288,9 @@ and deferred.
   marker comment on that org's operations epic, `ops-weekly-check:
   <YYYY-MM-DD>` alone, as the user agent, so later reviews that week skip
   it. It needs no state beyond GitHub, and a week whose Monday has no review
-  still gets it.
+  still gets it. It sees only open ops issues: a job that failed and
+  recovered with no issue open is not raised, since each new failure opens
+  a fresh issue that the daily review sees with its occurrence count.
 - **Tallies:** closed · watched · worked · fix tasks filed · flags resolved ·
   flags handed to the human.
 
@@ -289,6 +309,15 @@ operations queue, the "Not reported" failures included. The check's Opened,
 Reported and Not reported outputs, and its run-history backstop, are
 unchanged.
 
+The view covers the configured orgs, while the chōrei covers the fleet, every
+org in the logbook's `fleet.md`. The chōrei compares the two and names each
+fleet org outside the view's scope as **not covered**, never as empty.
+
+The change follows `logbook.md`'s rule for a changed `Tool: none yet` check,
+which this epic amends: a check may name its tool for the outputs the tool
+covers and stay `none yet` for the rest, and a brief posted before a plugin
+release exists links the reference file at the merge commit.
+
 ### 6.5 docs: the method page
 
 A page in the docs repo's Management section
@@ -297,11 +326,13 @@ operations review. It sets out:
 
 - **When:** every working morning after `hoshin start`, in a reusable
   session kept for operations; on demand, when a failure needs attention;
-  with the weekly check in the first review of each week.
+  with the weekly check in the first review of each week, and what it does
+  not see.
 - **What, in order:** the flags first, then the failing items, then the
-  recovered ones.
+  recovered ones, then the other items.
 - **What to decide for each item and each flag**, and what each outcome
-  means.
+  means, with the public-text rules for security-related failures and log
+  content (7).
 - **What the review does not cover:** failures outside the operations queue,
   which the chōrei handles.
 - **What happens after:** working an item in its own session, and closing
