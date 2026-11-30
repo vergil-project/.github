@@ -110,8 +110,8 @@ section numbers below (6.1, 6.3, …) are the spec's.
 | 1b | `vrg-queue operations` view | vergil-tooling | code | G1 | 1a |
 | D1 | Deploy: the vergil-tooling release that ships `vrg-queue operations` | vergil-tooling | deployment | - | 1a, 1b |
 | V1 | Validate: `vrg-queue operations` against the live fleet | vergil-tooling | validation | - | D1 |
-| 3a | `epic-review operations` mode | vergil-claude-plugin | code | - | D1 |
-| 3b | `hoshin` chōrei reads the open queue from `vrg-queue operations` | vergil-claude-plugin | code | - | D1, 3a |
+| 3a | `epic-review operations` mode | vergil-claude-plugin | code | - | D1, V1 |
+| 3b | `hoshin` chōrei reads the open queue from `vrg-queue operations` | vergil-claude-plugin | code | - | D1, V1, 3a |
 | 4 | Method page: the daily operations review | docs | code | - | 3a |
 | doc-review | Documentation review: operations-review | vergil-tooling | doc review | - | 1b, 3a, 3b, 4 |
 | retrospective | Retrospective: operations-review | .github | retrospective | - | doc-review, V1 |
@@ -122,9 +122,9 @@ section numbers below (6.1, 6.3, …) are the spec's.
   directly and neither is useful alone; both are code tasks in one repo with
   no task between them.
 
-**Security advisories.** GHSA-5fcc-2g9f-74hq is fixed by task 3a, and
-GHSA-2fhg-mjwq-9rvq by task 1a; `file-tasks` retargets each from the planning
-issue to its task.
+**Security advisories.** GHSA-5fcc-2g9f-74hq is fixed by task 3a,
+GHSA-2fhg-mjwq-9rvq by task 1a, and GHSA-4g46-pxc8-xc4q by task V1;
+`file-tasks` retargets each from the planning issue to its task.
 
 **No fixture runs.** The epic changes no language support, container image,
 shared CI workflow or release tooling.
@@ -140,7 +140,8 @@ shared CI workflow or release tooling.
    vrg-release
    ```
 
-   D1 then checks the release records, and V1, 3a and 3b become runnable.
+   D1 then checks the release records and V1 becomes runnable. 3a and 3b
+   wait for V1, so no skill switches to the view before it is checked live.
 
 This is the only planned stop. The vergil-claude-plugin release that ships
 3a and 3b is needed by no later task of this epic, so it is not a reset
@@ -187,8 +188,8 @@ the reusable operations session afterwards.
   - `parse_latest_triage(comments: Sequence[trust.TrustedComment]) -> Triage | None`
   - `job_of(title: str) -> tuple[str, str] | None` (repo name, job) from
     `ops: <repo> / <job> failing`
-  - `occurrence_query(repo: str, title: str, *, since: date) -> str`
-  - `read_org(org: str, *, now: datetime, authors: TrustedAuthors | None = None) -> tuple[list[OpsRow], list[OpsFlag]]`
+  - `occurrence_query(repo: str, title: str, *, since: date) -> str` (`repo`
+    is `owner/name`)
   - `read_operations(orgs: Sequence[str], *, now: datetime, authors: TrustedAuthors | None = None) -> OpsQueue`
   - `sort_rows(rows: Iterable[OpsRow]) -> list[OpsRow]`
 
@@ -239,6 +240,8 @@ Decisions the implementer cannot make alone:
 - **Occurrence count:** one search per distinct `(repo, title)` among the
   org's rows: `occurrence_query` returns
   `repo:<repo> label:ops-report in:title "<title>" created:>=<since> -reason:"not planned"`,
+  where `repo` is `owner/name`, taken from the row's `ref` (never the bare
+  name `job_of` gives), as `ops_report._search` builds it,
   with `since = now - 30 days`; count hits with the exact title and
   `body_role` `AUTOMATION`.
 - **Failures:** `ops_queue.READ_ERRORS` is the tuple of exceptions one org's
@@ -250,8 +253,12 @@ Decisions the implementer cannot make alone:
   `epics.EpicRefusalError` (which covers `epic_chain.ChainDriftError`). The
   library never imports the command. In
   `read_operations`, any of them raised for one org gives `OrgStatus(read=False, error=str(exc))` and a `not read`
-  flag; an item whose `read_issue` fails gives a `not read` flag naming the
-  item, and the org's status is `read=False`. `github.MissingGitHubTokenError`
+  flag. An item whose `read_issue` fails gives a `not read` flag naming the
+  item and no row for it, but the org's status stays `read=True`: its other
+  rows and its `open_count` (which counts the item) stay valid, and only a
+  failure of the org-level reads (the epic search, the App-filed search, the
+  epic's children) sets `read=False`. Either way the view exits 1.
+  `github.MissingGitHubTokenError`
   is re-raised.
 - **Order (`sort_rows`):** `failing` before `recovered`; within each,
   `latest_report` descending; then `first_report` ascending.
@@ -279,8 +286,10 @@ Decisions the implementer cannot make alone:
   - `test_job_of_parses_report_title`: `"ops: vergil-tooling / nightly
     failing"` gives `("vergil-tooling", "nightly")`; `"something else"` gives
     `None`.
-  - `test_occurrence_query_excludes_not_planned`: the query string equals the
-    form above for `since=date(2026, 11, 1)`.
+  - `test_occurrence_query_excludes_not_planned`: `occurrence_query(
+    "vergil-project/vergil-tooling", "ops: vergil-tooling / nightly failing",
+    since=date(2026, 11, 1))` equals the form above, with the qualifier
+    `repo:vergil-project/vergil-tooling`.
   - `test_duplicate_names_oldest_trusted`: two trusted issues `#5` and `#9`
     for one job give one `duplicate` flag on `#9` with `related` `#5`.
   - `test_edited_issue_not_in_duplicate_set`: edited `#5` (body-edit skip)
@@ -306,6 +315,10 @@ Decisions the implementer cannot make alone:
     raises it; org A's rows are returned and B's `OrgStatus` is `read=False`
     with the error, plus a `not read` flag. `MissingGitHubTokenError` is
     re-raised.
+  - `test_item_read_failure_keeps_org_read`: in an org with three trusted
+    issues, `read_issue` raising `TrustReadError` for one gives a `not read`
+    flag naming that issue, rows for the other two, and the org's
+    `OrgStatus` `read=True` with `open_count` 3.
 - [ ] **Step 2: Run them and see them fail.**
   `vrg-container-run -- pytest tests/vergil_tooling/test_ops_queue.py
   tests/vergil_tooling/test_trust.py tests/vergil_tooling/test_vrg_issue_read.py -q`:
@@ -383,7 +396,9 @@ Decisions:
   - `test_operations_json_row_fields`: the JSON object matches the shape
     above field for field.
   - `test_operations_exit_0_clean`, `test_operations_exit_2_flags`,
-    `test_operations_exit_1_not_read` (1 also when flags exist).
+    `test_operations_exit_1_not_read` (1 also when flags exist, and when the
+    only failure is an item's `not read` flag in an org whose status is
+    `read`).
   - `test_operations_json_printed_on_exit_1`: stdout parses as JSON and holds
     the read org's rows and the `not read` org.
   - `test_operations_no_json_before_scope`: a missing trusted-authors
@@ -430,9 +445,9 @@ Decisions:
      `edited` flags with the skipped-item lines the same command prints on
      stderr for an `edit` of `body` or an `event` on `title`.
   3. Pick one job with an issue closed as not planned in the last 30 days, if
-     any (`vrg-gh issue list --repo <repo> --state closed --label ops-report
-     --json number,title,stateReason,createdAt`), and check its row's
-     `occurrences` leaves it out.
+     any, found through the trust layer with
+     `vrg-issue-read --owner <org> --state closed --roles automation --json --search 'label:ops-report reason:"not planned" created:>=<since>'`,
+     and check its row's `occurrences` leaves it out.
   4. `vrg-queue operations; echo $?` and check the text output shows the
      same flags and rows.
 - **Acceptance:** every org's `status` is `read`; for every org the rows
@@ -463,7 +478,9 @@ Changes:
 - **Refusals:** the not-an-epic line names operations too.
 - **A new `## Operations mode` section,** with the steps of spec 6.3 as
   written: Collect (flags, then the table; exit 2 is flags, exit 1 is `not
-  read` orgs reported as not read, the rest reviewed; an exit 1 with empty
+  read` orgs reported as not read, the rest reviewed, and an item's `not
+  read` flag handed to the human while its org's other rows are reviewed as
+  usual; an exit 1 with empty
   stdout stops the review with stderr shown, as the queue was not read);
   Triage (only failing items with no triage or with `latest_report` after
   `triage.at`; the
