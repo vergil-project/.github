@@ -37,7 +37,8 @@ are to it.
 - **The image reference**, in both jobs, exactly:
   `ghcr.io/vergil-project/${{ inputs.container-prefix || 'prod' }}-base:latest`
   (§6.1, §6.3). It follows the moving tag; a digest pin is made only if
-  Task 4's step 4 finds wider push rights (§7).
+  Task 4's step 4 finds a path that can write `prod-base` without equally
+  writing the `prod-<suffix>` images (§7).
 - **The tools** the image must carry and run, and base's invariants check:
   `createrepo_c`, `rpm`, `rpmkeys`, `rpmsign`, `dpkg-deb`, `gpg`, `gh`
   (goal 1). `dpkg-dev` is not installed.
@@ -78,6 +79,8 @@ are to it.
 4. **A stale allow-list entry.** An allow-listed generated-script path that
    was renamed or deleted. Expected: the guard fails, naming the entry, so
    the allow-list cannot hide a new path (Task 7 `stale_allow_entry_fails`).
+   The same holds for a renamed release job: the guard fails rather than
+   stop guarding it (Task 7 `release_job_renamed_fails`).
 
 ---
 
@@ -282,20 +285,24 @@ Blocked by Task 3.
      cached step.
   3. The same checks on the CD run on `main` for the release tag Task 3
      names, for `prod-base`.
-  4. **The trust constraint (§7).** In vergil-containers at that release
-     tag, read the workflow and job that push and promote `prod-base`, and
-     those that push the `prod-<suffix>` image cd-release's `release` job
-     runs in. Confirm that the same workflow and job do both, under the
-     same identity and the same `packages: write` grant, and that no other
-     workflow can push or retag `prod-base`. If `prod-base` can be pushed
-     by any wider identity or path, the task fails and stops for the
-     human: the design then needs a digest pin and a per-release bump
-     task, which is a plan change. Tasks 5 and 6 both wait on this task,
-     so neither job reaches a release before the check.
+  4. **The trust constraint (§7).** The identities and paths that can
+     write `prod-base` must be no wider than those that can write the
+     `prod-<suffix>` image cd-release's `release` job runs in. In
+     vergil-containers at that release tag, list every workflow and job
+     that can write `prod-base`: each that holds `packages: write`, or
+     calls `cd-docker-publish.yml` (scheduled, manual and cleanup jobs
+     included, wherever they publish, retag, untag or delete). For each,
+     confirm that it can equally write the `prod-<suffix>` images, under
+     the same repository `GITHUB_TOKEN` and the same grant. If any of them
+     can write `prod-base` and not those images, the task fails and stops
+     for the human: the design then needs a digest pin and a per-release
+     bump task, which is a plan change. Tasks 5 and 6 both wait on this
+     task, so neither job reaches a release before the check.
 - **Acceptance:** both runs succeeded, all four base build jobs carry the
   invariant line, both tag-promoting jobs succeeded, and step 4 found no
-  wider push path. The result names the two run URLs and the workflow and
-  job step 4 read.
+  path that can write `prod-base` without equally writing the
+  `prod-<suffix>` images. The result names the two run URLs and every
+  workflow and job step 4 listed, each with the grant it holds.
 
 ### Task 5: `build-index` in the container (vergil-actions)
 
@@ -306,6 +313,8 @@ Spec §6.3.
 - Modify: `.github/workflows/publish-index.yml`
 - Modify: `docs/site/docs/workflows/index.md` (the "Container image prefix"
   section's `publish-index` sentence)
+- Modify: `docs/site/docs/workflows/publish-index.md` (its opening
+  section's inputs and runner sentences)
 - Modify: `.github/workflows/README.md`, only if its `publish-index.yml`
   row mentions the bare runner
 
@@ -335,7 +344,13 @@ Spec §6.3.
   shared action widens this task.
 - [ ] **Step 6: Correct the site docs.** Replace "(`publish-index` runs on
   the bare runner and has no such input.)" with a sentence saying
-  `publish-index` takes the input for its `build-index` job.
+  `publish-index` takes the input for its `build-index` job. In
+  `docs/site/docs/workflows/publish-index.md`, replace "The workflow takes
+  no inputs." with a sentence documenting `container-prefix` (default
+  `prod`), and replace the sentence saying it "runs directly on
+  `ubuntu-24.04` rather than in a vergil container image" with one saying
+  `build-index` runs in `<prefix>-base`, which carries its tools, so the
+  job installs nothing.
 - [ ] **Step 7:** `vrg-container-run -- vrg-validate` green (actionlint, the
   secret-environment check and the reporting-jobs layout test included);
   commit with `vrg-commit --type fix --scope publish-index`.
@@ -347,6 +362,8 @@ Spec §6.4.
 **Files:**
 
 - Modify: `.github/workflows/cd-release.yml` (the `package-sign` job only)
+- Modify: `docs/site/docs/actions/package-setup.md` (the "Job timeouts and
+  the runner host" section)
 
 **Interfaces:**
 
@@ -366,7 +383,14 @@ Spec §6.4.
   database stay under `RUNNER_TEMP`, which the container maps to
   `/__w/_temp`. That path is short, so gpg-agent's socket path stays well
   within its limit. No other change.
-- [ ] **Step 5:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 5: Correct the site docs.** In
+  `docs/site/docs/actions/package-setup.md`, rewrite the "Job timeouts and
+  the runner host" section's opening paragraph: `package-sign` runs in
+  `<prefix>-base`, which carries `rpm` and `gnupg`, and installs nothing,
+  so the apt options it lists no longer apply to it. Keep the paragraph
+  listing every package job's `timeout-minutes`, and retitle the section
+  if "the runner host" no longer fits it.
+- [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit --type fix --scope cd-release`.
 
 ### Task 7: The apt guard (vergil-actions)
@@ -427,6 +451,11 @@ the line start or after `&&`, `||`, `;`, `|`, `(`, `then`, `do` or
 4. An `ALLOWED_GENERATED_APT` entry (`"<path>|<reason>"`, the
    `CI_ONLY_ACTION_SUITES` shape) that names no tracked file:
    `stale allow-list entry`.
+5. A release job named in rule 1 that is missing from its workflow, while
+   that workflow file is tracked: `release job not found`, naming the
+   workflow and the job. Rule 1's two jobs are kept in one list,
+   `RELEASE_JOBS` (`"<workflow>|<job>"`, in the allow-list's shape), so a
+   renamed job fails the check instead of falling out of rule 1's reach.
 
 The allow-list starts with one entry:
 `actions/shared/setup/system-packages/install.sh|runs the apt script
@@ -482,6 +511,10 @@ call to check`. An allow-listed file is skipped by rules 2 and 3 only.
     The test points the check at an alternative allow-list through an
     environment variable, `CHECK_BARE_APT_ALLOW` (one entry per line),
     which the check reads only when it is set.
+  - `release_job_renamed_fails`: a tracked `publish-index.yml` whose
+    containerised job is named `index` instead of `build-index`, with an
+    `apt-get` carrying all five options; exit 1, reason
+    `release job not found`, naming `publish-index.yml` and `build-index`.
 - [ ] **Step 2:** run `bash scripts/tests/bare-apt.test.sh`; expected FAIL
   (the check does not exist).
 - [ ] **Step 3: Write `check-bare-apt`** as above, in bash with yq, its header
@@ -494,7 +527,7 @@ call to check`. An allow-listed file is skipped by rules 2 and 3 only.
   `"$ROOT/scripts/bin/check-bare-apt" "$ROOT" || status=1`. Add it to the
   header comment. In `docs/site/docs/development/validation.md`, add a
   paragraph after the fifth check's, in its style: "The sixth check,
-  `scripts/bin/check-bare-apt`, …", giving its four rules and the
+  `scripts/bin/check-bare-apt`, …", giving its five rules and the
   allow-list. The test suite runs through the existing
   `scripts/tests/*.test.sh` loop.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green (it runs the
