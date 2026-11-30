@@ -1,0 +1,188 @@
+# Package index build and package signing without per-run Ubuntu mirrors — design
+
+- **Epic:** vergil-project/.github#1934
+- **Planning issue:** vergil-project/.github#1933 (review history is in its comments)
+- **Status:** approved
+
+## 1. Intent
+
+A slow or failing Ubuntu package mirror can no longer fail a release. The
+two release-path jobs that apt-install tools on a bare GitHub runner on every
+run stop doing so: the tools are baked into the Vergil base container image
+once, at image build time, and both jobs run in that image.
+
+## 2. Why
+
+On 2026-11-30 Ubuntu's mirrors were degraded: `security.ubuntu.com` answered
+in about 20 seconds and `archive.ubuntu.com` timed out. Both publish-index
+runs for the vergil-tooling 2.1.362 release (vergil-project/packages runs
+46422524507 and 46427573340) failed at `apt-get install`, exit 100, with
+`Connection failed` and `503 Service Unavailable` on `libdrpm0`, `libzck1`
+and `libcreaterepo-c0`. The release's `package-index` stage failed, so the
+release could not finish and kept vergil-tooling's release lock, which blocks
+every agent submit in that repo until the index publishes.
+
+The release's behaviour was correct; its dependency was not. Every release
+that publishes packages depends on Ubuntu's mirrors being up at that moment,
+through two jobs in vergil-actions:
+
+- `build-index` in the reusable `.github/workflows/publish-index.yml` (called
+  by vergil-project/packages' "Publish package index") runs a bare
+  `apt-get update` and `apt-get install -y createrepo-c rpm dpkg-dev gnupg`,
+  with no retries, no timeouts and no fallback mirror.
+- `package-sign` in `.github/workflows/cd-release.yml` runs "Install rpm
+  signing tools", an `apt-get install` of `rpm` and `gnupg`. It carries the
+  fail-fast options of vergil-actions issue #931 (three retries with no
+  delay, 20-second timeouts, a 60-second dpkg lock wait), but it still needs
+  a mirror to answer during the release.
+
+Vergil's container images already solve this problem at build time.
+vergil-containers' `docker/common/apt-mirror.dockerfile` gives every image
+build a mirror list that fails over from Canonical's hosts to mirrors outside
+`ubuntu.com` (mirrors.edge.kernel.org, mirrors.dotsrc.org), with the same
+fail-fast apt configuration. An outage there fails an image build, which is
+retried on its own schedule; it does not hold a release.
+
+## 3. Goals
+
+1. The base image carries every tool the two jobs install today, so that
+   `prod-base` (and `dev-base`) provide createrepo-c alongside the rpm, gnupg,
+   dpkg and gh tools they already carry.
+2. `build-index` and `package-sign` run in the Vergil base image, with no apt
+   step left in either job.
+3. No bare-runner `apt-get` can be added to vergil-actions' workflows or
+   actions without the fail-fast options, and none can be added back to the
+   two containerised jobs.
+4. A real release proves it: a publish-index run and a `package-sign` run,
+   both in the container, succeed.
+
+## 4. Non-goals
+
+- **The release's hold rule does not change.** A `package-index` miss keeps
+  holding `release-records`, `rearm`, `unlock` and `close-tracking`
+  (vergil-tooling `lib/release/handoff.py`, epic vergil-project/.github#1664
+  §5.3), so the release lock stays held until `vrg-release --resume`
+  delivers the index. Publishing the packages stays synchronous with the
+  release: the human's direction is to make releases more tightly coupled
+  to their deployment over time, not less, and an index allowed to drift
+  behind a finished release would leave work that nothing tracks. The
+  package publish is a required feature (it dogfoods the packaging
+  mechanism), even while the fleet's own dependencies on the packages are
+  weak.
+- Other bare-runner apt steps outside the release path are not moved into
+  containers; the guard (goal 3) only holds them to the fail-fast options.
+- The index build's own logic (`vrg-package index`) does not change.
+
+## 5. Anti-goals
+
+- **A fallback apt install inside a containerised job.** Installing the tools
+  "just in case" at run time would bring back the exact dependency this epic
+  removes. A job whose image lacks a tool fails, loudly, and the image is
+  fixed.
+- **A silent tool gap in the image.** The image build must prove the tools
+  run, not only that a package was installed.
+
+## 6. Approach
+
+Three options were considered:
+
+1. **Bake createrepo-c into the base image and run both jobs in
+   `prod-base`.** The pattern most ops workflows already use
+   (`ghcr.io/vergil-project/${{ inputs.container-prefix || 'prod' }}-base:latest`).
+   It adds a few megabytes to every image that extends base. **Chosen.**
+2. **Bake it into `pkg-ubuntu`, the packaging toolchain image.** Narrower,
+   but that image lacks gh and other tools the index build needs, so it
+   would grow anyway, and it is not the image the ops workflows use.
+3. **Keep the bare runner and only harden the apt step** (the fail-fast
+   options and the fallback mirror list). Cheapest, but the release still
+   depends on a mirror answering at release time, which is what this epic
+   exists to remove.
+
+The human chose option 1.
+
+### 6.1 vergil-containers: createrepo-c in the base image
+
+A new fragment, `docker/common/createrepo-c.dockerfile` (or the builder's
+equivalent), included by `docker/base/Dockerfile.template`, installs
+`createrepo-c` from the distribution's archive, unpinned like `rpm` and
+`pandoc`. Its build-time smoke check, in the manner of
+`common/rpm.dockerfile`, runs each tool the two jobs call:
+`createrepo_c --version`, `rpmsign --version` (or its equivalent proof that
+`rpmsign` runs), `rpmkeys`, `dpkg-deb` and `gpg`. The build fails if any is
+missing.
+
+`dpkg-dev` is installed only if the index build is found to need it; the
+code calls `dpkg-deb`, which ships with `dpkg` itself. The image docs
+(`docs/site/docs/images/index.md`) list the new tool.
+
+### 6.2 vergil-containers release
+
+The change reaches `prod-base:latest` only through a vergil-containers
+release, which is human-gated. Until it does, the vergil-actions changes
+must not merge in a form that runs on `prod-` images. The plan orders the
+work so the vergil-actions jobs switch only after a validation confirms the
+published `dev-` and `prod-` base images carry the tools.
+
+### 6.3 vergil-actions: `build-index` in the container
+
+`build-index` gains `container:
+ghcr.io/vergil-project/${{ inputs.container-prefix || 'prod' }}-base:latest`
+(adding the `container-prefix` input if the workflow lacks it, as its
+siblings carry it), and loses "Install index tools". The header comment and
+the step comments describing the bare runner are corrected. Everything else
+the job does (the git install of vergil-tooling, the signing environment,
+the manifest, the Pages artifact) is unchanged in intent; the builder
+confirms each still works in a container.
+
+### 6.4 vergil-actions: `package-sign` in the container
+
+`package-sign` gains the same `container:` and loses "Install rpm signing
+tools". Its comment on where `dpkg-deb` and `rpm` come from is corrected.
+The builder confirms that the `package-signing` environment's secrets,
+`id-token: write` and `actions/attest-build-provenance` behave the same in a
+container, and that the job's use of `RUNNER_TEMP` holds there.
+
+### 6.5 vergil-actions: the apt guard
+
+A CI check in vergil-actions fails when:
+
+- a step in a job with no `container:` (or an action used by one) runs
+  `apt-get` without the fail-fast options (`Acquire::Retries`,
+  `Acquire::Retries::Delay=false`, the http and https timeouts and the dpkg
+  lock timeout); or
+- `build-index` or `package-sign` runs `apt-get` at all.
+
+Its mechanism (a test script in the style of the repo's existing workflow
+layout tests, or an extension of an existing one) is the builder's call. It
+is tested with a workflow that breaks each rule.
+
+### 6.6 Release and validation
+
+A vergil-actions release (human-gated) delivers the two jobs to the callers
+through their `vX.Y` pins. A validation task then checks a real release of a
+repo that publishes packages (a vergil-tooling release exercises both): its
+`package-sign` job and the publish-index run it triggers both ran in the
+container and succeeded.
+
+The plan decides whether fixture runs are needed for the fixture repos that
+build packages, under the fixture-run rule for changes to shared CI
+workflows.
+
+## 7. Constraints
+
+- `prod-base:latest` is a moving tag, as every ops workflow already uses it.
+  The jobs follow that convention rather than pinning a digest.
+- A job declares one environment; `build-index` (`index-signing`) and
+  `package-sign` (`package-signing`) keep theirs.
+- `build-index` must keep installing vergil-tooling from git, never from the
+  index it rebuilds (vergil-actions issue #1144).
+- Each repo's change lands through its own same-repo PR; the containers
+  release precedes the vergil-actions switch to `prod-` images.
+
+## 8. Left to the builder
+
+- Whether the environment-gated secrets, OIDC and attestation steps need any
+  adjustment in a container; the validation (§6.6) proves the result.
+- The fragment's exact placement in the base template, and whether
+  `dpkg-dev` is needed.
+- The guard's mechanism (§6.5).
