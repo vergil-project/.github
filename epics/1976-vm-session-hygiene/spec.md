@@ -153,19 +153,27 @@ label:
 - `--label epic-create-<M>` checks that `<M>` is an open planning issue, and
   `--label epic-implement-<N>` that `<N>` is an open epic, with one GitHub
   read. A failed lookup refuses the label.
-- `/rename` inside Claude cannot be blocked. The sweep reports every session
-  name outside the table.
+- The convention replaces renaming: every session is named once, by
+  `--label`. `/rename` inside Claude cannot be blocked, so the sweep reports
+  every session name outside the table as off-convention.
 - `--fresh` is removed, with the legacy slot naming it alone keeps alive and
   its retire-rename to `<name>~<stamp>`. `vrg-vm session` keeps two verbs:
   `--label` to create and `--resume` to attach. Starting over under an
   existing name is `--resume` and then `/clear`, which grouping by name
-  (7.2) already handles. The retire-rename was the only place Vergil wrote
-  into a transcript; with it gone, Vergil writes none.
+  (7.2) already handles.
+- Support for session names outside this convention is dropped. The
+  adoption of a pre-instance `<label>:<workspace>` session when it is resumed
+  with an instance is removed, and with it the session store's rename, which
+  appended a title record to the transcript. With the retire-rename and the
+  adoption gone, Vergil writes into no transcript.
 
 The convention for a free-text idea is loose: an `adhoc-` session that files
 the planning issue is either left to be deleted, with a fresh
 `epic-create-<M>` session started, or renamed to `epic-create-<M>` to keep the
-conversation that led to the issue.
+conversation that led to the issue. An issue in the intake or deferred queue,
+or under an ad-hoc epic, is routed into planning first
+(`vrg-intake-route <ref> planning`), and the `epic-create-<M>` session is
+launched after that.
 
 ### 7.2 The list
 
@@ -175,14 +183,21 @@ show one row per name: the newest session, its age, a short session ID, and
 `*` marker (a session open now). `--all` shows every session. Sessions whose
 planning issue or epic has been archived (7.4) are hidden.
 
-### 7.3 `vrg-vm transcripts sweep`
+### 7.3 `vrg-transcripts sweep`
 
-A new `vrg-vm transcripts` command group, runnable on the host or in a VM.
-`sweep` makes one pass over the shared transcripts of the workspace org:
+A new `vrg-transcripts` tool, separate from `vrg-vm`. `vrg-vm` refuses every
+agent identity, a deliberate rule this design leaves intact; `vrg-transcripts`
+is a tool an agent may run, so `/hoshin start` can run it from a VM. It also
+runs on the host. Its GitHub reads use the identity of whoever runs it: the
+user agent under hoshin, the human on the host. `sweep` makes one pass over
+the shared transcripts of the workspace org:
 
 1. **Classify** every session by its label (7.1). For the archived class, read
    whether its planning issue or epic is open, one GitHub read per number,
-   and for a closed planning issue, which epic it became (7.4).
+   and for a closed planning issue, which epic it became (7.4). A definite
+   answer that the number is not an open or closed planning issue or epic
+   (not found, or another kind of issue) makes the session off-convention:
+   it is left untouched and reported.
 2. **Keep alive.** Touch every file of a session's tree (its `.jsonl` and its
    `<session-id>/` folder) whose mtime is more than 2 days old, for every
    session of an open planning issue or open epic, and for the newest session
@@ -199,27 +214,39 @@ A new `vrg-vm transcripts` command group, runnable on the host or in a VM.
    idle period is also the margin for sessions open on another box, which
    this box's roster cannot see.
 5. **Report** a summary: sessions touched, archived (per item, with count and
-   size), deleted, and every off-convention name.
+   size), deleted, every off-convention name, every skipped non-regular
+   file, and every failure (below).
 
 Every step after classification is idempotent, so a repeated or interrupted
-sweep is safe. A failed GitHub read stops the sweep with an error, rather
-than treating an item as open or closed.
+sweep is safe. A failure on one item never stops the sweep. A GitHub read
+that fails (transport or authentication) leaves that item's sessions
+untouched, treated as neither open nor closed, and a failed touch, copy or
+delete is handled the same way. Each such failure goes on a list; the sweep
+finishes its pass over every other session, then reports the list and exits
+non-zero if it is not empty.
 
 **Keep-alive at launch.** `vrg-vm session` runs a keep-alive pass just
 before it starts `claude`, so a long gap between `/hoshin start` runs never
 lets Claude Code's cleanup, which a new session can trigger, reach a kept
 session. It touches as step 2 does, with no archiving or deleting, and with
 no GitHub read: it touches every archived-class session and the newest
-session of each reused name, whatever the state of its planning issue or
-epic. Touching a closed item's sessions until the next sweep archives them
+session of each reused name, except the sessions of a planning issue or epic
+that the archive already holds (the same local record 7.2 uses to hide
+rows). Touching a closed item's sessions until the next sweep archives them
 is harmless. A failure in this pass is reported and does not stop the
 launch.
 
+**Staying inside the session tree.** The sweep, the archive copy, the
+deletion and the launch keep-alive act only on regular files inside a
+session's tree under `~/.claude/projects/<slug>/`. They never follow a
+symbolic link, and they skip and report any symlink or other non-regular
+file they meet.
+
 Further subcommands:
 
-- `vrg-vm transcripts archive <ref>` archives one closed planning issue or
+- `vrg-transcripts archive <ref>` archives one closed planning issue or
   epic by hand.
-- `vrg-vm transcripts list` shows what the archive holds.
+- `vrg-transcripts list` shows what the archive holds.
 
 ### 7.4 The archive
 
@@ -238,8 +265,8 @@ Further subcommands:
   issue closed with no `Planned as` line is archived as `planning-<M>`.
 - An epic's own sessions are archived to its `implement/` once it closes.
 - Each session's whole tree is copied, each file gzipped, keeping its
-  relative path. A file is copied again if its source has grown since the
-  last copy. Nothing in the archive is ever deleted by the tool.
+  relative path. A file is copied again if its source's size or checksum
+  differs from its manifest entry. Nothing in the archive is ever deleted by the tool.
 - The manifest records, per session: its ID, name, first and last
   timestamps, and each file's size and checksum.
 - An archived transcript can be read with `zcat`, or unpacked and resumed
@@ -249,7 +276,7 @@ Further subcommands:
 
 ### 7.5 `/hoshin start`
 
-`hoshin start` gains one step that runs `vrg-vm transcripts sweep` and adds
+`hoshin start` gains one step that runs `vrg-transcripts sweep` and adds
 its summary to the day's logbook entry in general terms: counts and sizes per
 item, and the number of off-convention names, never transcript content. The
 names themselves are free text, so they are shown to the human in the hoshin
