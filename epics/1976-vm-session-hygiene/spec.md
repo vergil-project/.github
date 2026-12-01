@@ -84,8 +84,8 @@ Each finding is marked **source** (stated by a cited source) or **inference**
   archive outside `~/.claude`, complete with their subagent transcripts.
 - Temporary sessions, and older copies of reused sessions, are deleted sooner
   than Claude Code would delete them.
-- All of it runs from one daily habit, `/hoshin start`, with no hook and no
-  background job.
+- All of it runs from one daily habit, `/hoshin start`, and from the session
+  launcher the human already uses, with no hook and no background job.
 
 ## 5. Non-goals
 
@@ -116,6 +116,13 @@ Each finding is marked **source** (stated by a cited source) or **inference**
   record is not read.
 - **Putting transcripts on GitHub.** They can hold anything that passed
   through a session, secrets included.
+
+**An accepted trade-off.** The archive under `~/dev/projects` is mounted
+read-write into every VM, so every VM session can read it, indefinitely, and
+change it. It sits inside the same trust boundary as the live transcripts in
+`~/.claude/projects` and the repositories, which every VM already reads and
+writes; the archive only removes the 30-day limit on that exposure. The
+manifest's checksums detect corruption, not tampering.
 
 ## 7. Design
 
@@ -148,6 +155,12 @@ label:
   read. A failed lookup refuses the label.
 - `/rename` inside Claude cannot be blocked. The sweep reports every session
   name outside the table.
+- `--fresh` is removed, with the legacy slot naming it alone keeps alive and
+  its retire-rename to `<name>~<stamp>`. `vrg-vm session` keeps two verbs:
+  `--label` to create and `--resume` to attach. Starting over under an
+  existing name is `--resume` and then `/clear`, which grouping by name
+  (7.2) already handles. The retire-rename was the only place Vergil wrote
+  into a transcript; with it gone, Vergil writes none.
 
 The convention for a free-text idea is loose: an `adhoc-` session that files
 the planning issue is either left to be deleted, with a fresh
@@ -168,25 +181,39 @@ A new `vrg-vm transcripts` command group, runnable on the host or in a VM.
 `sweep` makes one pass over the shared transcripts of the workspace org:
 
 1. **Classify** every session by its label (7.1). For the archived class, read
-   whether its planning issue or epic is open, one GitHub read per number.
+   whether its planning issue or epic is open, one GitHub read per number,
+   and for a closed planning issue, which epic it became (7.4).
 2. **Keep alive.** Touch every file of a session's tree (its `.jsonl` and its
-   `<session-id>/` folder) whose mtime is more than 14 days old, for every
+   `<session-id>/` folder) whose mtime is more than 2 days old, for every
    session of an open planning issue or open epic, and for the newest session
    of each reused name. A file that disappears mid-touch is skipped, not an
    error.
 3. **Archive** every session of a closed planning issue or closed epic (7.4).
 4. **Delete** the tree of every `adhoc-` session, and of every reused session
    other than the newest of its name, that is not open in this box's roster
-   and has had no activity (by its transcript timestamps) for the class's
-   idle period: 24 hours for `adhoc-`, 7 days for older reused copies. Both
-   periods are constants. The idle period is the margin for sessions open on
-   another box, which this box's roster cannot see.
+   and has had no activity (by its transcript timestamps) for its idle
+   period: 24 hours for an older copy of an `adhoc-` name, 7 days for the
+   newest copy of an `adhoc-` name, and 7 days for an older reused copy.
+   Each period is a constant. The newest `adhoc-` copy gets the longer
+   period because standalone work can wait at a human gate for days. The
+   idle period is also the margin for sessions open on another box, which
+   this box's roster cannot see.
 5. **Report** a summary: sessions touched, archived (per item, with count and
    size), deleted, and every off-convention name.
 
 Every step after classification is idempotent, so a repeated or interrupted
 sweep is safe. A failed GitHub read stops the sweep with an error, rather
 than treating an item as open or closed.
+
+**Keep-alive at launch.** `vrg-vm session` runs a keep-alive pass just
+before it starts `claude`, so a long gap between `/hoshin start` runs never
+lets Claude Code's cleanup, which a new session can trigger, reach a kept
+session. It touches as step 2 does, with no archiving or deleting, and with
+no GitHub read: it touches every archived-class session and the newest
+session of each reused name, whatever the state of its planning issue or
+epic. Touching a closed item's sessions until the next sweep archives them
+is harmless. A failure in this pass is reported and does not stop the
+launch.
 
 Further subcommands:
 
@@ -204,9 +231,12 @@ Further subcommands:
   planning-<M>/           a planning issue that never became an epic
 ```
 
-- An epic's planning issue comes from the `Planning:` line in the epic body.
-  Its sessions are archived with the epic once both are closed. A planning
-  issue closed without an epic is archived as `planning-<M>`.
+- A planning issue's sessions are archived as soon as it closes: its
+  `epic-create` work is over once its docs PR merges. The epic it became
+  comes from the `Planned as <ref>` line of its handoff comment, read as a
+  trusted comment, and its sessions go to that epic's `create/`. A planning
+  issue closed with no `Planned as` line is archived as `planning-<M>`.
+- An epic's own sessions are archived to its `implement/` once it closes.
 - Each session's whole tree is copied, each file gzipped, keeping its
   relative path. A file is copied again if its source has grown since the
   last copy. Nothing in the archive is ever deleted by the tool.
@@ -221,13 +251,18 @@ Further subcommands:
 
 `hoshin start` gains one step that runs `vrg-vm transcripts sweep` and adds
 its summary to the day's logbook entry in general terms: counts and sizes per
-item, and the off-convention names, never transcript content.
+item, and the number of off-convention names, never transcript content. The
+names themselves are free text, so they are shown to the human in the hoshin
+session only and never published.
 
 ### 7.6 Session guidance
 
 `epic-create` and `epic-implement` say which label to start the session with
 (`epic-create-<M>`, `epic-implement-<N>`). The planning session and the
-implementation session are always separate sessions. The site docs describe
+implementation session are always separate sessions. `epic-retrospective` is
+the last step of an epic's implementation: it runs in the epic's
+`epic-implement-<N>` session, usually after a `/clear`, and is archived with
+it. The skill says so. The site docs describe
 the labels, the classes and the archive.
 
 ## 8. Follow-up
