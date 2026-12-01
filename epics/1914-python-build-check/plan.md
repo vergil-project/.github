@@ -283,3 +283,27 @@ Blocked by Task 4. Spec §6.3 step 2.
   change.
 - **Retrospective** (.github, `Plan task: retrospective`), blocked by every
   other task.
+
+## Evolution during execution
+
+These entries were written at the retrospective (2026-12-01), from the task
+records named in each, and approved by the human with the retrospective.
+They were not appended when each change happened.
+
+- **2026-12-01 — Task 4 found one more Python BUILD-off pin than the plan
+  named.** Besides the tests Task 4 listed, `test_build_on_for_typescript`
+  also looped over Python with BUILD off, and two test fakes had to accept
+  the new `transcript=` keyword. The run settled both as Tier A items
+  (vergil-project/vergil-tooling#5554, N0.2 and N0.3); the plan's tasks did
+  not change.
+- **2026-12-01 — Task 4's submit waited for a release.** The first run of
+  Task 4 stopped at submit on a release lock: vergil-tooling release 2.1.365,
+  unrelated to this epic, held the repository. The human ruled to wait, and
+  a second run resumed at submit with `vrg-submit-pr --wait-for-release`,
+  merging vergil-project/vergil-tooling#5625. No task was added or changed.
+- **2026-12-01 — one task added by the documentation sweep.** Task 2's merge
+  review noted that the `rust test` row of the `reports.sh` header table lost
+  a space of padding. The note was recorded on the documentation-review
+  bookend, vergil-project/vergil-tooling#5556, and the sweep spawned
+  vergil-project/vergil-actions#1509 for it under the epic, as per-repo doc
+  tasks are spawned. It merged as vergil-project/vergil-actions#1510.
