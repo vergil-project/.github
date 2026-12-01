@@ -693,3 +693,26 @@ Blocked by Task 11.
   Spawn a per-repo doc task for any repo that still needs a change.
 - **Retrospective** (.github, `Plan task: retrospective`), blocked by
   every other task.
+
+## Evolution during execution
+
+These entries were written at the retrospective (2026-12-01), from the
+rulings recorded on the epic issue, vergil-project/.github#1934, at the
+times given. They were not appended when each change was ruled.
+
+- **2026-11-30 — the vergil-actions release hold stays; no release
+  group.** Tasks 5, 6 and 7 met every release-group rule, but the plan
+  gave them no group and asked for a release hold instead. They were
+  already in flight as separate runs when this was noticed, so the hold
+  stayed for this epic. The planning gap was filed as
+  vergil-project/vergil-claude-plugin#1612.
+- **2026-11-30 — two tasks added after Task 11's proof release failed.**
+  The packages 1.1.4 release failed in `package-sign`: Ubuntu's rpm macros
+  set `%__gpg` to `/usr/bin/gpg2`, which the base image does not ship, and
+  Task 2's invariant ran only `rpmsign --version`. The human ruled a
+  forward fix over the revert release in Reset points, and added
+  vergil-project/vergil-actions#1498 (`package-sign` points `__gpg` at the
+  `gpg` on `PATH`) and vergil-project/vergil-containers#1078 (the
+  invariant signs and verifies a throwaway rpm). Task 11 stayed open, and
+  the freeze held, until a vergil-actions release carried #1498 and the
+  human resumed packages 1.1.4.
