@@ -1516,3 +1516,27 @@ that.
 files) tells the driver to write a spec or plan citation's `ref` in that
 ASCII form, and any example citation in Tasks 15 to 18 is written the same
 way. Their entries are otherwise unchanged.
+
+### 2026-11-30: the run posts each Human ruling line
+
+**Authority:** the human's Scope change on
+vergil-project/vergil-claude-plugin#1608 (comment 7294896550), carried out
+in vergil-project/vergil-claude-plugin#1620. This task is
+vergil-project/.github#1969, filed on the human's ruling `file` on F3 in
+the `epic-implement` session of 2026-11-30.
+
+**What changed.** Task 18 Step 2's "The main session posts every
+`Human ruling:` line from that answer" is replaced: the run posts each
+`Human ruling:` line once it has carried the ruling out. The gate still
+lists every run's pending Tier C items together and takes one answer. The
+gate also keeps passing only a task's rulings with no trusted author's
+ruling or `Recorded:` line yet, and the plan is frozen once published
+(its docs PR merged).
+
+**Why.** A `Human ruling:` line settles its item, so a line posted before
+its fix is made would show the item settled before the fix exists, against
+doctrine section 1.7's rule that a ruling line is recorded only once the
+ruling is carried out.
+
+**Effect on other tasks.** None beyond the shipped skill text. It adds no
+stop and widens no scope.
