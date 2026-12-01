@@ -1,0 +1,245 @@
+# Session naming, retention and transcript archiving — design
+
+- **Epic:** vergil-project/.github#1976
+- **Planning issue:** vergil-project/.github#1525 (review history is in its comments)
+- **Status:** draft
+
+## 1. Intent
+
+Make `vrg-vm session` sessions manageable. This has three parts:
+
+- a closed set of session labels, each in one of three retention classes;
+- a session list that shows one entry per name;
+- a daily sweep, run from `/hoshin start`, that keeps the sessions that
+  matter alive, archives each planning issue's and each epic's sessions once
+  it closes, and clears out the rest.
+
+The goal is that every planning issue and every epic leaves behind the full
+transcript of how it was planned and how it was built, kept outside Claude
+Code's reach, for later analysis.
+
+## 2. Why
+
+`vrg-vm session vergil-project/.github` lists 375 sessions, with up to 36
+under one name. The cause is not a broken guard: `--label` correctly refuses
+to create a duplicate. Each `/clear` starts a new session ID and transcript,
+and the new session keeps the old one's name. A long-lived session that is
+cleared often leaves a chain of same-named transcripts, and the list shows
+every one.
+
+Meanwhile the transcripts worth keeping are being lost. Claude Code deletes
+transcripts once they are older than `cleanupPeriodDays`, 30 days by default.
+The oldest transcript in this workspace dates from 30 days before this design
+was written. The planning and implementation conversations of an epic are its
+richest forensic record, richer than the issues and documents it leaves
+behind, and they are wanted for later analysis across many epics, for
+example an architectural review of how Vergil was built. Nothing preserves
+them today.
+
+## 3. Findings this design rests on
+
+Each finding is marked **source** (stated by a cited source) or **inference**
+(reasoned, not stated).
+
+1. **Source:** `cleanupPeriodDays` defaults to 30 and has a minimum of 1. `0`
+   is rejected, and there is no documented way to turn the cleanup off. The
+   sweep deletes `projects/*/*.jsonl` and listed per-session data under
+   `~/.claude`
+   ([claude-directory](https://code.claude.com/docs/en/claude-directory.md#cleaned-up-automatically)).
+2. **Source** (the Claude Code 2.1.332 binary, undocumented): the sweep
+   deletes a file when `stat(file).mtime` is older than the cutoff. Touching
+   a file restarts its clock. A later release may change this.
+3. **Source** (this environment): only `~/.claude/projects`,
+   `~/.claude/skills` and `~/dev/projects` are shared from the host into a
+   Lima VM, at the same absolute paths. The rest of a VM's `~/.claude`,
+   including its `settings.json`, is local to the VM.
+   **Inference:** the host and every VM each run their own cleanup over the
+   same shared transcripts, each with its own settings, so raising
+   `cleanupPeriodDays` on one machine protects nothing.
+4. **Source:** the transcript format is internal and changes between
+   versions
+   ([sessions](https://code.claude.com/docs/en/sessions.md#where-transcripts-are-stored)).
+   The `derived-from` record that links a cleared session to its predecessor
+   is undocumented.
+5. **Source:** a copy of a transcript placed under `projects/` can make
+   `--resume <id>` fail, and `--resume` accepts an absolute `.jsonl` path
+   ([sessions](https://code.claude.com/docs/en/sessions.md#resume-by-session-id-or-name)).
+6. **Source:** `/clear` keeps a `--name` or `/rename` name for the new session
+   ([sessions](https://code.claude.com/docs/en/sessions.md#manage-context-within-a-session)).
+7. **Source** (vergil-tooling): the list takes a session's age from the
+   timestamps inside its transcript, not from the file's mtime, so touching a
+   file does not change the age shown.
+8. **Source** (the Claude Code binary, undocumented): Claude Code has its own
+   `archived.json` and "release marker" files for desktop sessions.
+
+## 4. Goals
+
+- One entry per session name in the list, the newest, with a count of the
+  older ones.
+- A closed set of labels, enforced at `--label` time, each in one retention
+  class.
+- The sessions of every open planning issue and open epic, and the newest
+  session of each reused name, never reach Claude Code's cleanup.
+- When a planning issue or an epic closes, all its sessions are copied to an
+  archive outside `~/.claude`, complete with their subagent transcripts.
+- Temporary sessions, and older copies of reused sessions, are deleted sooner
+  than Claude Code would delete them.
+- All of it runs from one daily habit, `/hoshin start`, with no hook and no
+  background job.
+
+## 5. Non-goals
+
+- **Existing sessions.** Only sessions named under the new convention are
+  managed. There is no migration or one-time cleanup: the human renames the
+  sessions in current use by hand, and Claude Code's cleanup removes the rest.
+- **Cloud boxes.** Their transcripts live on the box, not on the host. How
+  transcripts are managed there is a follow-up (section 8). The x86 case,
+  running `issue-implement` on a cloud box for one task of a locally driven
+  epic, uses an `adhoc-` session.
+- **Sessions outside `vrg-vm session`.** Host-side `claude` sessions are not
+  managed.
+- **An Agent SDK backend.** Reading sessions through the SDK stays a later
+  swap behind the existing session-store seam.
+
+## 6. Anti-goals
+
+- **Changing Claude Code's own retention.** `cleanupPeriodDays` is left at its
+  default as the backstop. Vergil only touches, copies and deletes files
+  earlier than Claude Code would, never later than the default allows without
+  a touch.
+- **Writing Claude Code's internal files.** The sweep never writes a
+  transcript's content, `archived.json` or a release marker. Its only effect
+  on a live file is a touch (its mtime).
+- **Archiving from inside the session being archived,** or from a session
+  exit hook. The human rejected both as fragile.
+- **Depending on `derived-from`.** Grouping is by name. The undocumented chain
+  record is not read.
+- **Putting transcripts on GitHub.** They can hold anything that passed
+  through a session, secrets included.
+
+## 7. Design
+
+All code changes are in vergil-tooling, except the hoshin step and the
+session guidance, which are in vergil-claude-plugin. Transcript reading stays
+confined to the session-store seam (`lib/session_store.py` and the scrape
+helpers it wraps).
+
+### 7.1 Labels and classes
+
+A session name is `<label>:<workspace>[:<instance>]`. Its class comes from the
+label:
+
+| Label | Class |
+| --- | --- |
+| `epic-create-<M>[-<slug>]` | archived (planning issue `<M>`) |
+| `epic-implement-<N>[-<slug>]` | archived (epic `<N>`) |
+| `adhoc-<slug>` | temporary |
+| `epic-implement-adhoc` | reused |
+| `epic-review-intake`, `-planning`, `-deferred`, `-operations` | reused |
+| `hoshin-kanri` | reused |
+
+- `<M>` and `<N>` are issue numbers in the workspace org's `.github`. Only the
+  number is used for matching; the slug is for the human.
+- `--label` refuses any label outside the table, replacing today's soft
+  warning. A label that starts `epic-create-` or `epic-implement-` and is not
+  followed by a number is refused, except `epic-implement-adhoc`.
+- `--label epic-create-<M>` checks that `<M>` is an open planning issue, and
+  `--label epic-implement-<N>` that `<N>` is an open epic, with one GitHub
+  read. A failed lookup refuses the label.
+- `/rename` inside Claude cannot be blocked. The sweep reports every session
+  name outside the table.
+
+The convention for a free-text idea is loose: an `adhoc-` session that files
+the planning issue is either left to be deleted, with a fresh
+`epic-create-<M>` session started, or renamed to `epic-create-<M>` to keep the
+conversation that led to the issue.
+
+### 7.2 The list
+
+`vrg-vm session <workspace>` with no verb, and the host-side session listing,
+show one row per name: the newest session, its age, a short session ID, and
+`(+<k> earlier)` when older sessions share the name. A legend explains the
+`*` marker (a session open now). `--all` shows every session. Sessions whose
+planning issue or epic has been archived (7.4) are hidden.
+
+### 7.3 `vrg-vm transcripts sweep`
+
+A new `vrg-vm transcripts` command group, runnable on the host or in a VM.
+`sweep` makes one pass over the shared transcripts of the workspace org:
+
+1. **Classify** every session by its label (7.1). For the archived class, read
+   whether its planning issue or epic is open, one GitHub read per number.
+2. **Keep alive.** Touch every file of a session's tree (its `.jsonl` and its
+   `<session-id>/` folder) whose mtime is more than 14 days old, for every
+   session of an open planning issue or open epic, and for the newest session
+   of each reused name. A file that disappears mid-touch is skipped, not an
+   error.
+3. **Archive** every session of a closed planning issue or closed epic (7.4).
+4. **Delete** the tree of every `adhoc-` session, and of every reused session
+   other than the newest of its name, that is not open in this box's roster
+   and has had no activity (by its transcript timestamps) for the class's
+   idle period: 24 hours for `adhoc-`, 7 days for older reused copies. Both
+   periods are constants. The idle period is the margin for sessions open on
+   another box, which this box's roster cannot see.
+5. **Report** a summary: sessions touched, archived (per item, with count and
+   size), deleted, and every off-convention name.
+
+Every step after classification is idempotent, so a repeated or interrupted
+sweep is safe. A failed GitHub read stops the sweep with an error, rather
+than treating an item as open or closed.
+
+Further subcommands:
+
+- `vrg-vm transcripts archive <ref>` archives one closed planning issue or
+  epic by hand.
+- `vrg-vm transcripts list` shows what the archive holds.
+
+### 7.4 The archive
+
+```text
+~/dev/projects/.vergil-transcripts/<org>/
+  epic-<N>/create/        the epic's planning issue sessions
+  epic-<N>/implement/     the epic's own sessions
+  epic-<N>/manifest.json
+  planning-<M>/           a planning issue that never became an epic
+```
+
+- An epic's planning issue comes from the `Planning:` line in the epic body.
+  Its sessions are archived with the epic once both are closed. A planning
+  issue closed without an epic is archived as `planning-<M>`.
+- Each session's whole tree is copied, each file gzipped, keeping its
+  relative path. A file is copied again if its source has grown since the
+  last copy. Nothing in the archive is ever deleted by the tool.
+- The manifest records, per session: its ID, name, first and last
+  timestamps, and each file's size and checksum.
+- An archived transcript can be read with `zcat`, or unpacked and resumed
+  with `claude --resume <path>`.
+- The live copies stay where they are. They are no longer touched, so Claude
+  Code's cleanup removes them.
+
+### 7.5 `/hoshin start`
+
+`hoshin start` gains one step that runs `vrg-vm transcripts sweep` and adds
+its summary to the day's logbook entry in general terms: counts and sizes per
+item, and the off-convention names, never transcript content.
+
+### 7.6 Session guidance
+
+`epic-create` and `epic-implement` say which label to start the session with
+(`epic-create-<M>`, `epic-implement-<N>`). The planning session and the
+implementation session are always separate sessions. The site docs describe
+the labels, the classes and the archive.
+
+## 8. Follow-up
+
+- **Transcripts on cloud boxes.** Examine how the classes, the sweep and the
+  archive apply on a cloud box, whose transcripts are not on the host, and
+  how that differs from macOS. Filed as a follow-on task of this epic.
+
+## 9. Left to the builder
+
+- The exact row layout of the list and its legend.
+- The manifest's field names and format.
+- Whether the sweep's GitHub reads go through the existing issue-read helpers
+  or one batched query.
+- How `list` presents an archive.
