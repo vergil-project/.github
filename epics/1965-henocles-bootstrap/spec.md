@@ -48,24 +48,45 @@ down would leave the next org as hard as this one.
 
 1. **The `henocles` org exists and is a Vergil org.** The owner's existing
    user and audit Apps are installed on it, its `henocles-automation` App
-   exists with the permissions `identity-architecture` prescribes for an org
-   automation App, the trusted-authors configuration carries an
-   `[orgs.henocles]` stanza, and `vrg-trusted-authors publish` has published
-   it to the org. The org's settings match `vergil-project`'s.
+   exists with the full permission set the vergil-actions configuration
+   reference gives for an org automation App
+   (<https://vergil-project.github.io/vergil-actions/latest/configuration/>,
+   which `identity-architecture` defers to), checked against the live
+   `vergil-project-automation` App's permissions, the trusted-authors
+   configuration carries an
+   `[orgs.henocles]` stanza, `vrg-trusted-authors publish` (no `--org`) has
+   republished every Vergil org's copy, `vrg-vm update --all` has delivered
+   the new configuration to the VMs, and `vrg-trusted-authors check` is clean
+   for every org. The org's settings match `vergil-project`'s.
+
+   Every org's copy changes because each lists every org's automation App.
+   That grants no trust: an org's App is trusted only for content in its own
+   org's repos. The list is there for reading, so that a job in one org can
+   judge content another org's App wrote, such as `vergil-project`'s epic
+   jobs reading this epic's `henocles` proxy. A VM without the new
+   configuration refuses `henocles` as not a Vergil org.
 2. **`henocles/.github` exists and is onboarded.** It carries the
    documentation profile of `consuming-repo-setup`, CI, a `CLAUDE.md`, and an
    org profile README that explains the name: Ἑνοκλῆς, "glory of the One", a
    play on N=1, drawn from `name-research.md` in this epic's directory. It is
    the org's epic home, with its intake, planning, deferred and ad-hoc queue
-   epics, so the Henocles epics that follow home there.
-3. **`henocles/docs` exists and is onboarded**, with a first page: the naming
-   convention (section 6.2).
+   epics, so the Henocles epics that follow home there. It carries the
+   org-level workflows every active Vergil org's `.github` has: the daily epic
+   sweep, which alone closes proxy epics, and the agent-merge audit job in
+   `ops.yml` (section 6.3).
+3. **`henocles/docs` exists and is onboarded** as an unpublished markdown
+   repo (section 6.4), with a first page: the naming convention (section 6.2).
 4. **A guide, "Adding an org to Vergil"**, is in vergil-tooling's site docs,
    written from this run. It gives the whole procedure in order, linking to
    the existing guides for the detail of each step, and marks which steps are
-   human-run. It says that it supersedes the 2026-05-11 org-governance plan.
+   human-run. It supersedes the 2026-05-11 org-governance design and plan
+   (`docs/specs/2026-05-11-org-governance-design.md` and
+   `docs/plans/completed/2026-05-11-org-governance-setup.md`), and both are
+   marked superseded by it.
 5. **The next two epics are started.** Two follow-on tasks run `epic-create`
-   on #1967 and #1968.
+   on the architecture and roadmap item (#1967, refiled into the `henocles`
+   planning queue) and on the Mac Studio item (#1968), each in its home
+   (section 6.6).
 
 ## 4. Non-goals
 
@@ -88,9 +109,17 @@ down would leave the next org as hard as this one.
 
 - **An org that only looks set up.** A repo can exist with CI green and still
   fail the first time Vergil's tooling works in it: a missing trusted-authors
-  stanza, an App not installed, a ruleset that refuses the agent. Acceptance
-  therefore needs an ordinary task in a `henocles` repo to go the whole
-  Vergil route: issue, branch, PR, merge review, `vrg-submit-pr`, merge.
+  stanza, an App not installed, a ruleset that refuses the agent, App keys
+  missing from a repo's `automation` environment. Acceptance therefore needs
+  both of these:
+  - an ordinary task in a `henocles` repo going the whole Vergil route:
+    issue, branch, PR, merge review, `vrg-submit-pr`, merge;
+  - the unattended jobs working, which a feature branch never exercises,
+    since the `automation` environment withholds the App keys from it: a
+    green scheduled `ops` run in each new repo, an epic roll-up close in
+    `henocles/.github`, and clean runs of
+    `vrg-trusted-authors app-secrets --org henocles` and
+    `vrg-trusted-authors check --org henocles`.
 - **A guide written after the fact.** The guide is written during the run,
   from what was done, so that the run checks it. A guide reconstructed from
   memory afterwards repeats the 2026-05-11 plan's fate.
@@ -118,7 +147,11 @@ daily GitHub config audit checks), so the guide can list them.
 
 The agent works in the org through the owner's existing `-vergil` Apps; no new
 agent identity is created. The automation App follows the existing
-`<org>-automation` convention.
+`<org>-automation` convention. Its permissions come from the vergil-actions
+configuration reference, not from `identity-architecture`, which names only
+the few that matter to vergil-tooling. The run compares what it registers with
+the live `vergil-project-automation` App; where the two disagree with the
+reference, the documentation review corrects the reference.
 
 ### 6.2 The naming convention
 
@@ -146,10 +179,26 @@ Claude Code settings and hook guard). Its queue epics are created as the other
 Vergil orgs' were. Its profile README is short: what Henocles is, the name and
 its meaning, and a pointer to #1964 for the reasoning.
 
+The repo generator does not produce two workflows that every active Vergil
+org's `.github` carries by hand: `epic-sweep.yml`, the daily sweep that closes
+proxy epics (`vrg-epic-audit --close`), and the `agent-audit` job in
+`ops.yml`. Without the sweep, this epic's `henocles` proxy and every later one
+never close; without the audit, agent merges in `henocles` go unaudited. Both
+are added, modelled on `mnemosys-project/.github`. They call reusable
+workflows in `vergil-project/vergil-actions`, another org, where
+`secrets: inherit` passes nothing, so the App keys (`APP_CLIENT_ID`,
+`APP_PRIVATE_KEY`) are passed by name, as mnemosys does. The guide gives this
+as a step of its own.
+
 ### 6.4 `henocles/docs`
 
-Created and onboarded the same way, with the naming convention as its first
-page.
+Created and onboarded the same way, with the documentation profile and
+`[publish].docs = false`: plain markdown, with no MkDocs site, `cd.yml` or
+GitHub Pages. Unlike the other orgs' `docs` repos, which publish a site, it
+will hold mostly design and architecture documents at first, and a site
+would be GitHub-specific upkeep for a stack that moves to Forgejo. Switching
+publishing on later is a profile change. Its first page is the naming
+convention.
 
 ### 6.5 Cross-org tasks
 
@@ -162,11 +211,22 @@ lands no PR in a repo that does not yet exist: the plan works out the order.
 ### 6.6 The follow-on tasks
 
 Two tasks, one for #1967 and one for #1968, each run `epic-create` on its
-planning issue. They are closed when that run's `docs-pr` stage hands off.
-They may run before the rest of this epic is implemented, since the owner may
-want to start the design work early; #1967's run does not need the org to
-exist to begin, but any epic it creates that targets a `henocles` repo homes
-in `henocles/.github`, so the org must exist by then.
+planning item. They are closed when that run's `docs-pr` stage hands off.
+`epic-create` works only on a planning issue in the target org's own
+planning queue, and creates the epic in that org's `.github`, so each item's
+home is fixed here:
+
+- **The architecture and roadmap (#1967) homes in `henocles/.github`.**
+  Henocles's founding design belongs in its own org. Once `henocles/.github`
+  and its planning queue exist, the item is refiled there as a new planning
+  issue carrying #1967's body and its owner's notes, and #1967 is closed
+  with a pointer to it. The follow-on task is filed in `henocles/.github`,
+  where its docs PR lands, under the proxy epic (section 6.5). Its run
+  therefore cannot start until `henocles/.github` exists, so creating the org
+  and that repo comes first in this epic.
+- **The Mac Studio integration (#1968) stays in `vergil-project/.github`.**
+  It concerns the owner's Vergil working environment. Its follow-on task is
+  filed in `vergil-project/.github` and may run at any time.
 
 ### 6.7 The superseded June specs
 
@@ -182,7 +242,11 @@ what, if anything, it keeps from them.
 
 - **Public repos only** (#1476).
 - **Owner-only steps are human-run**: creating the org, the automation App,
-  App installs, org settings, and publishing org variables where the user
+  App installs, org settings, setting the automation App's keys
+  (`APP_CLIENT_ID`, `APP_PRIVATE_KEY`) in each new repo's `automation`
+  environment (no existing guide gives this step, and
+  `vrg-trusted-authors app-secrets` only checks it; the new guide gives it),
+  and publishing org variables where the user
   agent lacks the permission (`vrg-trusted-authors publish` and `check` need
   the Variables permission the user mode does not hold).
 - **Placement law**: each task is filed in the repo where its PR lands; the
