@@ -276,10 +276,11 @@ a merge review's request file held it.
 - Works on the host, local VMs and cloud VMs alike, with the one projects-root
   rule of §6.3 on each.
 - Bounded run time. The hook sets an explicit `timeout` in its hook
-  registration, and the script enforces its own deadline below that timeout,
-  denying the dispatch when the deadline passes. Claude Code lets a tool
-  call go ahead when a hook times out or exits with an unexpected code, so
-  only the script's own deadline keeps a slow run failing closed.
+  registration, and the tooling command the hook runs enforces its own
+  deadline below that timeout, exiting with a failure when the deadline
+  passes, so the hook denies the dispatch. Claude Code lets a tool call go
+  ahead when a hook times out or exits with an unexpected code, so only the
+  command's own deadline keeps a slow run failing closed.
 
 ## 8. Left to the builder
 

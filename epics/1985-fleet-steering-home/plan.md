@@ -54,7 +54,9 @@ skills and agents (vergil-claude-plugin).
 - The hook reads the tooling command's exit code and passes its stdout
   through as text; it never parses prose (spec §7).
 - Bounded run time: an explicit `timeout` in the hook registration, and a
-  script deadline below it that denies (spec §7).
+  deadline below it inside `vrg-repo-steering`'s dispatch mode, whose
+  failure exit makes the hook deny (spec §7). The hook runs the command in
+  the foreground: no background process or watchdog.
 - The CLAUDE.md files, the template, the nightly sync and the config audit
   are unchanged (spec §4).
 - Every linter, formatter and test runs through `vrg-container-run`; a task
@@ -73,9 +75,11 @@ skills and agents (vergil-claude-plugin).
 - **Fields other than `prompt` survive the rewrite**, including
   `run_in_background`, `model: "sonnet"` on an escalated writer, and fields
   the hook does not know. Task 5, Step 1 (`rewrite keeps every other field`).
-- **A hung or slow command** must deny at the script deadline, never let the
-  dispatch go ahead on Claude Code's own timeout. Task 5, Step 1 (`deadline
-  denies`).
+- **A hung or slow lookup** must end at the command's own deadline with a
+  failure exit, which the hook turns into a deny, never let the dispatch go
+  ahead on Claude Code's own timeout. Task 2b, Step 1
+  (`test_deadline_exits_failure`); Task 5, Step 1 (`stub exit 5 denies with
+  its message`).
 - **A path-traversal ref** (`../x#1`, `./.#1`, `a/..#1`) never reaches a
   filesystem path. Task 2b, Step 1 (`test_rejects_unsafe_ref_components`).
 
@@ -249,6 +253,12 @@ Blocked by Task 2a. Spec §6.3.
     `git -C <clone> cat-file -e origin/develop:vergil.toml` succeeds, and
     `task_clone(owner, ".github", root)` resolves. Raises
     `SteeringResolveError` otherwise. No network call.
+  - `task_clone` and `check_fleet_repo` catch every error the lookups they
+    call can raise (`in_flight.InFlightError`, `RepoOwnerError`,
+    `live_branches.RepoSetError` and `subprocess.CalledProcessError`) and
+    re-raise it as `SteeringResolveError`, keeping the original message, so
+    a failed lookup exits 5 with one line naming the repo and the cause,
+    never a traceback.
   - `framed(repo: str, text: str) -> str`: the block appended to a prompt:
 
     ```text
@@ -273,6 +283,13 @@ Blocked by Task 2a. Spec §6.3.
   origin/develop`. Exit 4's message adds the fix: "bring its CLAUDE.md in
   line with the managed template (the template sync, or the config audit's
   fix)".
+- **The deadline.** The dispatch mode bounds its whole run:
+  `--deadline-seconds <n>` (default 20), enforced with `signal.alarm` set
+  before any lookup, and a `timeout` on every `subprocess` call it makes
+  that is no longer than the time left. When the deadline passes, it exits
+  `EXIT_UNRESOLVED` (5) with `vrg-repo-steering: <owner>/<repo>: timed out
+  after <n>s`. The deadline stays below the hook registration's 30-second
+  `timeout` (Task 5).
 
 - [ ] **Step 1: Write the failing tests**, building tmp projects trees of
   real git repos (an origin URL set with `git remote add`, `origin/develop`
@@ -288,11 +305,20 @@ Blocked by Task 2a. Spec §6.3.
   `test_task_clone_conventional_path`;
   `test_task_clone_wrong_origin_falls_back` (the conventional dir has another
   origin; the clone elsewhere under the root is found);
-  `test_task_clone_missing`; `test_not_fleet_without_vergil_toml`;
+  `test_task_clone_missing`;
+  `test_task_clone_two_clones_is_resolve_error` (two clones of the repo
+  under the root, neither at the conventional path);
+  `test_unreadable_origin_is_resolve_error` (a checkout under the root
+  whose origin cannot be read); `test_not_fleet_without_vergil_toml`;
   `test_not_fleet_without_org_home`; `test_session_repo_prints_nothing`
   (even when its CLAUDE.md has no markers); `test_framed_block` (exact text
-  above); `test_empty_own_text_prints_nothing`. Command cases: exit 0
-  framed, exit 0 empty, exit 3, exit 4 with the fix in its message, exit 5.
+  above); `test_empty_own_text_prints_nothing`;
+  `test_deadline_exits_failure` (a lookup stubbed to sleep past a 1-second
+  `--deadline-seconds` exits 5 with the timed-out line, well before the
+  sleep ends). Command cases: exit 0
+  framed, exit 0 empty, exit 3, exit 4 with the fix in its message, exit 5
+  (including the two-clones case, whose stderr is the one-line form, with
+  no traceback).
 - [ ] **Step 2: Run them and see them fail.** The Task 2a command, same
   files; expected: the new cases fail.
 - [ ] **Step 3: Implement** the functions and the mode, `--repo-root`/`--rev`
@@ -300,11 +326,14 @@ Blocked by Task 2a. Spec §6.3.
   groups (a mix is a usage error, exit 2).
 - [ ] **Step 4: Run the tests again.** Expected: all pass, Task 2a's cases
   included.
-- [ ] **Step 5: Live check** in the worktree:
-  `vrg-container-run -- uv run vrg-repo-steering --task-repo
-  vergil-project/vergil-claude-plugin --project-dir <the .github main
-  clone>`. It prints the plugin's framed steering, and with `--task-repo
-  vergil-project/.github` it prints nothing.
+- [ ] **Step 5: Live check** on the host, from the worktree:
+  `uv run vrg-repo-steering --task-repo vergil-project/vergil-claude-plugin
+  --project-dir <the .github main clone>`. It prints the plugin's framed
+  steering, and with `--task-repo vergil-project/.github` it prints
+  nothing. This step runs the built command against the host's real
+  projects tree, which the container does not mount, so it runs on the
+  host. It is not a linter, formatter or test: those still run through
+  `vrg-container-run`.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
@@ -438,13 +467,12 @@ The steering step, run only after every existing deny has passed:
   exits 0 with no output, as today.
 - **`CLAUDE_PROJECT_DIR`** unset or empty denies. `tool_input.prompt` that is
   not a string fails closed (`hook_input_fail_closed`).
-- **The deadline.** The command runs in the background, writing stdout and
-  stderr to `mktemp` files (removed on exit). A watchdog subshell kills it
-  after `${VERGIL_STEERING_DEADLINE_SECONDS:-20}` seconds, the variable
-  existing for tests. A killed or timed-out run denies: `steering for <repo>
-  timed out after <n>s`. bash 3.2 only: no `timeout`, no `wait -n`.
+- **The run.** The command runs in the foreground; its deadline is its own
+  (Task 2b), so the hook starts no background process. The registration's
+  `timeout` of 30 seconds stays above the command's 20-second deadline.
 - **Any non-zero exit** denies: `cannot deliver the steering for <repo>:
-  <stderr, first line>` (exit 127, the command missing, says so).
+  <stderr, first line>` (exit 127, the command missing, says so), the
+  command's timed-out exit included.
 
 - [ ] **Step 1: Write the failing tests**, putting a stub `vrg-repo-steering`
   first on `PATH`, which records its arguments and prints or exits as each
@@ -457,8 +485,8 @@ The steering step, run only after every existing deny has passed:
   byte-identical); `session repo passes unchanged` (the stub prints
   nothing: no output); `explorer dispatch is untouched` (the stub is never
   called); `off-form writer description denied`; `stub exit 4 denies with
-  its message`; `stub missing (exit 127) denies`; `deadline denies` (a stub
-  that sleeps, deadline 1); `CLAUDE_PROJECT_DIR unset denies`;
+  its message`; `stub exit 5 denies with its message` (the timed-out line);
+  `stub missing (exit 127) denies`; `CLAUDE_PROJECT_DIR unset denies`;
   `non-string prompt fails closed`; `existing refusal wins` (a task run
   sent to `general-purpose` is denied as before, and the stub is never
   called); `unmanaged cwd is a no-op`. The existing cases still pass.
@@ -469,7 +497,7 @@ The steering step, run only after every existing deny has passed:
 - [ ] **Step 4: Run the tests again.** Expected: all pass.
 - [ ] **Step 5: Docs.** The hooks page's section says what the hook now
   appends, to which dispatches, from which copy, and when it denies, and
-  gives the 30-second timeout and the 20-second deadline.
+  gives the 30-second timeout and the command's 20-second deadline.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
