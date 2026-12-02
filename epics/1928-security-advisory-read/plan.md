@@ -287,3 +287,30 @@ Blocked by Tasks 2, 3 and 4. Spec §6.4.
   session, on every box, before step 2.
 - **Acceptance:** every release-record check passes, `vrg-plugin-loaded`
   exits 0, and the result carries the reminder.
+
+## Evolution during execution
+
+These entries were written at the retrospective (2026-12-02), from the task
+records named in each, and approved by the human with the retrospective.
+They were not appended when each change happened.
+
+- **2026-12-02 — Task 3 removed the template's 60-line cap.** The managed
+  CLAUDE.md template was already 60 lines, and
+  `test_template_within_line_budget` failed the new line. The run stopped
+  with a recommendation to raise the cap to 64
+  (vergil-project/vergil-tooling#5564, N0.1). The human changed the scope
+  instead: the cap, a design target from epic #558, was deleted outright;
+  the 200-line CLAUDE.md audit is unchanged. The epic's F1 follow-up (make
+  the cap advisory) was declined for the same reason.
+- **2026-12-02 — a planning item filed from Task 3's stop.** Investigating
+  the cap showed that no CLAUDE.md outside `.github` loads in sessions
+  started there. The human ruled it filed (the epic's F2) as
+  vergil-project/.github#1984. No task of this epic changed.
+- **2026-12-02 — one task added by the documentation sweep.** Task 4's
+  driver and merge reviewer found three passages outside its scope
+  (`pr-repair`, `merge-review`, the skills catalogue) that still stated the
+  security-fix exception's old scope. They were recorded on the
+  documentation-review bookend, vergil-project/vergil-tooling#5566, and the
+  sweep spawned vergil-project/vergil-claude-plugin#1641 for them under the
+  epic, which also added the catalogue line spec §8 left open. It merged as
+  vergil-project/vergil-claude-plugin#1642.
