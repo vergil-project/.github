@@ -48,17 +48,29 @@ section numbers below (7.0, 7.3, …) are the spec's.
   release marker, and never touches a file to postpone its cleanup. The only
   effect on a live file is deletion by the sweep: of a session it deletes,
   or of a source file whose archive copy is checked.
-- No tool removes anything from the archive.
+- No tool removes anything from the archive. An archived file is replaced
+  only by a live file of which it is an exact prefix (the same transcript,
+  grown since); any other difference is a failure, and both files stay.
 - A session open in this box's roster, or active within the last
   `ARCHIVE_IDLE` (24 hours), is never moved or deleted as an archived-class
-  session, and gets no GitHub read.
+  session, and gets no GitHub read. A session whose transcript has no
+  timestamp is never quiet: it is skipped and reported, never moved or
+  deleted.
 - Idle periods are constants: 24 hours for an older copy of an `adhoc-`
   name, 7 days for the newest copy of an `adhoc-` name, 7 days for an older
   copy of a reused name.
 - The sweep acts only on regular files strictly below one session's tree
   (`<id>.jsonl` and `<id>/`), whose `<id>` has the UUID form; it never
-  follows a symlink, and skips and reports anything else. Every archive
-  write goes through `real_dirs`, never through a symlinked directory.
+  follows a symlink, and skips and reports anything else, except Claude
+  Code's own `memory/` folder in a project folder, which it ignores without
+  reporting and never enters. Every archive write goes through
+  `real_dirs`, never through a symlinked directory. A live store that is
+  absent, or not a real directory, refuses; it never reads as empty.
+- `vrg-transcripts` runs only on the Mac, in a Lima VM or on the host. On a
+  cloud box (`platform_env.is_cloud()`) every subcommand refuses before
+  reading anything; cloud transcripts are the cloud follow-up's (task F1).
+- The sweep covers every Vergil org (`trusted_authors.vergil_orgs`), or the
+  orgs named with `--org`, one pass and one report section per org.
 - A failure on one item never stops the sweep; it finishes the pass, then
   reports the failure list and exits 1 if the list is not empty. An
   authentication failure stops the command where it happens, with the
@@ -105,7 +117,7 @@ section numbers below (7.0, 7.3, …) are the spec's.
 | vergil-tooling | `src/vergil_tooling/lib/shared_paths.py` | create: `SharedPaths`, `load_shared_paths()` | 1 |
 | vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` | `inject_shared_paths` | 1 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm.py` | use the global `projects_dir`; inject shared paths; drop `--fresh`; the list | 1, 2b, 3 |
-| vergil-tooling | `src/vergil_tooling/lib/epics.py`, `src/vergil_tooling/lib/release_groups/audit.py`, `src/vergil_tooling/lib/release_groups/record.py` | `TaskEpic.state`; `epic_kind` returns `EpicKind` with state; its three callers | 2a |
+| vergil-tooling | `src/vergil_tooling/lib/epics.py`, `src/vergil_tooling/lib/release_groups/audit.py`, `src/vergil_tooling/lib/release_groups/record.py`, `src/vergil_tooling/lib/release_groups/rules.py` | `TaskEpic.state`; `epic_kind` returns `EpicKind` with state; every caller | 2a |
 | vergil-tooling | `src/vergil_tooling/lib/session.py` | label table and classes; remove the slot machinery and `filter_recent` | 2a, 2b, 3 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm_resolve_session.py` | `--label` refusal and GitHub check; remove `--fresh`, adoption, retire-rename; in-VM list | 2a, 2b, 3 |
 | vergil-tooling | `src/vergil_tooling/lib/session_store.py` | remove `rename`; expose transcript file facts for the sweep | 2b, 4b |
@@ -114,7 +126,7 @@ section numbers below (7.0, 7.3, …) are the spec's.
 | vergil-tooling | `src/vergil_tooling/lib/transcript_archive.py` | create: layout, move, manifest, listing | 4a |
 | vergil-tooling | `src/vergil_tooling/lib/transcript_sweep.py` | create: classify, archive, delete, report | 4b |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_transcripts.py`, `pyproject.toml` | create the command and its entry point | 4b |
-| vergil-tooling | tests: `test_identity.py`, `test_shared_paths.py`, `test_vm_guest.py`, `test_session.py`, `test_vrg_vm_resolve_session.py`, `test_session_store.py`, `test_vrg_vm.py`, `test_real_dirs.py`, `test_transcript_archive.py`, `test_transcript_sweep.py`, `test_vrg_transcripts.py` | per task | 1–4b |
+| vergil-tooling | tests: `test_identity.py`, `test_shared_paths.py`, `test_vm_guest.py`, `test_session.py`, `test_vrg_vm_resolve_session.py`, `test_release_group_rules.py`, `test_session_store.py`, `test_vrg_vm.py`, `test_real_dirs.py`, `test_transcript_archive.py`, `test_transcript_sweep.py`, `test_vrg_transcripts.py` | per task | 1–4b |
 | vergil-tooling | `docs/site/docs/guides/account-setup.md`, `docs/site/docs/reference/cli-tools-overview.md` | the settings; the commands | 1, 2b, 3, 4b |
 | vergil-tooling | `docs/site/docs/guides/sessions-and-transcripts.md`, `docs/site/mkdocs.yml` | create: labels, classes, list, sweep, archive | 5 |
 | vergil-claude-plugin | `skills/hoshin/references/daily.md`, `skills/hoshin/SKILL.md` (if it lists the checks) | the transcript sweep check | 6a |
@@ -329,13 +341,15 @@ Decisions:
   `src/vergil_tooling/bin/vrg_vm_resolve_session.py`,
   `src/vergil_tooling/bin/vrg_vm.py` (the `--label` help text),
   `src/vergil_tooling/lib/epics.py`,
-  `src/vergil_tooling/lib/release_groups/audit.py` and
-  `src/vergil_tooling/lib/release_groups/record.py` (the `epic_kind`
+  `src/vergil_tooling/lib/release_groups/audit.py`,
+  `src/vergil_tooling/lib/release_groups/record.py` and
+  `src/vergil_tooling/lib/release_groups/rules.py` (the `epic_kind`
   callers)
 - Test: `tests/vergil_tooling/test_session.py`,
   `tests/vergil_tooling/test_vrg_vm_resolve_session.py`,
-  `tests/vergil_tooling/test_epics.py`, and every test that builds a
-  `TaskEpic` or unpacks `epic_kind`
+  `tests/vergil_tooling/test_epics.py`,
+  `tests/vergil_tooling/test_release_group_rules.py`, and every test that
+  builds a `TaskEpic` or unpacks or stubs `epic_kind`
 
 **Interfaces:**
 
@@ -373,7 +387,12 @@ Decisions:
   makes, so kind and state come from one read, with no extra call.
   `TaskEpic.state` has no default: every constructor, in source and tests,
   passes it, so a missed one fails loudly instead of reading as `None`.
-  `epic_kind`'s three callers in `release_groups` take `.head` and `.kind`.
+  Every caller of `epic_kind` in `release_groups` takes `.head` and
+  `.kind`: the three in `audit.py` and `record.py`, and the two in
+  `rules.py` (lines 175 and 327) that reach it through
+  `partial(_in_org, …, epics.epic_kind)`, which a search for `epic_kind(`
+  does not find. The tuple stub in `test_release_group_rules.py` becomes
+  an `EpicKind`.
 - `check_label_issue`, for the archived kinds only, makes one
   classification read in `<org>/.github`: for `epic-create`,
   `epics.task_epic(ref)` must give kind `planning` and `state` `OPEN`; for
@@ -405,6 +424,8 @@ Decisions:
     their state from the same read as the kind; for a continuation,
     `EpicKind.state` is the read issue's, not the head's.
   - `test_label_refused_launches_nothing`: no reservation and no exec.
+  - `test_release_group_rules.py::test_rules_use_epic_kind_fields`: the
+    two `rules.py` reads, given a real `EpicKind`, take its head and kind.
 - [ ] **Step 2: Run them and see them fail.**
   `vrg-container-run -- pytest tests/vergil_tooling/test_session.py tests/vergil_tooling/test_vrg_vm_resolve_session.py -q`.
 - [ ] **Step 3: Implement** the interfaces and decisions above; update the
@@ -545,31 +566,39 @@ Decisions:
     and `@dataclass(frozen=True) class Skip: path: Path; reason: str`
   - `@dataclass(frozen=True) class MoveResult: files: int; bytes: int`
   - `class SourceChangedError(OSError)`
+  - `class ArchiveConflictError(OSError)`: an archived file that is not a
+    prefix of its live source
   - `move_session(paths: SharedPaths, org: str, target: ArchiveTarget, tree: SessionTree) -> MoveResult`
   - `list_archive(paths: SharedPaths, org: str) -> list[ArchivedItem]` with
     `@dataclass(frozen=True) class ArchivedItem: item: str; sessions: int; bytes: int`
-  - `MANIFEST_NAME = "manifest.json"`
+  - `MANIFESTS_DIR = "manifests"`
 
 Decisions:
 
 - Layout: `<archive_root>/<org>/<item>/<part>/<project-dir-name>/<relative file path>`,
   each file plain, as in the live store, and
-  `<archive_root>/<org>/<item>/manifest.json`, one per item.
-- **Manifest** (format the builder's call within this): a top-level
-  `coverage` string stating that only the host's shared store is covered,
-  not sessions on other boxes; a `sessions` map keyed by session ID, each
-  with `name`, `part`, `first_ts`, `last_ts` and `files`, the list of
-  relative paths with each file's size.
+  `<archive_root>/<org>/<item>/manifests/<id>.json`, one per session.
+  Sessions reach an item in separate moves, often months apart, so no move
+  reads, merges or rewrites another session's manifest.
+- **Manifest** (format the builder's call within this), one file per
+  session: a `coverage` string stating that only the host's shared store is
+  covered, not sessions on other boxes; the session's `id`, `name`, `part`,
+  `first_ts` and `last_ts`; and `files`, the list of relative paths with
+  each file's size.
 - **The move** (spec 7.4), for one session:
   1. For each file, open the source with `O_NOFOLLOW`, `fstat` it and
      record its size and mtime **before** reading; copy it through
      `write_file_atomic`, which hashes the bytes it writes; then read the
      written file back and check its sha256 against those bytes. A
      destination that already holds a file whose sha256 equals the
-     source's is left as it is (a re-run after an interrupted move); any
-     other destination is replaced by the checked copy, the source being
-     the same transcript, grown since.
-  2. Once every file's copy is checked, write the manifest the same way.
+     source's is left as it is (a re-run after an interrupted move). A
+     destination that differs is replaced by the checked copy only when it
+     is an exact prefix of the source: the sha256 of the source's first
+     `len(destination)` bytes equals the destination's (the same
+     transcript, grown since). Any other destination raises
+     `ArchiveConflictError`, and both files are left as they are.
+  2. Once every file's copy is checked, write the session's manifest,
+     `manifests/<id>.json`, the same way, replacing only its own.
   3. Delete the sources: the files under `<id>/` first, then the `<id>/`
      directories bottom-up when empty, and `<id>.jsonl` **last**. Before
      each unlink, `lstat` the source again: if its size or mtime differs
@@ -591,15 +620,22 @@ Decisions:
 - `session_trees` is the only new transcript reader, and lives in the
   seam. A `.jsonl` whose stem is not a UUID, a symlink anywhere, any
   non-regular file, and an `<id>/` folder with no `<id>.jsonl` beside it
-  are each a `Skip`. Every resolved path is checked to lie strictly below
-  its session's tree. The walk starts at `SharedPaths.live_store`, never at
-  `~/.claude/projects` (a symlink inside a VM); a `live_store` that is
-  itself a symlink refuses the whole read. Names and timestamps come from
-  the seam's existing helpers (`name_by_session`, `_last_activity`), moved
-  or shared as needed so that no other module parses a transcript.
-- `list_archive` reads every manifest under `<archive_root>/<org>/`; an
-  absent `<archive_root>/<org>` gives an empty list. An unreadable or
-  malformed manifest raises.
+  are each a `Skip`. A `memory/` directory directly in a project folder is
+  Claude Code's own and is ignored: not entered, not followed and not a
+  `Skip`; any other unknown entry is still a `Skip`. Every resolved path is
+  checked to lie strictly below its session's tree. The walk starts at
+  `SharedPaths.live_store`, never at `~/.claude/projects` (a symlink inside
+  a VM); a `live_store` that is itself a symlink, or absent, or not a
+  directory, raises `SharedPathsError` and refuses the whole read, never
+  reading as an empty store. Names and timestamps come from the seam's
+  existing helpers (`name_by_session`, `_last_activity`,
+  `_last_session_name`), moved or shared as needed so that no other module
+  parses a transcript. The versions `session_trees` uses raise `OSError` on
+  a failed read instead of returning `None`; `last_ts` is `None` only for
+  a transcript that was read and holds no timestamped line.
+- `list_archive` reads every session manifest under `<archive_root>/<org>/`
+  and adds them up per item; an absent `<archive_root>/<org>` gives an
+  empty list. An unreadable or malformed manifest raises.
 
 - [ ] **Step 1: Write the failing tests** (on a temporary tree):
   - `test_real_dirs.py::test_refuses_symlinked_components`: a symlinked
@@ -612,6 +648,13 @@ Decisions:
     their relative paths in the archive, and neither source remains.
   - `test_manifest_records_session`: ID, name, part, timestamps, files and
     sizes, and the `coverage` statement.
+  - `test_second_session_into_existing_item`: a second session moved into
+    an item that already holds one leaves the first session's manifest
+    unchanged, and `list_archive` counts both.
+  - `test_move_replaces_prefix_only`: an archived copy that is a prefix of
+    a grown source is replaced; a shorter, different source raises
+    `ArchiveConflictError`, the longer archived copy is unchanged and the
+    source stays in the live store.
   - `test_jsonl_deleted_last`: an unlink failure under `<id>/` leaves
     `<id>.jsonl` in place.
   - `test_move_finishes_after_interrupt`: with every file already copied
@@ -628,7 +671,12 @@ Decisions:
   - `test_session_trees_from_real_live_store`: with a home-directory
     `.claude/projects` symlinked to the live store, as in a VM,
     `session_trees(live_store)` lists the sessions; a `live_store` that is
-    itself a symlink raises.
+    itself a symlink, or absent, raises `SharedPathsError`.
+  - `test_session_trees_ignores_memory`: a `memory/` folder in a project
+    folder is neither listed nor a `Skip`, and nothing in it is read; an
+    unknown folder beside it is a `Skip`.
+  - `test_session_trees_timestamps`: a transcript with no timestamped line
+    gives `last_ts` `None`; an unreadable transcript raises `OSError`.
   - `test_list_archive`: items, session counts and sizes from two
     manifests; empty for an absent org directory; a malformed manifest
     raises.
@@ -657,7 +705,8 @@ Decisions:
   `session.classify_label`, `session.parse_session_name` (2a),
   `shared_paths.load_shared_paths` (1), `epics.task_epic` and
   `epics.epic_kind` with their `state` (2a), `trust.read_issue`,
-  `github.run_tolerating`, `github.is_http_404`, `github.current_repo`.
+  `trusted_authors.vergil_orgs`, `github.run_tolerating`,
+  `github.is_http_404`, `platform_env.is_cloud`.
 - Produces:
   - `ARCHIVE_IDLE = timedelta(hours=24)`,
     `ADHOC_OLDER_IDLE = timedelta(hours=24)`, `ADHOC_NEWEST_IDLE = timedelta(days=7)`,
@@ -667,13 +716,26 @@ Decisions:
     authentication error that stopped the pass, or `None`)
   - `class SweepStopped(Exception)` carrying the partial `SweepReport`
   - `sweep(paths: SharedPaths, org: str, *, now: datetime, open_ids: set[str]) -> SweepReport`
-  - CLI: `vrg-transcripts sweep [--json]`, `vrg-transcripts archive <ref>`,
-    `vrg-transcripts list [--json]`
+    (one org's pass)
+  - CLI: `vrg-transcripts sweep [--org <org>]... [--json]`,
+    `vrg-transcripts archive <ref>`,
+    `vrg-transcripts list [--org <org>]... [--json]`
 
 Decisions:
 
-- **Scope:** the org is the current repo's owner (`github.current_repo()`);
-  the sessions are the trees whose **project folder** is the Claude Code
+- **Mac only.** Every subcommand first checks `platform_env.is_cloud()`;
+  on a cloud box it prints that `vrg-transcripts` runs only on the Mac host
+  and its Lima VMs, and that cloud transcripts are not swept or archived
+  yet, then exits 1 before reading anything.
+- **Orgs:** `sweep` and `list` cover each org named with `--org`, or, with
+  none named, every org `trusted_authors.vergil_orgs(authors)` lists, from
+  the trusted authors loaded at the start. `sweep` runs one `sweep()` pass
+  per org, in that order, and reports one section per org; the exit is 1 if
+  any org's pass has a failure. An authentication stop ends the whole
+  command, with the report of every pass so far. `archive <ref>` takes the
+  org from the ref.
+- **Scope**, within one org's pass: the sessions are the trees whose
+  **project folder** is the Claude Code
   project-folder name of a workspace directory under
   `<projects_dir>/<org>/`: list those directories, derive each one's
   folder name with the seam's helper, and compare names exactly, never by
@@ -684,7 +746,10 @@ Decisions:
 - **Quiet first** (spec 7.3 step 1). A session of the archived class that
   is in `open_ids`, or whose `last_ts` is newer than `now` minus
   `ARCHIVE_IDLE`, is left untouched and not counted anywhere. A number
-  whose sessions are all in that state gets no GitHub read.
+  whose sessions are all in that state gets no GitHub read. A session of
+  any class whose `last_ts` is `None` (a transcript with no timestamp) is
+  never quiet or idle: it is left untouched, never moved or deleted, and
+  reported as a `Skip` with that reason.
 - **Classify** (spec 7.3 step 2), for each number with a quiet session:
   1. **The status read.** `gh api -i repos/<org>/.github/issues/<n>`
      through `github.run_tolerating(…, is_answer=github.is_http_404)`, its
@@ -713,8 +778,9 @@ Decisions:
 - **Failures:** a read that raises (`github.GitHubAPIError`,
   `trust.TrustReadError`, `epics.EpicRefusalError`, and the chain helpers'
   `RuntimeError` for chain drift and `epics.AmbiguousEpicCategoryError`, a
-  `ValueError`), or a move or delete that raises `OSError` (with
-  `RealDirError` and `SourceChangedError`), adds a line naming the item and
+  `ValueError`), or a transcript read, move or delete that raises `OSError`
+  (with `RealDirError`, `SourceChangedError` and `ArchiveConflictError`),
+  adds a line naming the item and
   the error, and the item's sessions are left as they are: a failed read
   never deletes. These are the exceptions named, not a catch-all: any other
   exception is a defect and stops the command.
@@ -794,6 +860,19 @@ Decisions:
     off-convention; a 403, a 500 and a transport error are each a failure,
     and none deletes.
   - `test_sweep_idempotent`: a second sweep moves and deletes nothing.
+  - `test_session_without_timestamp_untouched`: an `adhoc-` session and a
+    closed epic's session, each with no timestamped line, are neither
+    deleted nor moved, and each is a `Skip` with its reason.
+  - `test_absent_live_store_refuses`: with no live store at
+    `SharedPaths.live_store`, the sweep exits 1 naming it, with no empty
+    report.
+  - `test_vrg_transcripts.py::test_refuses_on_cloud_box`: with
+    `is_cloud()` true, `sweep`, `archive` and `list` each exit 1 with the
+    message and read nothing.
+  - `test_sweep_every_vergil_org`: with no `--org`, each org
+    `vergil_orgs` lists gets its own pass and report section, and a
+    failure in one org's pass gives exit 1 while the other org's pass
+    still runs; with `--org`, only the named orgs are swept.
   - `test_vrg_transcripts.py::test_exit_codes_and_json`,
     `test_archive_refuses_open_item`,
     `test_archive_refuses_planning_without_planned_as`,
@@ -817,9 +896,12 @@ them); the two verbs and starting over with `--resume` and `/clear`; the
 list; retention at 365 days and why; the sweep, the 24-hour quiet rule,
 what it archives and what it deletes (abandoned planning included), its
 idle periods and its report; that archiving moves a session out of the
-live list; the archive's layout, the manifest's coverage statement, and
-resuming an archived session with `claude --resume <path>`; and that cloud
-boxes are not covered yet.
+live list; the archive's layout, the per-session manifests and their
+coverage statement, and resuming an archived session by copying its tree
+back into the live store, then resuming it by ID; that `vrg-transcripts`
+runs only on the Mac, in a Lima VM or on the host, and refuses on a cloud
+box; that it covers every Vergil org; and that cloud sessions use the same
+labels but are not swept or archived yet.
 
 - [ ] **Step 1:** write the page and its nav entry.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
@@ -887,8 +969,10 @@ Changes:
   store and the archive); **Window** (none: the store now); **Output** (per
   archived item its ref, session count and size; the number deleted; the
   number of off-convention names and of skipped entries; any failure, named
-  to the human as a finding); **Tool:** `vrg-transcripts sweep --json`, run
-  once from the `vergil-project/.github` workspace. A run that exits 1 is
+  to the human as a finding), each per org; **Tool:**
+  `vrg-transcripts sweep --json`, run once from the
+  `vergil-project/.github` workspace, which sweeps every Vergil org. A run
+  that exits 1 is
   reported with its failures, never as a clean sweep; a run that prints
   nothing is **not read**, with stderr.
 - The off-convention names are shown to the human in the session only; the

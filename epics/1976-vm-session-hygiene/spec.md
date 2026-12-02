@@ -244,9 +244,12 @@ so the list never shows it and needs no archive read to hide it.
 A new `vrg-transcripts` tool, separate from `vrg-vm`. `vrg-vm` refuses every
 agent identity, a deliberate rule this design leaves intact; `vrg-transcripts`
 is a tool an agent may run, so `/hoshin start` can run it from a VM. It also
-runs on the host. Its GitHub reads use the identity of whoever runs it: the
-user agent under hoshin, the human on the host. `sweep` makes one pass over
-the shared transcripts of the workspace org:
+runs on the host. It runs only on the Mac, in a Lima VM or on the host: the
+Mac is the home base whose shared store it manages, and on a cloud box it
+refuses (section 8). Its GitHub reads use the identity of whoever runs it:
+the user agent under hoshin, the human on the host. `sweep` makes one pass
+over the shared transcripts of each Vergil org, every org the trusted
+authors list unless the orgs are named; within one org's pass:
 
 1. **Wait for a session to be quiet.** A session of the archived class is
    acted on only once it is not open in this box's roster and has had no
@@ -255,7 +258,9 @@ the shared transcripts of the workspace org:
    while its session is still running (a planning issue at its docs PR's
    merge, an epic at its retrospective's), and a session in use is never
    moved or deleted. The 24 hours are also the margin for sessions open on
-   another box, which this box's roster cannot see.
+   another box, which this box's roster cannot see. A session whose
+   transcript has no timestamp is never quiet, in any class: it is left
+   untouched and reported.
 2. **Classify** each quiet session of the archived class by its label (7.1),
    with one GitHub read per number:
    - `epic-create-<M>`: if `<M>` is closed and a trusted comment carries a
@@ -303,7 +308,10 @@ tree, its `<id>.jsonl` and its `<id>/` folder under
 `<shared root>/.claude/projects/<slug>/` (7.0), `<slug>` being Claude
 Code's own folder for a workspace, and check that each resolved path lies
 strictly below that tree. They never follow a symbolic link, and they skip
-and report any symlink or other non-regular file they meet.
+and report any symlink or other non-regular file they meet. Claude Code's
+own `memory/` folder in a project folder is not a session: it is ignored,
+never entered and not reported. A live store that is absent refuses the
+command; it never reads as an empty store.
 
 Further subcommands:
 
@@ -325,7 +333,7 @@ sweep, `archive` and `list`.
 <projects_dir>/.vergil-transcripts/<org>/
   epic-<N>/create/        the sessions of the planning issue that became the epic
   epic-<N>/implement/     the epic's own sessions
-  epic-<N>/manifest.json
+  epic-<N>/manifests/     one manifest per archived session
 ```
 
 - A planning issue's sessions are archived once it is closed and its
@@ -342,17 +350,21 @@ sweep, `archive` and `list`.
   Only once every file's copy is checked and the manifest is written are the
   sources deleted, each only if it has not changed since it was copied. A
   move that stops partway leaves the session in the live store, and the
-  next sweep finishes it. No tool removes anything from the archive.
+  next sweep finishes it. No tool removes anything from the archive. An
+  archived file is replaced only by a live file of which it is an exact
+  prefix, the same transcript grown since; any other difference is a
+  failure, and both files are kept.
 - **Writes stay inside the archive.** Every directory on the way to a file
   the archive writes is a real directory below the archive root, never a
   symbolic link, and an archive root that is itself a symbolic link
   refuses. This holds whether the tool runs in a VM or on the host.
-- The manifest records, per session: its ID, name, first and last
-  timestamps, and its files. It also states that sessions on other boxes
-  are not covered, so a reader of the archive knows it holds only the
-  host's shared store.
+- Each archived session has its own manifest, written once by its own
+  move, recording its ID, name, first and last timestamps, and its files.
+  It also states that sessions on other boxes are not covered, so a reader
+  of the archive knows it holds only the host's shared store.
 - An archived transcript is a plain `.jsonl`: it can be read as it is, and
-  resumed with `claude --resume <path>`.
+  resumed by copying its tree back into the live store and resuming it by
+  ID.
 - An epic's sessions on another box, such as a cloud box, are not archived
   by this design (section 8).
 
