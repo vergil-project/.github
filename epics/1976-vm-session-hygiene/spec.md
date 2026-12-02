@@ -16,9 +16,10 @@ Make `vrg-vm session` sessions manageable. This has four parts:
 - Claude Code's own retention raised to a year, so the sessions that matter
   outlive the work they record.
 
-The goal is that every planning issue and every epic leaves behind the full
-transcript of how it was planned and how it was built, kept outside Claude
-Code's reach, for later analysis.
+The goal is that every planning issue and every epic leaves behind every
+transcript in the host's shared store of how it was planned and how it was
+built, kept outside Claude Code's reach, for later analysis. Sessions on
+other boxes, such as cloud boxes, are not covered (section 8).
 
 ## 2. Why
 
@@ -88,8 +89,9 @@ Each finding is marked **source** (stated by a cited source) or **inference**
 - Claude Code's cleanup keeps every transcript for a year, so the sessions of
   an open planning issue or open epic, and of each reused name, are not lost
   while the work goes on.
-- When a planning issue or an epic closes, all its sessions are copied to an
-  archive outside `~/.claude`, complete with their subagent transcripts.
+- When a planning issue or an epic closes, all its sessions in the host's
+  shared store are copied to an
+  archive outside `<shared root>/.claude`, complete with their subagent transcripts.
 - Temporary sessions, and older copies of reused sessions, are deleted by
   the sweep, long before Claude Code would delete them.
 - All of it runs from one daily habit, `/hoshin start`, with no hook and no
@@ -128,7 +130,7 @@ Each finding is marked **source** (stated by a cited source) or **inference**
 **An accepted trade-off.** The archive under the shared projects mount is
 mounted read-write into every VM, so every VM session can read it,
 indefinitely, and change it. It sits inside the same trust boundary as the
-live transcripts in `~/.claude/projects` and the repositories, which every VM
+live transcripts in `<shared root>/.claude/projects` and the repositories, which every VM
 already reads and writes; the archive only removes the time limit on that
 exposure. The manifest's checksums detect corruption, not tampering.
 
@@ -154,9 +156,19 @@ helpers it wraps).
   has no copy of the host's identity configuration. Every path in this
   design that the host and the VMs must agree on is built from the shared
   root, never from `~`. A tool that finds the setting missing, or its path
-  absent, refuses and never falls back to `~`. This epic uses the shared
-  root only for the transcript archive; converting the tooling's other
+  absent, refuses and never falls back to `~`. Every shared path in this
+  epic's scope is built from it: the live transcript store,
+  `<shared root>/.claude/projects/`. Converting the tooling's other
   `~`-based shared paths is separate work (section 8).
+- **The projects directory.** `projects_dir`, the shared projects mount
+  `vrg-vm` creates, is today a field of each identity in
+  `~/.config/vergil/identities.toml`, so the identities can disagree. It
+  becomes one global setting of the human's configuration, beside the shared
+  root, which is global too: neither is set per identity. `vrg-vm`
+  provisions both into each VM. The transcript archive (7.4) is built from
+  `projects_dir`, never from a path assumed under the shared root. Whether
+  a per-identity `projects_dir` left in an existing file is refused or
+  read as before is the builder's call (section 9).
 
 ### 7.1 Labels and classes
 
@@ -204,10 +216,9 @@ label:
   one-time `scripts/dev/strip-archived-markers.py`. With the retire-rename and
   the adoption gone, Vergil writes into no transcript.
 
-The convention for a free-text idea is loose: an `adhoc-` session that files
-the planning issue is either left to be deleted, with a fresh
-`epic-create-<M>` session started, or renamed to `epic-create-<M>` to keep the
-conversation that led to the issue. An issue in the intake or deferred queue,
+For a free-text idea, the `adhoc-` session that files the planning issue is
+never renamed: a fresh `epic-create-<M>` session is started, and the `adhoc-`
+session ages out under its idle period (7.3). An issue in the intake or deferred queue,
 or under an ad-hoc epic, is routed into planning first
 (`vrg-intake-route <ref> planning`), and the `epic-create-<M>` session is
 launched after that.
@@ -234,11 +245,15 @@ the shared transcripts of the workspace org:
 
 1. **Classify** every session by its label (7.1). For the archived class, read
    whether its planning issue or epic is open, one GitHub read per number,
-   and for a closed planning issue, which epic it became (7.4). The tests are
-   those of 7.1: an issue that came through the planning queue, or a
-   development epic, open or closed. A definite answer that the number is
-   neither (not found, a standing epic, or another kind of issue) makes the
-   session off-convention: it is left untouched and reported.
+   and for a closed planning issue, which epic it became (7.4). For an
+   `epic-create-<M>` session, the state alone decides: `--label` already
+   checked at launch that `<M>` was in the planning queue, so the sweep
+   does not re-check where the issue now sits (a closed planning issue is
+   moved out of the queue). Open, including deferred, is kept; closed is
+   archived. For an `epic-implement-<N>` session, `<N>` must be a
+   development epic, open or closed (7.1). A definite answer that the
+   number is not found, or for `<N>` that it is not a development epic,
+   makes the session off-convention: it is left untouched and reported.
 2. **Archive** every session of a closed planning issue or closed epic (7.4).
 3. **Delete** the tree of every `adhoc-` session, and of every reused session
    other than the newest of its name, that is not open in this box's roster
@@ -266,7 +281,8 @@ taken from its transcript's file name, has the session-ID (UUID) form; any
 other `.jsonl` is skipped and reported as off-convention. The sweep, the
 archive copy and the deletion act only on regular files inside a session's
 tree, its `<id>.jsonl` and its `<id>/` folder under
-`~/.claude/projects/<slug>/`, and check that each resolved path lies
+`<shared root>/.claude/projects/<slug>/` (7.0), `<slug>` being Claude
+Code's own folder for a workspace, and check that each resolved path lies
 strictly below that tree. They never follow a symbolic link, and they skip
 and report any symlink or other non-regular file they meet.
 
@@ -278,12 +294,12 @@ Further subcommands:
 
 ### 7.4 The archive
 
-The archive root is `<shared root>/dev/projects/.vergil-transcripts/<org>/`,
-built from the shared root (7.0) by every tool that reads or writes it: the
+The archive root is `<projects_dir>/.vergil-transcripts/<org>/`, built from
+the global `projects_dir` (7.0) by every tool that reads or writes it: the
 sweep, `archive`, `list` and the session list's hiding (7.2).
 
 ```text
-<shared root>/dev/projects/.vergil-transcripts/<org>/
+<projects_dir>/.vergil-transcripts/<org>/
   epic-<N>/create/        the epic's planning issue sessions
   epic-<N>/implement/     the epic's own sessions
   epic-<N>/manifest.json
@@ -300,7 +316,9 @@ sweep, `archive`, `list` and the session list's hiding (7.2).
   relative path. A file is copied again if its source's size or checksum
   differs from its manifest entry. Nothing in the archive is ever deleted by the tool.
 - The manifest records, per session: its ID, name, first and last
-  timestamps, and each file's size and checksum.
+  timestamps, and each file's size and checksum. It also states that
+  sessions on other boxes are not covered, so a reader of the archive knows
+  it holds only the host's shared store.
 - An archived transcript can be read with `zcat`, or unpacked and resumed
   with `claude --resume <path>`.
 - The live copies stay where they are, hidden from the list (7.2), until
@@ -319,7 +337,12 @@ session only and never published.
 ### 7.6 Session guidance
 
 `epic-create` and `epic-implement` say which label to start the session with
-(`epic-create-<M>`, `epic-implement-<N>`). The planning session and the
+(`epic-create-<M>`, `epic-implement-<N>`, or `epic-implement-adhoc` for an
+ad-hoc run, org-wide or one-repo alike: the workspace in the session name
+already separates repos). `epic-implement`'s step that prints a paste-ready
+`/rename` line (`epic-<N>-<slug>`, `epic-adhoc`, `epic-adhoc-<repo>`) is
+removed: the session is named once, by `--label`, and the skill states the
+label the session should have been started with instead. The planning session and the
 implementation session are always separate sessions. `epic-retrospective` is
 the last step of an epic's implementation: it runs in the epic's
 `epic-implement-<N>` session, usually after a `/clear`, and is archived with
@@ -345,3 +368,5 @@ the labels, the classes and the archive.
 - Whether the sweep's GitHub reads go through the existing issue-read helpers
   or one batched query.
 - How `list` presents an archive.
+- Whether a per-identity `projects_dir` left in an existing
+  `identities.toml` is refused or read as before (7.0).
