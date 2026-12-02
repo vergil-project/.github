@@ -67,10 +67,11 @@ makes them so.
   repo's own text governs submitting or releasing.
 - **The CLAUDE.md files, the template, the nightly sync and the config audit**
   are unchanged. Factoring the template out is later work.
-- **Cloud VMs.** Their clone layout (repos under `/vergil/projects`, a
-  symlink at the host path) is not changed here. A separate intake item
+- **The cloud VM clone layout.** Repos under `/vergil/projects`, with a
+  symlink at the host path, is not changed here. A separate intake item
   proposes keeping the full clone collection at the configured projects root
-  on cloud VMs, so paths match local VMs.
+  on cloud VMs, so paths match local VMs. The feature itself must work on
+  cloud VMs with today's layout, and keep working after that change.
 - **Engineering principles.** Merge review reads them from the task repo's
   CLAUDE.md template region today. Moving them to one published file is a
   separate intake item.
@@ -152,13 +153,25 @@ to the dispatch prompt and returns the whole input with `updatedInput` and
   (in `epic-implement` and `guard-task-dispatch.sh` together), or finds the
   repo another mechanical way; either way, every task-run form must yield
   its repo.
-- **Finding the projects root.** The session starts in
-  `<projects root>/<org>/.github`, so the hook takes the root from its own
-  launch directory, two levels up, with no human input on the host or a VM.
-  It confirms the task repo's main clone at `<projects root>/<owner>/<repo>`
-  by its origin, the way `repo_owner/clones.py` matches clones. A proxy
-  task in another org sits under the same root. A root or clone that cannot
-  be found or confirmed refuses the dispatch with that reason.
+- **Finding the projects root.** The hook takes the session's launch
+  directory from `CLAUDE_PROJECT_DIR`, never from the hook input's `cwd`,
+  which follows the session's `cd`, and passes it to the tooling command.
+  One rule on every platform, with no human input: the projects root is the
+  grandparent of the session repo's main clone, taken as a physical path
+  with symlinks resolved, the way
+  `default_repo_roots` already derives it on a local VM. On the host and a
+  local VM that is the projects directory itself. On a cloud VM the session
+  starts at a host-style path that is a symlink to
+  `/vergil/projects/<org>/<repo>`, so the rule lands on `/vergil/projects`,
+  where every clone lives; it keeps working unchanged once the cloud layout
+  holds the whole clone collection at the projects root. The tooling command
+  finds the task repo's main clone under that root by its origin, with the
+  clone matching `repo_owner/clones.py` already has, so the matching lives in
+  one place. It derives the root only from the directory the hook passes,
+  never from `default_repo_roots`, which has no default on the physical
+  host. A proxy task in another
+  org sits under the same root. A root or clone that cannot be found or
+  confirmed refuses the dispatch with that reason.
 - **Which copy: reviewed, merged text only.** Task runs and writers alike get
   the repo's `origin/develop` copy from its main clone, never a worktree's.
   Steering comes only from text that has been reviewed and merged: a
@@ -166,8 +179,10 @@ to the dispatch prompt and returns the whole input with `updatedInput` and
   uncommitted changes, which escalation keeps, must never reach the next
   writer as binding rules. Reading no worktree also means the hook needs no
   worktree path, and a task that edits CLAUDE.md cannot block its own
-  dispatch with half-edited markers. Whether the hook fetches first is the
-  builder's call; the file changes rarely.
+  dispatch with half-edited markers. The hook never fetches: it reads the
+  main clone's `origin/develop` as it stands, which `vrg-git worktree add`
+  refreshes whenever a task worktree is made, so it needs no network and has
+  no fetch failure to handle. The file changes rarely.
 - **The session's own repo is skipped.** When the task repo is the repo the
   session started in, its CLAUDE.md is already loaded and the hook adds
   nothing. This works the same in every org.
@@ -195,8 +210,10 @@ text the branch is judged against, so the reviewer, like the writer, sees
 only reviewed steering; the two copies differ only if CLAUDE.md changes on
 `develop` mid-task, which is harmless. The `vergil:merge-reviewer`
 definition and the merge-review skill say the reviewer judges the change
-against it too. A change in `.github`, the session's own repo, carries empty
-steering.
+against it too. The tool always includes the task repo's own text, whatever
+repo the session started in: for a change in `.github` that repeats text the
+reviewer already has loaded, which is harmless, and the tool needs no
+knowledge of the session.
 
 ### 6.5 Docs
 
@@ -230,9 +247,8 @@ a merge review's request file held it.
 - Hook ordering: Claude Code runs matching hooks in parallel, so the deny
   guard and the rewrite must not depend on each other's output. Combining them
   in one script avoids the question; the builder decides.
-- Works on the host and local VMs alike: both see the clones at the same
-  path, and the hook finds the projects root from the session's launch
-  directory on each.
+- Works on the host, local VMs and cloud VMs alike, with the one projects-root
+  rule of §6.3 on each.
 
 ## 8. Left to the builder
 
@@ -241,5 +257,4 @@ a merge review's request file held it.
 - Whether the hook is a new script or part of `guard-task-dispatch.sh`.
 - The new batch description form, or another mechanical way to find a
   batch's repo.
-- Whether the hook's read fetches `origin` first.
 - The exact heading and wording of the framing.
