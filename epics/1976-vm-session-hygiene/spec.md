@@ -11,8 +11,9 @@ Make `vrg-vm session` sessions manageable. This has four parts:
 - a closed set of session labels, each in one of three retention classes;
 - a session list that shows one entry per name;
 - a daily sweep, run from `/hoshin start`, that moves each closed epic's
-  sessions, and those of the planning issue that became it, out of the live
-  store into an archive once they are idle, and deletes the temporary
+  sessions, and each closed planning issue's sessions under the epic it
+  became, out of the live store into an archive once they are idle, and
+  deletes the temporary
   sessions and those of abandoned planning;
 - Claude Code's own retention raised to a year, so the sessions that matter
   outlive the work they record.
@@ -91,10 +92,11 @@ Each finding is marked **source** (stated by a cited source) or **inference**
 - Claude Code's cleanup keeps every transcript for a year, so the sessions of
   an open planning issue or open epic, and of each reused name, are not lost
   while the work goes on.
-- When an epic closes, all its sessions in the host's shared store, and
-  those of the planning issue that became it, are moved out of the live
-  store into an archive outside `<shared root>/.claude`, complete with their
-  subagent transcripts, once each is no longer in use.
+- When an epic closes, all its sessions in the host's shared store are
+  moved out of the live store into an archive outside
+  `<shared root>/.claude`; when a planning issue closes, its sessions are
+  moved the same way, under the epic it became. Each moves complete with its
+  subagent transcripts, once it is no longer in use.
 - Temporary sessions, older copies of reused sessions, and the sessions of
   planning that was abandoned, are deleted by the sweep, long before Claude
   Code would delete them.
@@ -160,8 +162,12 @@ helpers it wraps).
   example `/Users/pmoore`), and `vrg-vm` provisions it into each VM, which
   has no copy of the host's identity configuration. Every path in this
   design that the host and the VMs must agree on is built from the shared
-  root, never from `~`. A tool that finds the setting missing, or its path
-  absent, refuses and never falls back to `~`. Every shared path in this
+  root, never from `~`. A tool that builds a path from the shared root
+  refuses when the setting is missing or its path absent, and never falls
+  back to `~`. During the transition `vrg-vm`, which builds no such path,
+  only warns when the setting is missing, and the session store's existing
+  reads through `~/.claude/projects` move to the shared root with the other
+  shared paths (section 8). Every shared path in this
   epic's scope is built from it: the live transcript store,
   `<shared root>/.claude/projects/`. Converting the tooling's other
   `~`-based shared paths is separate work (section 8).
@@ -191,6 +197,10 @@ label:
 
 - `<M>` and `<N>` are issue numbers in the workspace org's `.github`. Only the
   number is used for matching; the slug is for the human.
+- Sessions are normally launched with `<org>/.github` as their workspace:
+  epics, planning, hoshin and ad-hoc work are org-level units of work that
+  can span repos and orgs, so they are not tied to one repo. A repo
+  workspace is allowed but rare.
 - A label is a container for the work, not a choice of skill: the human
   decides which skill runs in it. One epic can have several
   `epic-implement-<N>-<slug>` sessions on different boxes, for example the
@@ -249,7 +259,10 @@ Mac is the home base whose shared store it manages, and on a cloud box it
 refuses (section 8). Its GitHub reads use the identity of whoever runs it:
 the user agent under hoshin, the human on the host. `sweep` makes one pass
 over the shared transcripts of each Vergil org, every org the trusted
-authors list unless the orgs are named; within one org's pass:
+authors list unless the orgs are named. An org's pass covers the transcript
+folders of every repo workspace under `<projects_dir>/<org>/`, `.github`
+included; in practice it sees mostly `<org>/.github` (7.1). Within one
+org's pass:
 
 1. **Wait for a session to be quiet.** A session of the archived class is
    acted on only once it is not open in this box's roster and has had no
@@ -264,7 +277,8 @@ authors list unless the orgs are named; within one org's pass:
 2. **Classify** each quiet session of the archived class by its label (7.1),
    with one GitHub read per number:
    - `epic-create-<M>`: if `<M>` is closed and a trusted comment carries a
-     `Planned as <ref>` line naming an epic in the same org's `.github`,
+     `Planned as <ref>` line naming a development epic in the same org's
+     `.github`,
      the session is archived under that epic (7.4). If it is closed as not
      planned with no such line, the planning was abandoned and the session
      is deleted. If it is open and in the planning queue, the planning is
@@ -274,8 +288,8 @@ authors list unless the orgs are named; within one org's pass:
      fresh `epic-create-<M>` session. Deletion needs one of these positive
      signals: a closed `<M>` with no `Planned as` line that was not closed
      as not planned, an open `<M>` under any other parent or none, and a
-     `Planned as` line naming another org's epic each make the session
-     off-convention.
+     `Planned as` line naming another org's epic, or a number that is not a
+     development epic, each make the session off-convention.
    - `epic-implement-<N>`: `<N>` must be a development epic, open or closed
      (7.1). Open is kept; closed is archived (7.4).
 
@@ -307,12 +321,14 @@ first read; the read itself finds it.
 
 **Staying inside the session tree.** A session is accepted only when its ID,
 taken from its transcript's file name, has the session-ID (UUID) form; any
-other `.jsonl` is skipped and reported as off-convention. The sweep, the
+other `.jsonl` is skipped and reported as a skipped entry. The sweep, the
 move and the deletion act only on regular files inside a session's
 tree, its `<id>.jsonl` and its `<id>/` folder under
 `<shared root>/.claude/projects/<slug>/` (7.0), `<slug>` being Claude
 Code's own folder for a workspace, and check that each resolved path lies
-strictly below that tree. They never follow a symbolic link, and they skip
+strictly below that tree. They never follow a symbolic link, at any
+directory on the way to a file, when reading and deleting as when
+writing, and they skip
 and report any symlink or other non-regular file they meet. Claude Code's
 own `memory/` folder in a project folder is not a session: it is ignored,
 never entered and not reported. A live store that is absent refuses the
@@ -388,8 +404,9 @@ in the terminal.
 
 `epic-create` and `epic-implement` say which label to start the session with
 (`epic-create-<M>`, `epic-implement-<N>`, or `epic-implement-adhoc` for an
-ad-hoc run, org-wide or one-repo alike: the workspace in the session name
-already separates repos). `epic-implement`'s step that prints a paste-ready
+ad-hoc run: every ad-hoc run, whichever repo's ad-hoc epic it serves,
+shares the one reused `epic-implement-adhoc` session of the `<org>/.github`
+workspace (7.1)). `epic-implement`'s step that prints a paste-ready
 `/rename` line (`epic-<N>-<slug>`, `epic-adhoc`, `epic-adhoc-<repo>`) is
 removed: the session is named once, by `--label`, and the skill states the
 label the session should have been started with instead. The planning session and the

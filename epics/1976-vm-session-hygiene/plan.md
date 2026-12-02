@@ -119,14 +119,14 @@ section numbers below (7.0, 7.3, …) are the spec's.
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm.py` | use the global `projects_dir`; inject shared paths; drop `--fresh`; the list | 1, 2b, 3 |
 | vergil-tooling | `src/vergil_tooling/lib/epics.py`, `src/vergil_tooling/lib/release_groups/audit.py`, `src/vergil_tooling/lib/release_groups/record.py`, `src/vergil_tooling/lib/release_groups/rules.py` | `TaskEpic.state`; `epic_kind` returns `EpicKind` with state; every caller | 2a |
 | vergil-tooling | `src/vergil_tooling/lib/session.py` | label table and classes; remove the slot machinery and `filter_recent` | 2a, 2b, 3 |
-| vergil-tooling | `src/vergil_tooling/bin/vrg_vm_resolve_session.py` | `--label` refusal and GitHub check; remove `--fresh`, adoption, retire-rename; in-VM list | 2a, 2b, 3 |
+| vergil-tooling | `src/vergil_tooling/bin/vrg_vm_resolve_session.py` | `--label` refusal and GitHub check; remove `--fresh`, adoption, retire-rename; in-VM list; transcript helpers that raise on a failed read | 2a, 2b, 3, 4a |
 | vergil-tooling | `src/vergil_tooling/lib/session_store.py` | remove `rename`; expose transcript file facts for the sweep | 2b, 4b |
 | vergil-tooling | `scripts/dev/strip-archived-markers.py`, `tests/vergil_tooling/test_strip_archived_markers.py` | delete | 2b |
 | vergil-tooling | `src/vergil_tooling/lib/real_dirs.py` | create: directory walk and file writes that never pass a symlink | 4a |
 | vergil-tooling | `src/vergil_tooling/lib/transcript_archive.py` | create: layout, move, manifest, listing | 4a |
 | vergil-tooling | `src/vergil_tooling/lib/transcript_sweep.py` | create: classify, archive, delete, report | 4b |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_transcripts.py`, `pyproject.toml` | create the command and its entry point | 4b |
-| vergil-tooling | tests: `test_identity.py`, `test_shared_paths.py`, `test_vm_guest.py`, `test_session.py`, `test_vrg_vm_resolve_session.py`, `test_release_group_rules.py`, `test_session_store.py`, `test_vrg_vm.py`, `test_real_dirs.py`, `test_transcript_archive.py`, `test_transcript_sweep.py`, `test_vrg_transcripts.py` | per task | 1–4b |
+| vergil-tooling | tests: `test_identity.py`, `test_shared_paths.py`, `test_vm_guest.py`, `test_session.py`, `test_vrg_vm_resolve_session.py`, `test_epics.py`, `test_release_group_rules.py`, `test_session_store.py`, `test_vrg_vm.py`, `test_real_dirs.py`, `test_transcript_archive.py`, `test_transcript_sweep.py`, `test_vrg_transcripts.py` | per task | 1–4b |
 | vergil-tooling | `docs/site/docs/guides/account-setup.md`, `docs/site/docs/reference/cli-tools-overview.md` | the settings; the commands | 1, 2b, 3, 4b |
 | vergil-tooling | `docs/site/docs/guides/sessions-and-transcripts.md`, `docs/site/mkdocs.yml` | create: labels, classes, list, sweep, archive | 5 |
 | vergil-claude-plugin | `skills/hoshin/references/daily.md`, `skills/hoshin/SKILL.md` (if it lists the checks) | the transcript sweep check | 6a |
@@ -148,7 +148,7 @@ section numbers below (7.0, 7.3, …) are the spec's.
 | V1 | Validate: `vrg-transcripts sweep` and the list against the live store | vergil-tooling | validation | - | D1 |
 | 6a | `hoshin start` runs the transcript sweep | vergil-claude-plugin | code | - | V1 |
 | 6b | Session labels in `epic-create`, `epic-implement` and `epic-retrospective` | vergil-claude-plugin | code | - | D1 |
-| F1 | Follow-on: transcripts on cloud boxes | .github | code | - | V1 |
+| F1 | Follow-on: transcripts on cloud boxes | .github | follow-on (no PR) | - | V1 |
 | doc-review | Documentation review: vm-session-hygiene | vergil-tooling | doc review | - | 5, 6a, 6b |
 | retrospective | Retrospective: vm-session-hygiene | .github | retrospective | - | doc-review, V1, F1 |
 
@@ -157,9 +157,10 @@ interface another task relies on before its own merge, tasks 1 and 3 keep
 the old `identities.toml` layout readable until D1 changes it, and the
 vergil-tooling release that matters is gated by D1.
 
-**Security advisories.** Six advisories track the planning issue
+**Security advisories.** Nine advisories track the planning issue
 (GHSA-g36q-v7vq-mw76, GHSA-vwf9-4qhm-8hh7, GHSA-99gr-f6gx-g6c9,
-GHSA-wp2p-734g-9p87, GHSA-7w5p-pfww-v63f, GHSA-g2fm-3g2m-jfhr). `file-tasks` retargets each
+GHSA-wp2p-734g-9p87, GHSA-7w5p-pfww-v63f, GHSA-g2fm-3g2m-jfhr,
+GHSA-m685-88vq-xc2m, GHSA-qmf4-qmjf-3923, GHSA-44pq-6c3x-g85w). `file-tasks` retargets each
 from the planning issue to the tasks that implement its requirement:
 
 | Advisory | Tasks |
@@ -170,9 +171,12 @@ from the planning issue to the tasks that implement its requirement:
 | GHSA-wp2p-734g-9p87 | 4a, 4b |
 | GHSA-7w5p-pfww-v63f | 1, 4a, 4b |
 | GHSA-g2fm-3g2m-jfhr | 4a, 4b |
+| GHSA-m685-88vq-xc2m | 4a |
+| GHSA-qmf4-qmjf-3923 | 6a |
+| GHSA-44pq-6c3x-g85w | 4a, 4b |
 
-GHSA-g36q-v7vq-mw76 is a vergil-claude-plugin advisory and 6a a
-vergil-claude-plugin task; the others are vergil-tooling advisories with
+GHSA-g36q-v7vq-mw76 and GHSA-qmf4-qmjf-3923 are vergil-claude-plugin
+advisories and 6a a vergil-claude-plugin task; the others are vergil-tooling advisories with
 vergil-tooling tasks, so no retarget spans orgs.
 
 **No fixture runs.** The epic changes no language support, container image,
@@ -264,8 +268,11 @@ Decisions:
     per-identity `projects_dir`, which every identity that sets one must
     give the same value. Two identities that disagree, or a per-identity
     value that differs from the top-level one, refuse at load, naming the
-    identities and the top-level setting. With neither, load refuses as
-    `vrg-vm` does today.
+    identities and the top-level setting. With neither, load keeps `""`,
+    as today, and the refusal stays where it is today: `vrg-vm`'s own
+    check, and `load_shared_paths` below. So `load_config`'s other caller,
+    `lib/conan_token.py`, sees no new refusal but that of identities that
+    disagree.
   - `shared_root` is optional at load. Only what uses it refuses without
     it: `SharedPaths.live_store`, and so `vrg-transcripts`. No path is
     built from `~` in its place.
@@ -305,7 +312,10 @@ Decisions:
     identities with different values, and a per-identity value that differs
     from the top-level one, each exit with a message naming the identities
     and the top-level setting.
-  - `test_identity.py::test_missing_projects_dir_refused`.
+  - `test_identity.py::test_missing_projects_dir_loads_empty`: with no
+    `projects_dir` anywhere, load gives `""` and does not raise;
+    `test_vrg_vm.py::test_missing_projects_dir_refused`: `vrg-vm` then
+    refuses, as today.
   - `test_shared_paths.py::test_load_prefers_vm_file`,
     `test_load_falls_back_to_host_config`,
     `test_load_refuses_missing_vm_file` (no VM file and no host config:
@@ -427,7 +437,7 @@ Decisions:
   - `test_release_group_rules.py::test_rules_use_epic_kind_fields`: the
     two `rules.py` reads, given a real `EpicKind`, take its head and kind.
 - [ ] **Step 2: Run them and see them fail.**
-  `vrg-container-run -- pytest tests/vergil_tooling/test_session.py tests/vergil_tooling/test_vrg_vm_resolve_session.py -q`.
+  `vrg-container-run -- pytest tests/vergil_tooling/test_session.py tests/vergil_tooling/test_vrg_vm_resolve_session.py tests/vergil_tooling/test_epics.py tests/vergil_tooling/test_release_group_rules.py -q`.
 - [ ] **Step 3: Implement** the interfaces and decisions above; update the
   `--label` help text in `vrg_vm.py` to name the table.
 - [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
@@ -540,10 +550,14 @@ Decisions:
 
 - Create: `src/vergil_tooling/lib/real_dirs.py`,
   `src/vergil_tooling/lib/transcript_archive.py`
-- Modify: `src/vergil_tooling/lib/session_store.py`
+- Modify: `src/vergil_tooling/lib/session_store.py`,
+  `src/vergil_tooling/bin/vrg_vm_resolve_session.py` (the transcript
+  helpers `name_by_session`, `_last_activity` and `_last_session_name`
+  live there today)
 - Test: `tests/vergil_tooling/test_real_dirs.py`,
   `tests/vergil_tooling/test_transcript_archive.py`,
-  `tests/vergil_tooling/test_session_store.py`
+  `tests/vergil_tooling/test_session_store.py`,
+  `tests/vergil_tooling/test_vrg_vm_resolve_session.py`
 
 **Interfaces:**
 
@@ -586,7 +600,8 @@ Decisions:
   `first_ts` and `last_ts`; and `files`, the list of relative paths with
   each file's size.
 - **The move** (spec 7.4), for one session:
-  1. For each file, open the source with `O_NOFOLLOW`, `fstat` it and
+  1. For each file, open the source with `O_NOFOLLOW`, relative to its
+     directory's descriptor (below), `fstat` it and
      record its size and mtime **before** reading; copy it through
      `write_file_atomic`, which hashes the bytes it writes; then read the
      written file back and check its sha256 against those bytes. A
@@ -619,6 +634,16 @@ Decisions:
   starting `.vergil-transcripts/<org>/`, so an absent archive root is
   created by the same `mkdirat` path under the same checks, and a
   symlinked archive root raises `RealDirError`.
+- **Reads and deletes never pass a symlinked directory either** (spec
+  7.3). The live side is walked with descriptors too: `open_real_dir(…,
+  create=False)` opens `live_store`, the project folder, `<id>/` and each
+  folder below it, each relative to its parent with `O_DIRECTORY |
+  O_NOFOLLOW`. Every file is opened, `lstat`ed (`follow_symlinks=False`),
+  unlinked and every directory removed through its parent's descriptor
+  (`dir_fd=`), never through a whole path. This holds in `session_trees`,
+  in the move above, and in task 4b's delete. A directory swapped for a
+  symlink after the tree was listed raises `RealDirError`, which is that
+  item's failure; nothing outside the tree is read or deleted.
 - `session_trees` is the only new transcript reader, and lives in the
   seam. A `.jsonl` whose stem is not a UUID, a symlink anywhere, any
   non-regular file, and an `<id>/` folder with no `<id>.jsonl` beside it
@@ -671,6 +696,10 @@ Decisions:
     copy and its delete stays in the live store and the move raises
     `SourceChangedError`; the next move copies the grown file.
   - `test_archive_never_removes`: no move removes a file from the archive.
+  - `test_move_swapped_dir_not_followed`: a folder under `<id>/` replaced
+    by a symlink to a directory outside the tree, after `session_trees`
+    listed the tree, makes the move raise `RealDirError`; nothing outside
+    the tree is read, copied or deleted.
   - `test_session_trees_skips`: a symlinked `.jsonl`, a symlink inside
     `<id>/`, a FIFO, `notes.jsonl`, `..jsonl` and an `<id>/` with no
     `<id>.jsonl` are each a `Skip`, never in `files`, and nothing outside
@@ -688,7 +717,7 @@ Decisions:
     manifests; empty for an absent org directory; a malformed manifest
     raises.
 - [ ] **Step 2: Run them and see them fail.**
-  `vrg-container-run -- pytest tests/vergil_tooling/test_real_dirs.py tests/vergil_tooling/test_transcript_archive.py tests/vergil_tooling/test_session_store.py -q`.
+  `vrg-container-run -- pytest tests/vergil_tooling/test_real_dirs.py tests/vergil_tooling/test_transcript_archive.py tests/vergil_tooling/test_session_store.py tests/vergil_tooling/test_vrg_vm_resolve_session.py -q`.
 - [ ] **Step 3: Implement** the interfaces and decisions above.
 - [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
   vrg-validate` passes.
@@ -746,7 +775,10 @@ Decisions:
   project-folder name of a workspace directory under
   `<projects_dir>/<org>/`: list those directories, derive each one's
   folder name with the seam's helper, and compare names exactly, never by
-  prefix. The session's name plays no part in scope, so a name with no
+  prefix. Sessions normally run in `<org>/.github` (spec 7.1), so in
+  practice that is the folder that matters; every other repo workspace
+  under the org is covered the same way. The session's name plays no
+  part in scope, so a name with no
   workspace field (`/rename foo`) is still in scope and reported as
   off-convention. `open_ids` comes from this box's roster through the
   seam.
@@ -769,13 +801,16 @@ Decisions:
      Closed: the latest trusted comment carrying a
      `Planned as <owner>/.github#<N>` line, read with `trust.read_issue`,
      names the epic. If `<owner>` is the swept org (compared without
-     regard to case), the sessions are moved to `(epic-<N>, create)`;
-     any other owner is off-convention. With no such line, a `state_reason`
+     regard to case) and `epics.epic_kind(<owner>/.github#<N>)` gives
+     `development`, the sessions are moved to `(epic-<N>, create)`; any
+     other owner, or any other kind, is off-convention, since nothing ever
+     removes a misfiled session from the archive. With no such line, a `state_reason`
      of `not_planned` deletes them, and any other reason is
      off-convention. Open with kind `planning`: kept. Open with kind
-     `deferred`, `intake` or `ad-hoc`: deleted. Open with any other kind
-     (`none`, `not-epic`, `archive`, `development`, `proxy`):
-     off-convention.
+     `deferred`, `intake` or `ad-hoc`: deleted. Open with any kind but
+     `planning`, `deferred`, `intake` and `ad-hoc` (among them `none`,
+     `not-epic`, `archive`, `development`, `proxy`, `hoshin` and
+     `operations`): off-convention.
   3. `epic-implement-<N>`: `epics.epic_kind(ref)` must give `development`,
      open or closed; open is kept, closed is moved to
      `(epic-<N>, implement)`. Any other kind is off-convention.
@@ -787,7 +822,9 @@ Decisions:
   `last_ts` is older than `now` minus its period. The files under `<id>/`
   go first, then the `<id>/` directories bottom-up when empty, and
   `<id>.jsonl` last, so a delete stopped partway leaves a tree the next
-  sweep still finds. The newest copy of a reused name is never deleted.
+  sweep still finds. Every unlink and `rmdir` goes through its parent's
+  descriptor, as task 4a's walk does, never through a whole path. The
+  newest copy of a reused name is never deleted.
 - **Failures:** a read that raises (`github.GitHubAPIError`,
   `trust.TrustReadError`, `epics.EpicRefusalError`, and the chain helpers'
   `RuntimeError` for chain drift and `epics.AmbiguousEpicCategoryError`, a
@@ -840,12 +877,16 @@ Decisions:
   - `test_planned_as_other_org_off_convention`: a trusted `Planned as`
     line naming another org's epic leaves the sessions untouched and
     reports them off-convention.
+  - `test_planned_as_non_epic_off_convention`: a trusted `Planned as` line
+    whose `<N>` `epic_kind` gives anything but `development` leaves the
+    sessions untouched, archives nothing and reports them off-convention.
   - `test_open_planning_issue_kept`.
   - `test_open_issue_outside_planning_deleted`: an open `<M>` whose kind is
     `deferred`, `intake` or `ad-hoc` has its quiet sessions deleted.
   - `test_open_issue_other_kind_off_convention`: an open `<M>` whose kind
-    is `none`, `not-epic`, `archive`, `development` or `proxy` has its
-    sessions left untouched and reported off-convention.
+    is `none`, `not-epic`, `archive`, `development`, `proxy`, `hoshin` or
+    `operations` has its sessions left untouched and reported
+    off-convention.
   - `test_closed_epic_moved_to_implement`, and an open development epic's
     sessions kept.
   - `test_non_development_epic_is_off_convention`, and
@@ -858,6 +899,10 @@ Decisions:
     period is kept.
   - `test_delete_jsonl_last`: an unlink failure under `<id>/` leaves
     `<id>.jsonl`, and the failure is reported.
+  - `test_delete_swapped_dir_not_followed`: a folder under an `adhoc-`
+    session's `<id>/` replaced by a symlink to a directory outside the
+    tree, after listing, gives a failure line for that session, and
+    nothing outside the tree is deleted.
   - `test_sweep_skips_symlink_and_non_uuid`.
   - `test_name_without_workspace_in_scope`: a session in an org workspace's
     project folder named `foo` is reported off-convention; a folder outside
@@ -1042,7 +1087,8 @@ Changes (spec 7.6):
 
 ### Task F1: Follow-on: transcripts on cloud boxes
 
-Filed in `.github`. Its outcome is a planning item, not code: capture the
+Filed in `.github`. It has no PR and is not run with `issue-implement`: it
+is run by hand. Its outcome is a planning item, not code: capture the
 spec 8 follow-up ("Transcripts on cloud boxes") into intake with
 `intake-capture`, recording what V1 and the first weeks of sweeps showed,
 then close this task with a comment naming the intake issue. The spec's
