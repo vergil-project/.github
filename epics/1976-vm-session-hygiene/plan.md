@@ -1,0 +1,740 @@
+# Session naming, retention and transcript archiving: implementation plan
+
+- **Epic:** vergil-project/.github#1976
+- **Planning issue:** vergil-project/.github#1525 (review history is in its comments)
+- **Status:** draft
+
+> **For agentic workers:** each task below is filed as its own issue and
+> run with `issue-implement` (operational tasks with `issue-deploy` or
+> `issue-validate`), driven by `epic-implement`. Steps use checkbox
+> (`- [ ]`) syntax for tracking.
+
+**Goal:** A closed set of session labels in three retention classes, a
+session list with one row per name, a `vrg-transcripts` tool whose daily
+sweep archives closed planning issues' and epics' sessions and deletes
+temporary ones, and Claude Code's retention raised to a year.
+
+**Architecture:** Two global settings, the shared root and `projects_dir`,
+move to the top level of `identities.toml` and are provisioned into each VM
+as `~/.config/vergil/shared-paths.toml`, read through a new
+`lib/shared_paths.py`. Label rules live in `lib/session.py`; the in-VM
+resolver checks an issue label against GitHub at `--label` time. The archive
+(`lib/transcript_archive.py`) and the sweep (`lib/transcript_sweep.py`) sit
+behind a new `vrg-transcripts` command; the session list reads the archive's
+manifests to hide archived sessions. Transcript parsing stays inside the
+session-store seam.
+
+**Tech Stack:** Python 3 (vergil-tooling, pytest), Markdown skills
+(vergil-claude-plugin), MkDocs (vergil-tooling site docs).
+
+**Spec:** [`spec.md`](spec.md), in this directory. Read it with this plan;
+section numbers below (7.0, 7.3, …) are the spec's.
+
+## Global Constraints
+
+- `cleanupPeriodDays` is 365 in the host's `~/.claude/settings.json`, set by
+  the human.
+- Every path the host and the VMs must agree on is built from the shared
+  root or `projects_dir`, never from `~`. A missing setting, or a setting
+  whose path does not exist, refuses with a message naming the setting; no
+  fallback to `~`.
+- The archive root is `<projects_dir>/.vergil-transcripts/<org>/`; the live
+  store is `<shared root>/.claude/projects/`.
+- Vergil never writes a transcript's content or mtime, `archived.json` or a
+  release marker, and never touches a file to postpone its cleanup. The only
+  effect on a live file is deletion by the sweep.
+- Nothing in the archive is deleted by any tool.
+- Idle periods are constants: 24 hours for an older copy of an `adhoc-`
+  name, 7 days for the newest copy of an `adhoc-` name, 7 days for an older
+  copy of a reused name.
+- The sweep acts only on regular files strictly below one session's tree
+  (`<id>.jsonl` and `<id>/`), whose `<id>` has the UUID form; it never
+  follows a symlink, and skips and reports anything else.
+- A failure on one item never stops the sweep; it finishes the pass, then
+  reports the failure list and exits 1 if the list is not empty.
+- `vrg-transcripts` may be run by an agent identity; its GitHub reads use
+  the running identity. `vrg-vm` keeps refusing agents.
+- Transcripts never go to GitHub. The hoshin logbook carries counts and
+  sizes only; session names are shown in the hoshin session only.
+- `vrg-vm session` has two verbs, `--label` and `--resume`; `--fresh` is
+  gone.
+
+## Review Focus
+
+1. **A closed item whose sessions are open right now.** A planning issue
+   closes while its `epic-create` session is still running. The sweep
+   archives the session (copying is safe), and a later sweep re-copies the
+   files that changed by size or checksum. Task 4a
+   (`test_recopy_on_size_or_checksum_change`).
+2. **A symlink or a non-UUID `.jsonl` in a project folder.** It is skipped
+   and reported, never followed, copied or deleted. Task 4b
+   (`test_sweep_skips_symlink_and_non_uuid`).
+3. **GitHub unreachable during the sweep.** No session of an unread item is
+   archived or deleted, every other item is handled, and the exit is 1.
+   Task 4b (`test_failed_read_leaves_item_untouched`).
+4. **A `--label epic-implement-<N>` where `<N>` is a planning issue, a
+   standing queue epic or an ad-hoc epic.** It is refused, as is
+   `epic-create-<M>` for an issue outside the planning queue. Task 2a
+   (`test_label_check_refuses_non_development_epic`,
+   `test_label_check_refuses_issue_outside_planning`).
+5. **A VM provisioned before task 1.** It has no `shared-paths.toml`;
+   `vrg-transcripts` refuses, naming the file and the command that
+   provisions it, never falling back to `~`. Task 1
+   (`test_load_refuses_missing_vm_file`).
+
+## Files
+
+| Repo | File | Change | Task |
+|---|---|---|---|
+| vergil-tooling | `src/vergil_tooling/lib/identity.py` | global `shared_root` and `projects_dir`; refuse a per-identity `projects_dir`; drop `session_recent_days` | 1, 3 |
+| vergil-tooling | `src/vergil_tooling/lib/shared_paths.py` | create: `SharedPaths`, `load_shared_paths()` | 1 |
+| vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` | `inject_shared_paths` | 1 |
+| vergil-tooling | `src/vergil_tooling/bin/vrg_vm.py` | use the global `projects_dir`; inject shared paths; drop `--fresh`; the list | 1, 2b, 3 |
+| vergil-tooling | `src/vergil_tooling/lib/session.py` | label table and classes; remove the slot machinery and `filter_recent` | 2a, 2b, 3 |
+| vergil-tooling | `src/vergil_tooling/bin/vrg_vm_resolve_session.py` | `--label` refusal and GitHub check; remove `--fresh`, adoption, retire-rename; in-VM list | 2a, 2b, 3 |
+| vergil-tooling | `src/vergil_tooling/lib/session_store.py` | remove `rename`; expose transcript file facts for the sweep | 2b, 4b |
+| vergil-tooling | `scripts/dev/strip-archived-markers.py`, `tests/vergil_tooling/test_strip_archived_markers.py` | delete | 2b |
+| vergil-tooling | `src/vergil_tooling/lib/transcript_archive.py` | create: layout, copy, manifest, archived IDs | 4a |
+| vergil-tooling | `src/vergil_tooling/lib/transcript_sweep.py` | create: classify, archive, delete, report | 4b |
+| vergil-tooling | `src/vergil_tooling/bin/vrg_transcripts.py`, `pyproject.toml` | create the command and its entry point | 4b |
+| vergil-tooling | tests: `test_identity.py`, `test_shared_paths.py`, `test_vm_guest.py`, `test_session.py`, `test_vrg_vm_resolve_session.py`, `test_session_store.py`, `test_vrg_vm.py`, `test_transcript_archive.py`, `test_transcript_sweep.py`, `test_vrg_transcripts.py` | per task | 1–4b |
+| vergil-tooling | `docs/site/docs/guides/account-setup.md`, `docs/site/docs/reference/cli-tools-overview.md` | the settings; the commands | 1, 2b, 3, 4b |
+| vergil-tooling | `docs/site/docs/guides/sessions-and-transcripts.md`, `docs/site/mkdocs.yml` | create: labels, classes, list, sweep, archive | 5 |
+| vergil-claude-plugin | `skills/hoshin/references/daily.md`, `skills/hoshin/SKILL.md` (if it lists the checks) | the transcript sweep check | 6a |
+| vergil-claude-plugin | `skills/epic-create/SKILL.md`, `skills/epic-implement/SKILL.md`, `skills/epic-retrospective/SKILL.md` | session labels | 6b |
+
+## Delivery
+
+| ID | Task | Repo | Kind | Group | Blocked by |
+|---|---|---|---|---|---|
+| H1 | Raise `cleanupPeriodDays` to 365 | vergil-tooling | deployment | - | - |
+| 1 | Global shared root and `projects_dir`, provisioned into VMs | vergil-tooling | code | - | - |
+| 2a | Closed label table, classes and the `--label` GitHub check | vergil-tooling | code | - | - |
+| 2b | Remove `--fresh`, slot naming, legacy adoption and the store's rename | vergil-tooling | code | - | 2a |
+| 4a | Transcript archive library | vergil-tooling | code | - | 1, 2a |
+| 3 | Session list: one row per name, archived sessions hidden | vergil-tooling | code | - | 2b, 4a |
+| 4b | `vrg-transcripts`: sweep, archive, list | vergil-tooling | code | - | 4a |
+| 5 | Site guide: sessions and transcripts | vergil-tooling | code | - | 3, 4b |
+| D1 | Deploy: the vergil-tooling release, the new settings and the session clean-out | vergil-tooling | deployment | - | 1, 2a, 2b, 3, 4a, 4b, H1 |
+| V1 | Validate: `vrg-transcripts sweep` and the list against the live store | vergil-tooling | validation | - | D1 |
+| 6a | `hoshin start` runs the transcript sweep | vergil-claude-plugin | code | - | V1 |
+| 6b | Session labels in `epic-create`, `epic-implement` and `epic-retrospective` | vergil-claude-plugin | code | - | D1 |
+| F1 | Follow-on: transcripts on cloud boxes | .github | code | - | V1 |
+| doc-review | Documentation review: vm-session-hygiene | vergil-tooling | doc review | - | 5, 6a, 6b |
+| retrospective | Retrospective: vm-session-hygiene | .github | retrospective | - | doc-review, V1, F1 |
+
+**Groups.** None. Each code task is releasable on merge: none changes an
+interface another task relies on before its own merge, and the
+vergil-tooling release that matters is gated by D1.
+
+**Security advisories.** Five advisories track the planning issue
+(GHSA-g36q-v7vq-mw76, GHSA-vwf9-4qhm-8hh7, GHSA-99gr-f6gx-g6c9,
+GHSA-wp2p-734g-9p87, GHSA-7w5p-pfww-v63f). `file-tasks` retargets each
+from the planning issue to the tasks that implement its requirement:
+
+| Advisory | Tasks |
+|---|---|
+| GHSA-g36q-v7vq-mw76 | 6a |
+| GHSA-vwf9-4qhm-8hh7 | 4a |
+| GHSA-99gr-f6gx-g6c9 | 4a, 4b |
+| GHSA-wp2p-734g-9p87 | 4a, 4b |
+| GHSA-7w5p-pfww-v63f | 1, 4a, 4b |
+
+GHSA-g36q-v7vq-mw76 is a vergil-claude-plugin advisory and 6a a
+vergil-claude-plugin task; the others are vergil-tooling advisories with
+vergil-tooling tasks, so no retarget spans orgs.
+
+**No fixture runs.** The epic changes no language support, container image,
+shared CI workflow or release tooling.
+
+**No `dev-` image validation.** No step runs against freshly published
+images.
+
+## Reset points
+
+1. **Before D1: the vergil-tooling release and the human's set-up.** Once
+   tasks 1, 2a, 2b, 3, 4a and 4b have merged and H1 is closed, the human
+   cuts the release, which installs the new tooling on the host and every
+   running VM:
+
+   ```bash
+   cd ~/dev/projects/vergil-project/vergil-tooling
+   vrg-release
+   ```
+
+   Then the human runs D1's human-run steps: edit `identities.toml`,
+   provision the VMs, and clear out the old sessions. D1 checks the release
+   records and the provisioned file; V1 then runs.
+
+2. **H1, at any time before D1.** The human edits the host's
+   `~/.claude/settings.json`. H1 blocks nothing but D1, so the run can take
+   it whenever it is reached.
+
+The vergil-claude-plugin release that ships 6a and 6b is needed by no later
+task of this epic, so it is not a reset point: the human cuts it on the
+usual cadence and runs `/reload-plugins` in the sessions that use it.
+
+---
+
+### Task H1: Raise `cleanupPeriodDays` to 365 (deployment)
+
+- **Intro:** Claude Code deletes transcripts older than `cleanupPeriodDays`
+  (30 by default). Raising it to 365 on the host governs every VM, since
+  `vrg-vm` copies the host's `settings.json` into each VM on every session
+  launch (spec 7.0, finding 3).
+- **Preconditions:** none.
+- **Human-run steps:** in the host's `~/.claude/settings.json`, set
+  `"cleanupPeriodDays": 365` at the top level, then start a new
+  `vrg-vm session` (which copies the file into the VM).
+- **Procedure:** in the VM session, run
+  `jq '.cleanupPeriodDays' ~/.claude/settings.json`.
+- **Acceptance:** the command prints `365`.
+
+### Task 1: Global shared root and `projects_dir`, provisioned into VMs
+
+**Files:**
+
+- Create: `src/vergil_tooling/lib/shared_paths.py`
+- Modify: `src/vergil_tooling/lib/identity.py`, `src/vergil_tooling/lib/vm_guest.py`,
+  `src/vergil_tooling/bin/vrg_vm.py`, `src/vergil_tooling/lib/vm_cloud.py`,
+  `src/vergil_tooling/lib/live_branches.py` (each `identity.projects_dir`
+  user), `docs/site/docs/guides/account-setup.md`
+- Test: `tests/vergil_tooling/test_shared_paths.py`, `test_identity.py`,
+  `test_vm_guest.py`, `test_vrg_vm.py`
+
+**Interfaces:**
+
+- Produces:
+  - `IdentityConfig.shared_root: str` and `IdentityConfig.projects_dir: str`
+    (both absolute after `~` expansion at load; `Identity.projects_dir` is
+    removed)
+  - `@dataclass(frozen=True) class SharedPaths: shared_root: Path; projects_dir: Path`
+    with properties `live_store: Path` (`shared_root / ".claude" / "projects"`)
+    and `archive_root: Path` (`projects_dir / ".vergil-transcripts"`)
+  - `class SharedPathsError(Exception)`
+  - `load_shared_paths() -> SharedPaths`
+  - `VM_FILE_NAME = "shared-paths.toml"`
+  - `vm_guest.inject_shared_paths(transport: Transport, shared_root: str, projects_dir: str) -> None`
+
+Decisions:
+
+- `identities.toml` gains top-level `shared_root` (the host's home
+  directory, for example `/Users/<user>`) and `projects_dir`. Both are
+  required by every `vrg-vm` command that reads the config.
+- **A per-identity `projects_dir`** (the builder's call, spec 9) is
+  **refused** at load, naming the identity and saying to move it to the
+  top level. Reading it as before could leave two identities disagreeing,
+  which is what the move removes.
+- `load_shared_paths()` reads `~/.config/vergil/shared-paths.toml` if it
+  exists (a VM), else the host's `identities.toml`, the same order as
+  `trusted_authors.load_trusted_authors()`. It refuses (raises
+  `SharedPathsError`) when neither file exists, a setting is missing, or a
+  configured directory does not exist. The message names the file and, for
+  a VM, the human's command that provisions it: `vrg-vm update --all`.
+- `inject_shared_paths` writes the file with `atomic_write_cmd` (mode 600),
+  holding exactly `shared_root = "<path>"` and `projects_dir = "<path>"`
+  and a header comment naming its source. It is called at every site that
+  calls `inject_trusted_authors` (create, start, rebuild, update and the
+  cloud paths).
+
+- [ ] **Step 1: Write the failing tests.**
+  - `test_identity.py::test_global_paths_loaded`: top-level `shared_root =
+    "~"` and `projects_dir = "~/dev/projects"` load as absolute paths.
+  - `test_identity.py::test_per_identity_projects_dir_refused`: exit with
+    a message naming the identity and the top-level setting.
+  - `test_identity.py::test_missing_global_paths_refused`.
+  - `test_shared_paths.py::test_load_prefers_vm_file`,
+    `test_load_falls_back_to_host_config`,
+    `test_load_refuses_missing_vm_file` (no VM file and no host config:
+    `SharedPathsError` naming `vrg-vm update --all`),
+    `test_load_refuses_absent_directory`, `test_live_store_and_archive_root`.
+  - `test_vm_guest.py::test_inject_shared_paths_writes_file`.
+  - `test_vrg_vm.py::test_shared_paths_injected_with_trusted_authors`: each
+    lifecycle path that injects the trusted authors injects the shared
+    paths.
+- [ ] **Step 2: Run them and see them fail.**
+  `vrg-container-run -- pytest tests/vergil_tooling/test_shared_paths.py tests/vergil_tooling/test_identity.py tests/vergil_tooling/test_vm_guest.py tests/vergil_tooling/test_vrg_vm.py -q`.
+- [ ] **Step 3: Implement** the interfaces and decisions above; switch each
+  `identity.projects_dir` use to `config.projects_dir`; document both
+  settings in `account-setup.md`'s `identities.toml` part.
+- [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
+  vrg-validate` passes.
+- [ ] **Step 5: Commit** with `vrg-commit --type feat --scope vrg-vm`.
+
+### Task 2a: Closed label table, classes and the `--label` GitHub check
+
+**Files:**
+
+- Modify: `src/vergil_tooling/lib/session.py`,
+  `src/vergil_tooling/bin/vrg_vm_resolve_session.py`,
+  `src/vergil_tooling/bin/vrg_vm.py` (the `--label` help text)
+- Test: `tests/vergil_tooling/test_session.py`,
+  `tests/vergil_tooling/test_vrg_vm_resolve_session.py`
+
+**Interfaces:**
+
+- Produces:
+  - `LabelClass = Literal["archived", "temporary", "reused"]`
+  - `@dataclass(frozen=True) class LabelSpec: label: str; cls: LabelClass; kind: Literal["epic-create", "epic-implement", "adhoc", "reused"]; number: int | None`
+  - `classify_label(label: str) -> LabelSpec | None` (`None` for a label
+    outside the table)
+  - `validate_label(label: str) -> LabelSpec` (raises `ValueError` for a
+    structural fault or a label outside the table; replaces the warning
+    list)
+  - `parse_session_name(name: str) -> tuple[str, str, str | None] | None`
+    (label, workspace, instance)
+  - `check_label_issue(spec: LabelSpec, org: str) -> None` in the resolver,
+    raising `LabelRefusedError(Exception)`
+
+Decisions:
+
+- The table, matched in this order: `epic-implement-adhoc` → reused;
+  `^epic-create-(\d+)(-[a-z0-9-]+)?$` → archived, `epic-create`;
+  `^epic-implement-(\d+)(-[a-z0-9-]+)?$` → archived, `epic-implement`;
+  `^adhoc-[a-z0-9-]+$` → temporary; exactly `epic-review-intake`,
+  `epic-review-planning`, `epic-review-deferred`, `epic-review-operations`,
+  `hoshin-kanri` → reused. Any other label, including `epic-create-x` and
+  `epic-implement-x`, is `None`.
+- `check_label_issue`, for the archived kinds only, makes one GitHub read in
+  `<org>/.github`: for `epic-create`, `epics.task_epic(ref)` must give kind
+  `planning` and the issue must be open; for `epic-implement`,
+  `epics.epic_kind(ref)` must give `development` (`epics.DEVELOPMENT_KIND`)
+  and the issue must be open. Any read failure refuses the label, with the
+  error. `org` is the workspace's first path segment.
+- The resolver's `--label` path calls `validate_label` then
+  `check_label_issue` before reserving the name; a refusal prints the reason
+  and exits 1 without launching Claude.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `test_session.py::test_classify_label_table`: one case per table row,
+    plus `epic-create-12-foo` (number 12), `epic-implement-adhoc` (reused,
+    not archived), `epic-implement-x` (`None`), `epic-1467-trusted` (`None`),
+    `adhoc-intake` (temporary).
+  - `test_session.py::test_validate_label_refuses_off_table`.
+  - `test_session.py::test_parse_session_name`: two and three fields;
+    a slot-style name gives `None` for a label outside the table only at
+    classification, not here.
+  - `test_vrg_vm_resolve_session.py::test_label_check_refuses_non_development_epic`:
+    `epic_kind` giving `planning`, `intake`, `deferred` and `ad-hoc` each
+    refuses `epic-implement-<N>`; a closed development epic refuses.
+  - `test_label_check_refuses_issue_outside_planning`: `task_epic` kind
+    `intake` refuses `epic-create-<M>`; a closed planning issue refuses.
+  - `test_label_check_read_failure_refuses`.
+  - `test_label_refused_launches_nothing`: no reservation and no exec.
+- [ ] **Step 2: Run them and see them fail.**
+  `vrg-container-run -- pytest tests/vergil_tooling/test_session.py tests/vergil_tooling/test_vrg_vm_resolve_session.py -q`.
+- [ ] **Step 3: Implement** the interfaces and decisions above; update the
+  `--label` help text in `vrg_vm.py` to name the table.
+- [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
+  vrg-validate` passes.
+- [ ] **Step 5: Commit** with `vrg-commit --type feat --scope session`.
+
+### Task 2b: Remove `--fresh`, slot naming, legacy adoption and the store's rename
+
+**Files:**
+
+- Modify: `src/vergil_tooling/bin/vrg_vm.py`,
+  `src/vergil_tooling/bin/vrg_vm_resolve_session.py`,
+  `src/vergil_tooling/lib/session.py`,
+  `src/vergil_tooling/lib/session_store.py`,
+  `docs/site/docs/reference/cli-tools-overview.md`
+- Delete: `scripts/dev/strip-archived-markers.py`,
+  `tests/vergil_tooling/test_strip_archived_markers.py`
+- Test: `test_vrg_vm.py`, `test_vrg_vm_resolve_session.py`,
+  `test_session.py`, `test_session_store.py`
+
+Removals (spec 7.1):
+
+- `--fresh` from `vrg-vm session` and the resolver, with its mutual
+  exclusion checks.
+- The slot machinery in `session.py`: `SLOT_MIN`, `SLOT_MAX`, `make_name`,
+  `parse_name`, `Slot`, `SessionRow`, `build_slots`, `list_rows`,
+  `select`, `select_by_name`, `plan_session` and their helpers, and the
+  `Decision` types used only by them. The resolver's `--identity` argument
+  goes if nothing else reads it.
+- In the resolver: `adopt_legacy`, `_legacy_name`, the legacy branch of
+  `_resume_by_name` and `_compose_resume_name`, `retired_name`,
+  `plan_fresh`, `_resolve_fresh`, `_execute`. A `--resume` of a two-field
+  name with `--name` given resolves only the three-field name.
+- `SessionStore.rename` and `ScrapeStore.rename`.
+- After this task, `vrg-git grep -n "custom-title" src` finds only reads.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `test_vrg_vm.py::test_fresh_flag_rejected`: `vrg-vm session <ws>
+    --fresh` is a usage error.
+  - `test_vrg_vm_resolve_session.py::test_resume_does_not_adopt_legacy`: a
+    two-field session and `--resume <label> --name cloud` gives "no
+    session" and writes nothing to any transcript.
+  - `test_session_store.py::test_store_has_no_rename`.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Remove** the code above, its tests and the script; update
+  `cli-tools-overview.md`'s `vrg-vm session` entry to the two verbs.
+- [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
+  vrg-validate` passes.
+- [ ] **Step 5: Commit** with `vrg-commit --type refactor --scope session`.
+
+### Task 4a: Transcript archive library
+
+**Files:**
+
+- Create: `src/vergil_tooling/lib/transcript_archive.py`
+- Modify: `src/vergil_tooling/lib/session_store.py`
+- Test: `tests/vergil_tooling/test_transcript_archive.py`,
+  `tests/vergil_tooling/test_session_store.py`
+
+**Interfaces:**
+
+- Consumes: `shared_paths.SharedPaths` (task 1); `session.parse_session_name`
+  (task 2a).
+- Produces:
+  - `ArchiveTarget = tuple[str, str]`: the item directory and the part,
+    `("epic-<N>", "create")`, `("epic-<N>", "implement")` or
+    `("planning-<M>", "")`
+  - `@dataclass(frozen=True) class SessionTree: session_id: str; name: str; project_dir: Path; files: tuple[Path, ...]; first_ts: float | None; last_ts: float | None`
+    (built by the seam; `files` the regular files of `<id>.jsonl` and
+    `<id>/`, relative to `project_dir`)
+  - `session_store.session_trees(live_store: Path) -> tuple[list[SessionTree], list[Skip]]`
+    and `@dataclass(frozen=True) class Skip: path: Path; reason: str`
+  - `@dataclass(frozen=True) class ArchiveResult: copied: int; unchanged: int; bytes: int`
+  - `archive_session(paths: SharedPaths, org: str, target: ArchiveTarget, tree: SessionTree) -> ArchiveResult`
+  - `archived_session_ids(paths: SharedPaths, org: str) -> set[str]`
+  - `list_archive(paths: SharedPaths, org: str) -> list[ArchivedItem]` with
+    `@dataclass(frozen=True) class ArchivedItem: item: str; sessions: int; bytes: int`
+  - `MANIFEST_NAME = "manifest.json"`
+
+Decisions:
+
+- Layout: `<archive_root>/<org>/<item>/<part>/<project-dir-name>/<relative file path>.gz`,
+  and `<archive_root>/<org>/<item>/manifest.json`, one per item.
+- **Manifest** (format the builder's call within this): a top-level
+  `coverage` string stating that only the host's shared store is covered,
+  not sessions on other boxes; a `sessions` map keyed by session ID, each
+  with `name`, `part`, `first_ts`, `last_ts` and a `files` map of relative
+  path to `{"size": int, "sha256": str}` of the **source** file.
+- A file is copied when it has no manifest entry or its source's size or
+  sha256 differs. The copy is written to a temporary file in the same
+  directory and renamed into place; the manifest is written the same way,
+  after the files.
+- `session_trees` is the only new transcript reader, and lives in the
+  seam. A `.jsonl` whose stem is not a UUID, a symlink anywhere, and any
+  non-regular file is a `Skip`. Every resolved path is checked to lie
+  strictly below its session's tree. The walk starts at
+  `SharedPaths.live_store`, never at `~/.claude/projects` (a symlink inside
+  a VM); a `live_store` that is itself a symlink refuses the whole read. Names and timestamps come from the
+  seam's existing helpers (`name_by_session`, `_last_activity`), moved or
+  shared as needed so that no other module parses a transcript.
+- `archived_session_ids` reads every manifest under
+  `<archive_root>/<org>/`; an absent `<archive_root>/<org>` gives an empty
+  set. An unreadable or malformed manifest raises.
+
+- [ ] **Step 1: Write the failing tests** (on a temporary tree):
+  - `test_archive_copies_gzipped_tree`: a session with a `.jsonl` and a
+    subagent transcript under `<id>/` gives both files gzipped at their
+    relative paths, and `zcat` of each equals the source.
+  - `test_manifest_records_session`: ID, name, part, timestamps, sizes,
+    checksums and the `coverage` statement.
+  - `test_recopy_on_size_or_checksum_change`: an unchanged file is not
+    copied again; a grown file and a same-size changed file are.
+  - `test_archive_never_deletes`: a source file removed between runs stays
+    in the archive and its manifest entry stays.
+  - `test_session_trees_skips`: a symlinked `.jsonl`, a symlink inside
+    `<id>/`, a FIFO, `notes.jsonl` and `..jsonl` are each a `Skip`, never
+    in `files`, and nothing outside the tree is read.
+  - `test_session_trees_from_real_live_store`: with a home-directory
+    `.claude/projects` symlinked to the live store, as in a VM,
+    `session_trees(live_store)` lists the sessions; a `live_store` that is
+    itself a symlink raises.
+  - `test_archived_session_ids`: IDs from two items' manifests; empty for an
+    absent org directory; a malformed manifest raises.
+- [ ] **Step 2: Run them and see them fail.**
+  `vrg-container-run -- pytest tests/vergil_tooling/test_transcript_archive.py tests/vergil_tooling/test_session_store.py -q`.
+- [ ] **Step 3: Implement** the interfaces and decisions above.
+- [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
+  vrg-validate` passes.
+- [ ] **Step 5: Commit** with `vrg-commit --type feat --scope transcripts`.
+
+### Task 3: Session list: one row per name, archived sessions hidden
+
+**Files:**
+
+- Modify: `src/vergil_tooling/bin/vrg_vm.py` (`_list_sessions`),
+  `src/vergil_tooling/bin/vrg_vm_resolve_session.py` (`_list_and_guide`),
+  `src/vergil_tooling/lib/session.py`, `src/vergil_tooling/lib/identity.py`,
+  `docs/site/docs/reference/cli-tools-overview.md`
+- Test: `test_session.py`, `test_vrg_vm.py`,
+  `test_vrg_vm_resolve_session.py`, `test_identity.py`
+
+**Interfaces:**
+
+- Consumes: `transcript_archive.archived_session_ids` (4a),
+  `shared_paths.load_shared_paths` (1).
+- Produces: `@dataclass(frozen=True) class NameGroup: name: str; newest: SessionInfo; earlier: int`
+  and `group_by_name(rows: Iterable[SessionInfo], hidden: set[str]) -> list[NameGroup]`
+  in `session.py`.
+
+Decisions:
+
+- One row per name: the newest session (live first, then by
+  `last_active`), its state, age, the first 8 characters of its session ID,
+  and `(+<k> earlier)` when `k > 0`. Unnamed live sessions are listed one
+  per row. A legend line under the table: `* = a session open now`
+  (in-VM list) and the same meaning stated for the `STATE` column (host
+  list).
+- `--all` lists every session, one row each, ungrouped, archived ones
+  included.
+- Archived sessions (`archived_session_ids` over each org seen in the
+  names' workspaces) are hidden from the default list. A `SharedPathsError`
+  or a manifest read failure stops the list with the error; it never shows
+  an unfiltered list silently.
+- `session_recent_days` is removed from `identities.toml` handling (a value
+  left in the file is refused, naming it as removed) and `filter_recent` is
+  deleted.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `test_session.py::test_group_by_name`: three sessions of one name give
+    one group with the newest and `earlier` 2; a live older session is the
+    newest.
+  - `test_session.py::test_group_hides_archived`.
+  - `test_vrg_vm.py::test_list_one_row_per_name_with_id_and_count`.
+  - `test_vrg_vm.py::test_list_all_is_ungrouped`.
+  - `test_vrg_vm.py::test_list_shows_old_idle_names`: a name idle for 60
+    days is listed.
+  - `test_vrg_vm_resolve_session.py::test_in_vm_list_groups_and_legend`.
+  - `test_identity.py::test_session_recent_days_refused`.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Implement**, and update `cli-tools-overview.md`.
+- [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
+  vrg-validate` passes.
+- [ ] **Step 5: Commit** with `vrg-commit --type feat --scope vrg-vm`.
+
+### Task 4b: `vrg-transcripts`: sweep, archive, list
+
+**Files:**
+
+- Create: `src/vergil_tooling/lib/transcript_sweep.py`,
+  `src/vergil_tooling/bin/vrg_transcripts.py`
+- Modify: `pyproject.toml` (`vrg-transcripts =
+  "vergil_tooling.bin.vrg_transcripts:main"`),
+  `docs/site/docs/reference/cli-tools-overview.md`
+- Test: `tests/vergil_tooling/test_transcript_sweep.py`,
+  `tests/vergil_tooling/test_vrg_transcripts.py`
+
+**Interfaces:**
+
+- Consumes: `session_store.session_trees`, `transcript_archive.*` (4a),
+  `session.classify_label`, `session.parse_session_name` (2a),
+  `shared_paths.load_shared_paths` (1), `epics.task_epic`,
+  `epics.epic_kind`, `trust.read_issue`, `github.current_repo`.
+- Produces:
+  - `ADHOC_OLDER_IDLE = timedelta(hours=24)`, `ADHOC_NEWEST_IDLE = timedelta(days=7)`,
+    `REUSED_OLDER_IDLE = timedelta(days=7)`
+  - `@dataclass(frozen=True) class SweepReport: archived: dict[str, tuple[int, int]]; deleted: int; off_convention: list[str]; skipped: list[Skip]; failures: list[str]`
+    (`archived` item to session count and bytes)
+  - `sweep(paths: SharedPaths, org: str, *, now: datetime, open_ids: set[str]) -> SweepReport`
+  - CLI: `vrg-transcripts sweep [--json]`, `vrg-transcripts archive <ref>`,
+    `vrg-transcripts list [--json]`
+
+Decisions:
+
+- **Scope:** the org is the current repo's owner (`github.current_repo()`);
+  the sessions are the trees whose name's workspace starts with
+  `<org>/`. `open_ids` comes from this box's roster through the seam.
+- **Classify** (spec 7.3 step 1): one read per distinct number.
+  `epic-create-<M>`: the issue's state alone (open, deferred included, is
+  kept; closed is archived), and for a closed issue the epic it became from
+  the latest trusted comment carrying a `Planned as <owner>/.github#<N>`
+  line, read with `trust.read_issue`; none gives `planning-<M>`.
+  `epic-implement-<N>`: `epics.epic_kind` must give `development`, open or
+  closed. Not found, or not a development epic, is off-convention. A name
+  whose label is outside the table, or that does not parse, is
+  off-convention.
+- **Archive** every session of a closed item: `epic-create` sessions to
+  `(epic-<N>, create)` or `(planning-<M>, "")`, `epic-implement` sessions to
+  `(epic-<N>, implement)`.
+- **Delete** (spec 7.3 step 3): for a session not in `open_ids` whose
+  `last_ts` is older than `now` minus its period, unlink each file of its
+  tree, then remove `<id>/` directories bottom-up when empty. The newest
+  copy of a reused name is never deleted; archived-class sessions are never
+  deleted.
+- **Failures:** a read that raises (`github.GitHubAPIError`,
+  `trust.TrustReadError`, `epics.EpicRefusalError`), or a copy or delete
+  that raises `OSError`, adds a line naming the item and the error, and the
+  item's sessions are left as they are. `github.MissingGitHubTokenError` and
+  `SharedPathsError` stop the command before any change.
+- **Output:** text, or `--json` with the `SweepReport` fields. Exit 0 with
+  no failures, 1 otherwise; the report is always printed. Session names
+  appear in the output (it is the operator's terminal); the hoshin step
+  keeps them out of the logbook.
+- `archive <ref>` refuses an open item, and archives one closed planning
+  issue or epic as the sweep would. `list` prints `list_archive`.
+- Nothing in `vrg-transcripts` checks the identity mode: an agent may run
+  it.
+
+- [ ] **Step 1: Write the failing tests** (temporary trees, GitHub reads
+  patched):
+  - `test_closed_planning_issue_archived_under_epic`: a `Planned as`
+    comment from a trusted author sends the sessions to `epic-<N>/create`;
+    one from an untrusted author is ignored and gives `planning-<M>`.
+  - `test_open_and_deferred_kept`.
+  - `test_closed_epic_archived_to_implement`.
+  - `test_non_development_epic_is_off_convention`, and
+    `test_unknown_number_is_off_convention`.
+  - `test_adhoc_idle_periods`: an older `adhoc-` copy idle 25 hours is
+    deleted and one idle 23 hours is not; the newest copy idle 6 days is
+    kept and 8 days deleted.
+  - `test_reused_newest_never_deleted`, `test_reused_older_idle_7_days`.
+  - `test_open_session_not_deleted`: a session in `open_ids` past its
+    period is kept.
+  - `test_sweep_skips_symlink_and_non_uuid`.
+  - `test_failed_read_leaves_item_untouched`: one item's read raises; its
+    sessions are neither archived nor deleted, another item is archived,
+    and the report's failures name it.
+  - `test_sweep_idempotent`: a second sweep copies and deletes nothing.
+  - `test_vrg_transcripts.py::test_exit_codes_and_json`,
+    `test_archive_refuses_open_item`, `test_no_identity_mode_check`.
+- [ ] **Step 2: Run them and see them fail.**
+  `vrg-container-run -- pytest tests/vergil_tooling/test_transcript_sweep.py tests/vergil_tooling/test_vrg_transcripts.py -q`.
+- [ ] **Step 3: Implement** the interfaces and decisions above, and add the
+  command to `cli-tools-overview.md`.
+- [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
+  vrg-validate` passes.
+- [ ] **Step 5: Commit** with `vrg-commit --type feat --scope transcripts`.
+
+### Task 5: Site guide: sessions and transcripts
+
+**Files:** Create `docs/site/docs/guides/sessions-and-transcripts.md`;
+modify `docs/site/mkdocs.yml` (nav entry under Guides).
+
+The page covers spec 7.0 to 7.4 for a reader running sessions: the label
+table and classes; which label each skill's session uses (as task 6b states
+them); the two verbs and starting over with `--resume` and `/clear`; the
+list; retention at 365 days and why; the sweep, its idle periods and its
+report; the archive's layout, the manifest's coverage statement, reading
+with `zcat` and resuming with `claude --resume <path>`; and that cloud boxes
+are not covered yet.
+
+- [ ] **Step 1:** write the page and its nav entry.
+- [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
+- [ ] **Step 3:** commit with `vrg-commit --type docs --scope guides`.
+
+### Task D1: Deploy the release, the new settings and the session clean-out (deployment)
+
+- **Intro:** Make tasks 1 to 4b usable: the vergil-tooling release, the
+  global settings in `identities.toml`, the provisioned `shared-paths.toml`
+  in each VM, and the clear-out of sessions named before the convention
+  (spec section 5), so the first sweep acts only on sessions the human
+  chose to keep under the new labels.
+- **Preconditions:** `vrg-release-record check
+  vergil-project/vergil-tooling#<T>` exits 0 for each of tasks 1, 2a, 2b, 3,
+  4a and 4b; H1 is closed.
+- **Human-run steps:**
+  1. In `~/.config/vergil/identities.toml`, add top-level
+     `shared_root = "<your home directory>"` and move `projects_dir` from
+     the identity stanzas to the top level; remove any
+     `session_recent_days`.
+  2. `vrg-vm update --all`, which writes `shared-paths.toml` into each
+     running VM.
+  3. Rename each session in current use to a label from the table
+     (`/rename <label>:<workspace>` inside it), and move every other session
+     tree (`<id>.jsonl` and `<id>/`) out of
+     `<shared root>/.claude/projects/` to a place of your choosing.
+  4. Comment on this task that steps 1 to 3 are done.
+- **Procedure:** run the release-record checks; in a VM session, run
+  `cat ~/.config/vergil/shared-paths.toml` and `vrg-transcripts list`.
+- **Acceptance:** every check exits 0; the file names both settings with
+  absolute paths that exist in the VM; `vrg-transcripts list` exits 0; the
+  human's comment is present. The comment names the release version.
+
+### Task V1: Validate the sweep and the list against the live store (validation)
+
+- **Intro:** The unit tests use temporary trees and patched GitHub reads.
+  This runs the sweep on the real shared store from a VM, as hoshin will.
+- **Preconditions:** D1 is closed.
+- **Procedure:**
+  1. In a VM session in the `vergil-project/.github` workspace, run
+     `vrg-transcripts sweep --json > <scratch>/sweep1.json; echo $?`.
+  2. Run it again into `sweep2.json`.
+  3. For one archived item, if any, run `vrg-transcripts list` and `zcat`
+     one archived transcript's first line.
+  4. Ask the human to run `vrg-vm session vergil-project/.github` on the
+     host and paste the listing.
+- **Acceptance:** step 1 exits 0, or exits 1 with every failure explained
+  in the result comment; step 2 archives no new files and deletes nothing;
+  step 3's line is valid JSON; the listing shows one row per name with a
+  short ID and no archived session. The comment gives counts only, no
+  session names.
+
+### Task 6a: `hoshin start` runs the transcript sweep
+
+**Files:** Modify `skills/hoshin/references/daily.md` (and
+`skills/hoshin/SKILL.md` where it lists the chōrei checks).
+
+Changes:
+
+- A new chōrei check, **Check: Transcript sweep**, in the format of the
+  other checks: **Answers** (which planning issues' and epics' sessions were
+  archived today, how many temporary sessions were deleted, and which
+  session names are off-convention); **Sources** (the shared transcript
+  store and the archive); **Window** (none: the store now); **Output** (per
+  archived item its ref, session count and size; the number deleted; the
+  number of off-convention names and of skipped entries; any failure, named
+  to the human as a finding); **Tool:** `vrg-transcripts sweep --json`, run
+  once from the `vergil-project/.github` workspace. A run that exits 1 is
+  reported with its failures, never as a clean sweep; a run that prints
+  nothing is **not read**, with stderr.
+- The off-convention names are shown to the human in the session only; the
+  logbook entry carries the counts and sizes per item.
+- Checklist: a new step after Owned repos runs the check; the "what needs
+  action today" step gains any off-convention name the human wants renamed
+  and any sweep failure.
+
+- [ ] **Step 1:** make the changes above.
+- [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
+- [ ] **Step 3:** commit with `vrg-commit --type feat --scope hoshin`.
+
+### Task 6b: Session labels in `epic-create`, `epic-implement` and `epic-retrospective`
+
+**Files:** Modify `skills/epic-create/SKILL.md`,
+`skills/epic-implement/SKILL.md`, `skills/epic-retrospective/SKILL.md`.
+
+Changes (spec 7.6):
+
+- `epic-create`: the session for planning issue `<M>` is started with
+  `vrg-vm session <ws> --label epic-create-<M>[-<slug>]`; for an issue in
+  intake, deferred or under an ad-hoc epic, route it into planning first,
+  then launch that session; a free-text idea filed from an `adhoc-` session
+  is continued in a fresh `epic-create-<M>` session, never by renaming.
+- `epic-implement`: step 1 "Emit the rename line" is removed. In its place,
+  the skill states the label the session should have been started with,
+  `epic-implement-<N>[-<slug>]`, or `epic-implement-adhoc` for an ad-hoc
+  run, org-wide or one-repo; the planning and implementation sessions are
+  always separate. Renumber later steps and every cross-reference to them.
+- `epic-retrospective`: it runs in the epic's `epic-implement-<N>` session,
+  usually after a `/clear`, and is archived with it.
+
+- [ ] **Step 1:** make the changes above; `vrg-git grep -n "/rename"
+  skills` finds none of the removed lines.
+- [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
+- [ ] **Step 3:** commit with `vrg-commit --type feat --scope skills`.
+
+### Task F1: Follow-on: transcripts on cloud boxes
+
+Filed in `.github`. Its outcome is a planning item, not code: capture the
+spec 8 follow-up ("Transcripts on cloud boxes") into intake with
+`intake-capture`, recording what V1 and the first weeks of sweeps showed,
+then close this task with a comment naming the intake issue.
+
+### Task doc-review: Documentation review: vm-session-hygiene
+
+Filed in vergil-tooling, where the bulk of the sweep lands (task 5's guide,
+the `vrg-vm` and `vrg-transcripts` references, `account-setup.md`). Sweep
+vergil-tooling's site docs, the plugin's skill docs, the docs repo
+(`docs/site/docs/management/epics-and-tasks.md` names `vrg-vm session
+--label`), and `.github`, for anything still naming `--fresh`, slot names,
+`session_recent_days`, a per-identity `projects_dir` or the rename line;
+spawn a same-repo doc task in each repo that needs work.
+
+### Task retrospective: Retrospective: vm-session-hygiene
+
+Filed in `.github` with `--kind retrospective`, run with
+`epic-retrospective` once every other task is closed.
