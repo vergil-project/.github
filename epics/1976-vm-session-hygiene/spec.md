@@ -10,16 +10,18 @@ Make `vrg-vm session` sessions manageable. This has four parts:
 
 - a closed set of session labels, each in one of three retention classes;
 - a session list that shows one entry per name;
-- a daily sweep, run from `/hoshin start`, that archives each planning
-  issue's and each epic's sessions once it closes, and clears out the
-  temporary ones;
+- a daily sweep, run from `/hoshin start`, that moves each closed epic's
+  sessions, and those of the planning issue that became it, out of the live
+  store into an archive once they are idle, and deletes the temporary
+  sessions and those of abandoned planning;
 - Claude Code's own retention raised to a year, so the sessions that matter
   outlive the work they record.
 
-The goal is that every planning issue and every epic leaves behind every
-transcript in the host's shared store of how it was planned and how it was
-built, kept outside Claude Code's reach, for later analysis. Sessions on
-other boxes, such as cloud boxes, are not covered (section 8).
+The goal is that every epic leaves behind every transcript in the host's
+shared store of how it was planned and how it was built, kept outside
+Claude Code's reach, for later analysis, while the live list holds only
+work still in progress. Sessions on other boxes, such as cloud boxes, are
+not covered (section 8).
 
 ## 2. Why
 
@@ -89,11 +91,13 @@ Each finding is marked **source** (stated by a cited source) or **inference**
 - Claude Code's cleanup keeps every transcript for a year, so the sessions of
   an open planning issue or open epic, and of each reused name, are not lost
   while the work goes on.
-- When a planning issue or an epic closes, all its sessions in the host's
-  shared store are copied to an
-  archive outside `<shared root>/.claude`, complete with their subagent transcripts.
-- Temporary sessions, and older copies of reused sessions, are deleted by
-  the sweep, long before Claude Code would delete them.
+- When an epic closes, all its sessions in the host's shared store, and
+  those of the planning issue that became it, are moved out of the live
+  store into an archive outside `<shared root>/.claude`, complete with their
+  subagent transcripts, once each is no longer in use.
+- Temporary sessions, older copies of reused sessions, and the sessions of
+  planning that was abandoned, are deleted by the sweep, long before Claude
+  Code would delete them.
 - All of it runs from one daily habit, `/hoshin start`, with no hook and no
   background job.
 
@@ -119,7 +123,8 @@ Each finding is marked **source** (stated by a cited source) or **inference**
   setting (7.0) does that job.
 - **Writing Claude Code's internal files.** The sweep never writes a
   transcript's content, its mtime, `archived.json` or a release marker. Its
-  only effect on a live file is to delete it (7.3 step 3).
+  only effect on a live file is to delete it: once its archive copy is
+  verified (7.4), or as clean-up (7.3 step 3).
 - **Archiving from inside the session being archived,** or from a session
   exit hook. The human rejected both as fragile.
 - **Depending on `derived-from`.** Grouping is by name. The undocumented chain
@@ -132,7 +137,7 @@ mounted read-write into every VM, so every VM session can read it,
 indefinitely, and change it. It sits inside the same trust boundary as the
 live transcripts in `<shared root>/.claude/projects` and the repositories, which every VM
 already reads and writes; the archive only removes the time limit on that
-exposure. The manifest's checksums detect corruption, not tampering.
+exposure. Nothing in the archive detects tampering with its contents.
 
 ## 7. Design
 
@@ -177,7 +182,7 @@ label:
 
 | Label | Class |
 | --- | --- |
-| `epic-create-<M>[-<slug>]` | archived (planning issue `<M>`) |
+| `epic-create-<M>[-<slug>]` | archived (planning issue `<M>`, once it has become an epic) |
 | `epic-implement-<N>[-<slug>]` | archived (epic `<N>`) |
 | `adhoc-<slug>` | temporary |
 | `epic-implement-adhoc` | reused |
@@ -231,8 +236,8 @@ show one row per name: the newest session, its age, a short session ID, and
 `*` marker (a session open now). Grouping replaces the recency window
 (`session_recent_days`), which is removed: the default list shows every
 name, however long it has been idle. `--all` has one meaning: every session,
-ungrouped. Sessions whose planning issue or epic has been archived (7.4) are
-hidden.
+ungrouped. An archived session has been moved out of the live store (7.4),
+so the list never shows it and needs no archive read to hide it.
 
 ### 7.3 `vrg-transcripts sweep`
 
@@ -243,43 +248,57 @@ runs on the host. Its GitHub reads use the identity of whoever runs it: the
 user agent under hoshin, the human on the host. `sweep` makes one pass over
 the shared transcripts of the workspace org:
 
-1. **Classify** every session by its label (7.1). For the archived class, read
-   whether its planning issue or epic is open, one GitHub read per number,
-   and for a closed planning issue, which epic it became (7.4). For an
-   `epic-create-<M>` session, the state alone decides: `--label` already
-   checked at launch that `<M>` was in the planning queue, so the sweep
-   does not re-check where the issue now sits (a closed planning issue is
-   moved out of the queue). Open, including deferred, is kept; closed is
-   archived. For an `epic-implement-<N>` session, `<N>` must be a
-   development epic, open or closed (7.1). A definite answer that the
-   number is not found, or for `<N>` that it is not a development epic,
-   makes the session off-convention: it is left untouched and reported.
-2. **Archive** every session of a closed planning issue or closed epic (7.4).
-3. **Delete** the tree of every `adhoc-` session, and of every reused session
-   other than the newest of its name, that is not open in this box's roster
-   and has had no activity (by its transcript timestamps) for its idle
-   period: 24 hours for an older copy of an `adhoc-` name, 7 days for the
-   newest copy of an `adhoc-` name, and 7 days for an older reused copy.
+1. **Wait for a session to be quiet.** A session of the archived class is
+   acted on only once it is not open in this box's roster and has had no
+   activity (by its transcript timestamps) for 24 hours, a constant. Until
+   then it is left untouched, with no GitHub read: an item usually closes
+   while its session is still running (a planning issue at its docs PR's
+   merge, an epic at its retrospective's), and a session in use is never
+   moved or deleted. The 24 hours are also the margin for sessions open on
+   another box, which this box's roster cannot see.
+2. **Classify** each quiet session of the archived class by its label (7.1),
+   with one GitHub read per number:
+   - `epic-create-<M>`: if `<M>` is closed and a trusted comment carries a
+     `Planned as <ref>` line naming the epic it became, the session is
+     archived under that epic (7.4). If it is closed with no such line, the
+     planning was abandoned and the session is deleted. If it is open and
+     in the planning queue, the planning is in progress and the session is
+     kept. If it is open anywhere else (deferred, intake, an ad-hoc epic),
+     the planning was set aside and the session is deleted: planning that
+     comes back starts over in a fresh `epic-create-<M>` session.
+   - `epic-implement-<N>`: `<N>` must be a development epic, open or closed
+     (7.1). Open is kept; closed is archived (7.4).
+
+   A definite answer that the number is not found, or for `<N>` that it is
+   not a development epic, makes the session off-convention: it is left
+   untouched and reported.
+3. **Archive** (7.4) every session that step 2 archives, and **delete** the
+   tree of every session it deletes. Also delete the tree of every `adhoc-`
+   session, and of every reused session other than the newest of its name,
+   that is not open in this box's roster and has had no activity for its
+   idle period: 24 hours for an older copy of an `adhoc-` name, 7 days for
+   the newest copy of an `adhoc-` name, and 7 days for an older reused copy.
    Each period is a constant. The newest `adhoc-` copy gets the longer
-   period because standalone work can wait at a human gate for days. The
-   idle period is also the margin for sessions open on another box, which
-   this box's roster cannot see.
+   period because standalone work can wait at a human gate for days.
 4. **Report** a summary: sessions archived (per item, with count and size),
    deleted, every off-convention name, every skipped entry, and every
    failure (below).
 
 Every step after classification is idempotent, so a repeated or interrupted
 sweep is safe. A failure on one item never stops the sweep. A GitHub read
-that fails (transport or authentication) leaves that item's sessions
-untouched, treated as neither open nor closed, and a failed copy or delete
-is handled the same way. Each such failure goes on a list; the sweep
+that fails leaves that item's sessions untouched, treated as neither open
+nor closed, and a failed move or delete is handled the same way: a failed
+read never leads to a delete. Each such failure goes on a list; the sweep
 finishes its pass over every other session, then reports the list and exits
-non-zero if it is not empty.
+non-zero if it is not empty. An authentication failure is not one item's
+failure: it stops the command where it happens, with the report of what
+the pass has done so far, and a non-zero exit. There is no check before the
+first read; the read itself finds it.
 
 **Staying inside the session tree.** A session is accepted only when its ID,
 taken from its transcript's file name, has the session-ID (UUID) form; any
 other `.jsonl` is skipped and reported as off-convention. The sweep, the
-archive copy and the deletion act only on regular files inside a session's
+move and the deletion act only on regular files inside a session's
 tree, its `<id>.jsonl` and its `<id>/` folder under
 `<shared root>/.claude/projects/<slug>/` (7.0), `<slug>` being Claude
 Code's own folder for a workspace, and check that each resolved path lies
@@ -288,41 +307,52 @@ and report any symlink or other non-regular file they meet.
 
 Further subcommands:
 
-- `vrg-transcripts archive <ref>` archives one closed planning issue or
-  epic by hand.
+- `vrg-transcripts archive <ref>` archives, by hand, the quiet sessions of
+  one closed epic, or of one closed planning issue that became an epic.
 - `vrg-transcripts list` shows what the archive holds.
 
 ### 7.4 The archive
 
+Archiving moves a session out of the live store: once archived, it is no
+longer in `<shared root>/.claude/projects/`, so the session list (7.2) no
+longer shows it. Copying alone would be a backup, not an archive.
+
 The archive root is `<projects_dir>/.vergil-transcripts/<org>/`, built from
 the global `projects_dir` (7.0) by every tool that reads or writes it: the
-sweep, `archive`, `list` and the session list's hiding (7.2).
+sweep, `archive` and `list`.
 
 ```text
 <projects_dir>/.vergil-transcripts/<org>/
-  epic-<N>/create/        the epic's planning issue sessions
+  epic-<N>/create/        the sessions of the planning issue that became the epic
   epic-<N>/implement/     the epic's own sessions
   epic-<N>/manifest.json
-  planning-<M>/           a planning issue that never became an epic
 ```
 
-- A planning issue's sessions are archived as soon as it closes: its
-  `epic-create` work is over once its docs PR merges. The epic it became
-  comes from the `Planned as <ref>` line of its handoff comment, read as a
-  trusted comment, and its sessions go to that epic's `create/`. A planning
-  issue closed with no `Planned as` line is archived as `planning-<M>`.
-- An epic's own sessions are archived to its `implement/` once it closes.
-- Each session's whole tree is copied, each file gzipped, keeping its
-  relative path. A file is copied again if its source's size or checksum
-  differs from its manifest entry. Nothing in the archive is ever deleted by the tool.
+- A planning issue's sessions are archived once it is closed and its
+  sessions are quiet (7.3 step 1). The epic it became comes from the
+  `Planned as <ref>` line of its handoff comment, read as a trusted
+  comment, and its sessions go to that epic's `create/`. A planning issue
+  with no such line never reaches the archive (7.3 step 2).
+- An epic's own sessions are archived to its `implement/` once it is closed
+  and they are quiet.
+- **The move.** The live store and the projects mount are separate mounts in
+  a VM, so a move is a copy, a check and a delete, never a rename across
+  them. Each file of the session's tree is copied plain, keeping its
+  relative path, and the copy is checked against the source's checksum.
+  Only once every file's copy is checked and the manifest is written are the
+  sources deleted, each only if it has not changed since it was copied. A
+  move that stops partway leaves the session in the live store, and the
+  next sweep finishes it. No tool removes anything from the archive.
+- **Writes stay inside the archive.** Every directory on the way to a file
+  the archive writes is a real directory below the archive root, never a
+  symbolic link, and an archive root that is itself a symbolic link
+  refuses. This holds whether the tool runs in a VM or on the host.
 - The manifest records, per session: its ID, name, first and last
-  timestamps, and each file's size and checksum. It also states that
-  sessions on other boxes are not covered, so a reader of the archive knows
-  it holds only the host's shared store.
-- An archived transcript can be read with `zcat`, or unpacked and resumed
-  with `claude --resume <path>`.
-- The live copies stay where they are, hidden from the list (7.2), until
-  Claude Code's cleanup removes them a year after their last write.
+  timestamps, and its files. It also states that sessions on other boxes
+  are not covered, so a reader of the archive knows it holds only the
+  host's shared store.
+- An archived transcript is a plain `.jsonl`: it can be read as it is, and
+  resumed with `claude --resume <path>`.
 - An epic's sessions on another box, such as a cloud box, are not archived
   by this design (section 8).
 
