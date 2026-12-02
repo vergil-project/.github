@@ -39,7 +39,8 @@ makes them so.
 ## 3. Goals
 
 - Every task run (`Task …` and `Batch …` dispatches of `vergil:task-runner`)
-  starts with its task repo's own steering in its prompt.
+  on a member-repo task starts with its task repo's own steering in its
+  prompt.
 - Every writer dispatch (`vergil:implementer`) starts with the same.
 - Every merge review reads the task repo's own steering from its request
   file, beside the engineering principles.
@@ -49,8 +50,21 @@ makes them so.
 
 ## 4. Non-goals
 
-- **Ad-hoc work** outside the skills, in the main session, is not covered. It
-  runs outside the tooling and behaves differently by nature.
+- **Work outside the production workflow is not supported.** The design
+  covers the primary way agents use the tooling: `epic-implement` task runs,
+  their writers and their merge reviews. Anything out of band is a corner
+  case, stated as unsupported: ad-hoc work in the main session, and a skill
+  run directly in the main session on a member-repo task (`issue-implement`
+  or a standalone `pr-repair`, say), whose driver gets no steering. Out-of-band
+  work already runs under both human and agent scrutiny, which handles its
+  edge cases. The steering is a set of per-repo refinements, and no failure
+  has been traced to its absence, so it must count in the production
+  workflow, not everywhere.
+- **Coordinated-release runs** get no member-repo steering. Their task lives
+  in `.github`, the session's own repo, so the hook adds nothing. Each member
+  PR was written and reviewed with its repo's steering before the release
+  run, which only submits the PRs and hands the releases to the human, and no
+  repo's own text governs submitting or releasing.
 - **The CLAUDE.md files, the template, the nightly sync and the config audit**
   are unchanged. Factoring the template out is later work.
 - **Cloud VMs.** Their clone layout (repos under `/vergil/projects`, a
@@ -108,9 +122,10 @@ repo's own steering: its CLAUDE.md with the template region cut out, using the
 marker parser `repo_config.py` already has (`CLAUDE_MD_MARKER_BEGIN` and
 `_END`).
 
-- **Source:** a path to a checkout (a worktree), reading its working tree,
-  or a repo and a revision (`origin/develop` in the repo's main clone,
-  `<projects dir>/<owner>/<repo>`), reading the committed file.
+- **Source:** always a committed file, never a working tree: a clone and a
+  revision (`origin/develop` in the repo's main clone,
+  `<projects root>/<owner>/<repo>`, for the hook; the base revision in the
+  task worktree, for merge review).
 - **Exits:** distinct exit codes for success (text printed, possibly empty),
   a missing CLAUDE.md, broken or missing markers, and a read failure, each
   failure with a message naming the file and the cause.
@@ -137,12 +152,22 @@ to the dispatch prompt and returns the whole input with `updatedInput` and
   (in `epic-implement` and `guard-task-dispatch.sh` together), or finds the
   repo another mechanical way; either way, every task-run form must yield
   its repo.
-- **Which copy.**
-  - A writer gets its worktree's copy, the branch it is writing. The
-    worktree path is in the writer's prompt, as `issue-implement` requires.
-  - A task run gets the repo's `origin/develop` copy from its main clone,
-    because its worktree may not exist yet. Whether the hook fetches first
-    is the builder's call; the file changes rarely.
+- **Finding the projects root.** The session starts in
+  `<projects root>/<org>/.github`, so the hook takes the root from its own
+  launch directory, two levels up, with no human input on the host or a VM.
+  It confirms the task repo's main clone at `<projects root>/<owner>/<repo>`
+  by its origin, the way `repo_owner/clones.py` matches clones. A proxy
+  task in another org sits under the same root. A root or clone that cannot
+  be found or confirmed refuses the dispatch with that reason.
+- **Which copy: reviewed, merged text only.** Task runs and writers alike get
+  the repo's `origin/develop` copy from its main clone, never a worktree's.
+  Steering comes only from text that has been reviewed and merged: a
+  branch's own CLAUDE.md edits are work in progress, and a failed writer's
+  uncommitted changes, which escalation keeps, must never reach the next
+  writer as binding rules. Reading no worktree also means the hook needs no
+  worktree path, and a task that edits CLAUDE.md cannot block its own
+  dispatch with half-edited markers. Whether the hook fetches first is the
+  builder's call; the file changes rarely.
 - **The session's own repo is skipped.** When the task repo is the repo the
   session started in, its CLAUDE.md is already loaded and the hook adds
   nothing. This works the same in every org.
@@ -158,14 +183,17 @@ to the dispatch prompt and returns the whole input with `updatedInput` and
   fails closed, as the existing hooks do.
 - **Gated** on managed-repo detection, like the other hooks.
 - **Re-dispatch.** A re-dispatched or escalated writer (`model: "sonnet"`)
-  passes through the same hook and gets the text again.
+  passes through the same hook and gets the same merged text again.
 
 ### 6.4 vergil-tooling and vergil-claude-plugin: merge review
 
 The merge reviewer's prompt is one line, the request file's path, so the hook
 leaves it alone. `vrg-merge-review-request` adds the task repo's own steering
 to the request file, read from the worktree at the base revision, the same
-way it reads the engineering principles. The `vergil:merge-reviewer`
+way it reads the engineering principles. The base revision is the merged
+text the branch is judged against, so the reviewer, like the writer, sees
+only reviewed steering; the two copies differ only if CLAUDE.md changes on
+`develop` mid-task, which is harmless. The `vergil:merge-reviewer`
 definition and the merge-review skill say the reviewer judges the change
 against it too. A change in `.github`, the session's own repo, carries empty
 steering.
@@ -175,8 +203,9 @@ steering.
 The documentation review covers:
 
 - the Claude config ownership guide (`claude-config-ownership.md`), which
-  must say how member repos' own text now reaches agents and that ad-hoc
-  work does not get it;
+  must say how member repos' own text now reaches agents, and that
+  out-of-band work (ad-hoc work, and a skill run directly in the main
+  session on a member-repo task) and coordinated-release runs do not get it;
 - the `steering-audit` skill, so a review of a repo's CLAUDE.md knows its own
   text is delivered this way;
 - the plugin's hook documentation, for the new hook.
@@ -201,7 +230,9 @@ a merge review's request file held it.
 - Hook ordering: Claude Code runs matching hooks in parallel, so the deny
   guard and the rewrite must not depend on each other's output. Combining them
   in one script avoids the question; the builder decides.
-- Works on host and local VMs alike: both see the clones at the same path.
+- Works on the host and local VMs alike: both see the clones at the same
+  path, and the hook finds the projects root from the session's launch
+  directory on each.
 
 ## 8. Left to the builder
 
@@ -210,5 +241,5 @@ a merge review's request file held it.
 - Whether the hook is a new script or part of `guard-task-dispatch.sh`.
 - The new batch description form, or another mechanical way to find a
   batch's repo.
-- Whether the task-run read fetches `origin` first.
+- Whether the hook's read fetches `origin` first.
 - The exact heading and wording of the framing.
