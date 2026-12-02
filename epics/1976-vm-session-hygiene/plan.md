@@ -90,6 +90,7 @@ section numbers below (7.0, 7.3, …) are the spec's.
 | vergil-tooling | `src/vergil_tooling/lib/shared_paths.py` | create: `SharedPaths`, `load_shared_paths()` | 1 |
 | vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` | `inject_shared_paths` | 1 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm.py` | use the global `projects_dir`; inject shared paths; drop `--fresh`; the list | 1, 2b, 3 |
+| vergil-tooling | `src/vergil_tooling/lib/epics.py`, `src/vergil_tooling/lib/release_groups/audit.py`, `src/vergil_tooling/lib/release_groups/record.py` | `TaskEpic.state`; `epic_kind` returns `EpicKind` with state; its three callers | 2a |
 | vergil-tooling | `src/vergil_tooling/lib/session.py` | label table and classes; remove the slot machinery and `filter_recent` | 2a, 2b, 3 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm_resolve_session.py` | `--label` refusal and GitHub check; remove `--fresh`, adoption, retire-rename; in-VM list | 2a, 2b, 3 |
 | vergil-tooling | `src/vergil_tooling/lib/session_store.py` | remove `rename`; expose transcript file facts for the sweep | 2b, 4b |
@@ -241,7 +242,10 @@ Decisions:
     has closed.
 - `load_shared_paths()` reads `~/.config/vergil/shared-paths.toml` if it
   exists (a VM), else the host's `identities.toml`, the same order as
-  `trusted_authors.load_trusted_authors()`. It refuses (raises
+  `trusted_authors.load_trusted_authors()`. On the host it resolves
+  `projects_dir` through `IdentityConfig`, so the transitional
+  per-identity read above applies to it unchanged; it never reads the
+  top-level key alone. It refuses (raises
   `SharedPathsError`) when neither file exists, `projects_dir` is missing,
   or a configured directory does not exist. The message names the file and,
   for a VM, the human's command that provisions it: `vrg-vm update --all`.
@@ -249,8 +253,13 @@ Decisions:
   holding `projects_dir = "<path>"`, `shared_root = "<path>"` when it is
   set, and a header comment naming its source. It is called at every site
   that calls `inject_trusted_authors` (create, start, rebuild, update and
-  the cloud paths). With no `shared_root` set, `vrg-vm` prints a warning
-  naming the setting and goes on.
+  the cloud paths), **and at every session launch**, beside
+  `copy_claude_config` in `_cmd_session` and `_cloud_session`, before
+  Claude starts. So a running VM gets the file on its next session launch
+  once the release is installed, with no restart or `vrg-vm update`, and
+  the in-VM session list (task 3) never meets a VM without it. With no
+  `shared_root` set, `vrg-vm` prints a warning naming the setting and goes
+  on.
 
 - [ ] **Step 1: Write the failing tests.**
   - `test_identity.py::test_global_paths_loaded`: top-level `shared_root =
@@ -275,6 +284,12 @@ Decisions:
   - `test_vrg_vm.py::test_shared_paths_injected_with_trusted_authors`: each
     lifecycle path that injects the trusted authors injects the shared
     paths.
+  - `test_vrg_vm.py::test_session_launch_injects_shared_paths`: a session
+    launch (`_cmd_session`, `_cloud_session`) writes the file before
+    Claude starts.
+  - `test_shared_paths.py::test_host_load_old_layout`: with only a
+    per-identity `projects_dir` in `identities.toml`, `load_shared_paths()`
+    on the host gives that path.
 - [ ] **Step 2: Run them and see them fail.**
   `vrg-container-run -- pytest tests/vergil_tooling/test_shared_paths.py tests/vergil_tooling/test_identity.py tests/vergil_tooling/test_vm_guest.py tests/vergil_tooling/test_vrg_vm.py -q`.
 - [ ] **Step 3: Implement** the interfaces and decisions above; switch each
@@ -290,9 +305,15 @@ Decisions:
 
 - Modify: `src/vergil_tooling/lib/session.py`,
   `src/vergil_tooling/bin/vrg_vm_resolve_session.py`,
-  `src/vergil_tooling/bin/vrg_vm.py` (the `--label` help text)
+  `src/vergil_tooling/bin/vrg_vm.py` (the `--label` help text),
+  `src/vergil_tooling/lib/epics.py`,
+  `src/vergil_tooling/lib/release_groups/audit.py` and
+  `src/vergil_tooling/lib/release_groups/record.py` (the `epic_kind`
+  callers)
 - Test: `tests/vergil_tooling/test_session.py`,
-  `tests/vergil_tooling/test_vrg_vm_resolve_session.py`
+  `tests/vergil_tooling/test_vrg_vm_resolve_session.py`,
+  `tests/vergil_tooling/test_epics.py`, and every test that builds a
+  `TaskEpic` or unpacks `epic_kind`
 
 **Interfaces:**
 
@@ -308,6 +329,12 @@ Decisions:
     (label, workspace, instance)
   - `check_label_issue(spec: LabelSpec, org: str) -> None` in the resolver,
     raising `LabelRefusedError(Exception)`
+  - `epics.TaskEpic.state: str`, a **required** field, the task's own
+    `"OPEN"` or `"CLOSED"`
+  - `@dataclass(frozen=True) class epics.EpicKind: head: IssueRef; kind: str; state: str`,
+    `state` being the read issue's own (not the head's), and
+    `epics.epic_kind(epic: IssueRef) -> EpicKind` in place of the
+    `(head, kind)` tuple
 
 Decisions:
 
@@ -318,12 +345,20 @@ Decisions:
   `epic-review-planning`, `epic-review-deferred`, `epic-review-operations`,
   `hoshin-kanri` → reused. Any other label, including `epic-create-x` and
   `epic-implement-x`, is `None`.
-- `check_label_issue`, for the archived kinds only, makes one GitHub read in
-  `<org>/.github`: for `epic-create`, `epics.task_epic(ref)` must give kind
-  `planning` and the issue must be open; for `epic-implement`,
-  `epics.epic_kind(ref)` must give `development` (`epics.DEVELOPMENT_KIND`)
-  and the issue must be open. Any read failure refuses the label, with the
-  error. `org` is the workspace's first path segment.
+- **State travels with the kind.** `task_epic` adds `state` to the issue
+  node of the query it already runs (`_PARENT_WITH_LABELS_QUERY`), and
+  `epic_kind` reads `--json labels,state` in the labels read it already
+  makes, so kind and state come from one read, with no extra call.
+  `TaskEpic.state` has no default: every constructor, in source and tests,
+  passes it, so a missed one fails loudly instead of reading as `None`.
+  `epic_kind`'s three callers in `release_groups` take `.head` and `.kind`.
+- `check_label_issue`, for the archived kinds only, makes one
+  classification read in `<org>/.github`: for `epic-create`,
+  `epics.task_epic(ref)` must give kind `planning` and `state` `OPEN`; for
+  `epic-implement`, `epics.epic_kind(ref)` must give `development`
+  (`epics.DEVELOPMENT_KIND`) and `state` `OPEN`. Any read failure refuses
+  the label, with the error. `org` is the workspace's first path
+  segment.
 - The resolver's `--label` path calls `validate_label` then
   `check_label_issue` before reserving the name; a refusal prints the reason
   and exits 1 without launching Claude.
@@ -343,6 +378,10 @@ Decisions:
   - `test_label_check_refuses_issue_outside_planning`: `task_epic` kind
     `intake` refuses `epic-create-<M>`; a closed planning issue refuses.
   - `test_label_check_read_failure_refuses`.
+  - `test_epics.py::test_task_epic_carries_state` and
+    `test_epic_kind_carries_state`: an open and a closed issue each give
+    their state from the same read as the kind; for a continuation,
+    `EpicKind.state` is the read issue's, not the head's.
   - `test_label_refused_launches_nothing`: no reservation and no exec.
 - [ ] **Step 2: Run them and see them fail.**
   `vrg-container-run -- pytest tests/vergil_tooling/test_session.py tests/vergil_tooling/test_vrg_vm_resolve_session.py -q`.
@@ -572,8 +611,9 @@ Decisions:
 
 - Consumes: `session_store.session_trees`, `transcript_archive.*` (4a),
   `session.classify_label`, `session.parse_session_name` (2a),
-  `shared_paths.load_shared_paths` (1), `epics.task_epic`,
-  `epics.epic_kind`, `trust.read_issue`, `github.current_repo`.
+  `shared_paths.load_shared_paths` (1), `epics.task_epic` and
+  `epics.epic_kind` with their `state` (2a), `trust.read_issue`,
+  `github.current_repo`.
 - Produces:
   - `ADHOC_OLDER_IDLE = timedelta(hours=24)`, `ADHOC_NEWEST_IDLE = timedelta(days=7)`,
     `REUSED_OLDER_IDLE = timedelta(days=7)`, `SETTLED_IDLE = timedelta(days=7)`
@@ -594,13 +634,16 @@ Decisions:
   workspace field (`/rename foo`) is still in scope and reported as
   off-convention. `open_ids` comes from this box's roster through the
   seam.
-- **Classify** (spec 7.3 step 1): one read per distinct number.
-  `epic-create-<M>`: the issue's state alone (open, deferred included, is
-  kept; closed is archived), and for a closed issue the epic it became from
+- **Classify** (spec 7.3 step 1): one classification read per distinct
+  number, kind and state together (2a), plus the `Planned as` comment read
+  for a closed planning issue.
+  `epic-create-<M>`: the issue's state alone, `TaskEpic.state` from
+  `epics.task_epic` (open, deferred included, is kept; closed is
+  archived), and for a closed issue the epic it became from
   the latest trusted comment carrying a `Planned as <owner>/.github#<N>`
   line, read with `trust.read_issue`; none gives `planning-<M>`.
   `epic-implement-<N>`: `epics.epic_kind` must give `development`, open or
-  closed. Not found, or not a development epic, is off-convention. A name
+  closed, and `EpicKind.state` decides (open is kept; closed is archived). Not found, or not a development epic, is off-convention. A name
   whose label is outside the table, or that does not parse, is
   off-convention.
 - **Skip a settled number.** Before its GitHub read, a number is skipped,
@@ -623,10 +666,25 @@ Decisions:
   tree, then remove `<id>/` directories bottom-up when empty. The newest
   copy of a reused name is never deleted; archived-class sessions are never
   deleted.
-- **Failures:** a read that raises (`github.GitHubAPIError`,
-  `trust.TrustReadError`, `epics.EpicRefusalError`), or a copy or delete
+- **Not found** is a definite answer, told apart from a failed read: the
+  issue read returns HTTP 404 (REST) or a GraphQL error of type
+  `NOT_FOUND`, checked before the generic `github.GitHubAPIError`
+  handling. Only that makes a number off-convention; any other error from
+  the read is a failure (below).
+- **Failures:** a read that raises (`github.GitHubAPIError` other than
+  not-found, `trust.TrustReadError`, `epics.EpicRefusalError`, and the
+  chain helpers' `RuntimeError` for chain drift and
+  `epics.AmbiguousEpicCategoryError`, a `ValueError`), or a copy or delete
   that raises `OSError`, adds a line naming the item and the error, and the
-  item's sessions are left as they are. `github.MissingGitHubTokenError`,
+  item's sessions are left as they are. These are the exceptions named, not
+  a catch-all: any other exception is a defect and stops the command.
+- **The token is checked up front.** Before any archive or delete, and
+  whether or not any number needs a read, the sweep confirms it has a
+  GitHub token (the same check `github` makes before a call); a missing
+  token raises `github.MissingGitHubTokenError` there and stops the
+  command. Every handler catches `MissingGitHubTokenError` ahead of
+  `GitHubAPIError`, of which it is a subclass, so it is never taken for
+  one item's failure. `github.MissingGitHubTokenError`,
   `SharedPathsError` and a failure to load the trusted authors stop the
   command before any change.
 - **Trusted authors are loaded once,** with
@@ -674,6 +732,16 @@ Decisions:
   - `test_failed_read_leaves_item_untouched`: one item's read raises; its
     sessions are neither archived nor deleted, another item is archived,
     and the report's failures name it.
+  - `test_chain_drift_is_item_failure`: `epic_kind` raising `RuntimeError`
+    (a chain head without the `epic` label) and
+    `AmbiguousEpicCategoryError` each give a failure line for that item;
+    the sweep goes on and prints the report.
+  - `test_missing_token_stops_before_change`: with no token and only
+    `adhoc-` sessions past their idle period (so no number needs a read),
+    nothing is deleted and the command stops; a `MissingGitHubTokenError`
+    raised by a read is never reported as an item failure.
+  - `test_not_found_vs_transport_failure`: a 404 / `NOT_FOUND` read makes
+    the number off-convention; any other `GitHubAPIError` is a failure.
   - `test_sweep_idempotent`: a second sweep copies and deletes nothing.
   - `test_vrg_transcripts.py::test_exit_codes_and_json`,
     `test_archive_refuses_open_item`, `test_no_identity_mode_check`.
