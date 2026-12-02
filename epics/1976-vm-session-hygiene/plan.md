@@ -86,7 +86,7 @@ section numbers below (7.0, 7.3, …) are the spec's.
 
 | Repo | File | Change | Task |
 |---|---|---|---|
-| vergil-tooling | `src/vergil_tooling/lib/identity.py` | global `shared_root` and `projects_dir`; refuse a per-identity `projects_dir`; drop `session_recent_days` | 1, 3 |
+| vergil-tooling | `src/vergil_tooling/lib/identity.py` | global `shared_root` and `projects_dir`, with the transitional read of a per-identity `projects_dir`; ignore `session_recent_days` with a warning | 1, 3 |
 | vergil-tooling | `src/vergil_tooling/lib/shared_paths.py` | create: `SharedPaths`, `load_shared_paths()` | 1 |
 | vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` | `inject_shared_paths` | 1 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm.py` | use the global `projects_dir`; inject shared paths; drop `--fresh`; the list | 1, 2b, 3 |
@@ -124,7 +124,8 @@ section numbers below (7.0, 7.3, …) are the spec's.
 | retrospective | Retrospective: vm-session-hygiene | .github | retrospective | - | doc-review, V1, F1 |
 
 **Groups.** None. Each code task is releasable on merge: none changes an
-interface another task relies on before its own merge, and the
+interface another task relies on before its own merge, tasks 1 and 3 keep
+the old `identities.toml` layout readable until D1 changes it, and the
 vergil-tooling release that matters is gated by D1.
 
 **Security advisories.** Five advisories track the planning issue
@@ -205,12 +206,13 @@ usual cadence and runs `/reload-plugins` in the sessions that use it.
 **Interfaces:**
 
 - Produces:
-  - `IdentityConfig.shared_root: str` and `IdentityConfig.projects_dir: str`
-    (both absolute after `~` expansion at load; `Identity.projects_dir` is
-    removed)
-  - `@dataclass(frozen=True) class SharedPaths: shared_root: Path; projects_dir: Path`
-    with properties `live_store: Path` (`shared_root / ".claude" / "projects"`)
-    and `archive_root: Path` (`projects_dir / ".vergil-transcripts"`)
+  - `IdentityConfig.shared_root: str | None` and `IdentityConfig.projects_dir: str`
+    (both absolute after `~` expansion at load; `Identity.projects_dir`
+    stays only as the transitional read below)
+  - `@dataclass(frozen=True) class SharedPaths: shared_root: Path | None; projects_dir: Path`
+    with properties `live_store: Path` (`shared_root / ".claude" / "projects"`;
+    raises `SharedPathsError` naming `shared_root` when it is not set) and
+    `archive_root: Path` (`projects_dir / ".vergil-transcripts"`)
   - `class SharedPathsError(Exception)`
   - `load_shared_paths() -> SharedPaths`
   - `VM_FILE_NAME = "shared-paths.toml"`
@@ -219,35 +221,56 @@ usual cadence and runs `/reload-plugins` in the sessions that use it.
 Decisions:
 
 - `identities.toml` gains top-level `shared_root` (the host's home
-  directory, for example `/Users/<user>`) and `projects_dir`. Both are
-  required by every `vrg-vm` command that reads the config.
-- **A per-identity `projects_dir`** (the builder's call, spec 9) is
-  **refused** at load, naming the identity and saying to move it to the
-  top level. Reading it as before could leave two identities disagreeing,
-  which is what the move removes.
+  directory, for example `/Users/<user>`) and `projects_dir`.
+- **Both layouts are read during the transition** (the builder's call,
+  spec 9). Every vergil-tooling release is installed as soon as it is cut,
+  days before D1's configuration edit, and the release before this task
+  cannot read the new layout, so no single `identities.toml` would work
+  with both if the old one were refused. So:
+  - `projects_dir` is the top-level value; with none, it is the
+    per-identity `projects_dir`, which every identity that sets one must
+    give the same value. Two identities that disagree, or a per-identity
+    value that differs from the top-level one, refuse at load, naming the
+    identities and the top-level setting. With neither, load refuses as
+    `vrg-vm` does today.
+  - `shared_root` is optional at load. Only what uses it refuses without
+    it: `SharedPaths.live_store`, and so `vrg-transcripts`. No path is
+    built from `~` in its place.
+  - Removing the transitional read is
+    vergil-project/vergil-tooling#5640, an ad-hoc task started once D1
+    has closed.
 - `load_shared_paths()` reads `~/.config/vergil/shared-paths.toml` if it
   exists (a VM), else the host's `identities.toml`, the same order as
   `trusted_authors.load_trusted_authors()`. It refuses (raises
-  `SharedPathsError`) when neither file exists, a setting is missing, or a
-  configured directory does not exist. The message names the file and, for
-  a VM, the human's command that provisions it: `vrg-vm update --all`.
+  `SharedPathsError`) when neither file exists, `projects_dir` is missing,
+  or a configured directory does not exist. The message names the file and,
+  for a VM, the human's command that provisions it: `vrg-vm update --all`.
 - `inject_shared_paths` writes the file with `atomic_write_cmd` (mode 600),
-  holding exactly `shared_root = "<path>"` and `projects_dir = "<path>"`
-  and a header comment naming its source. It is called at every site that
-  calls `inject_trusted_authors` (create, start, rebuild, update and the
-  cloud paths).
+  holding `projects_dir = "<path>"`, `shared_root = "<path>"` when it is
+  set, and a header comment naming its source. It is called at every site
+  that calls `inject_trusted_authors` (create, start, rebuild, update and
+  the cloud paths). With no `shared_root` set, `vrg-vm` prints a warning
+  naming the setting and goes on.
 
 - [ ] **Step 1: Write the failing tests.**
   - `test_identity.py::test_global_paths_loaded`: top-level `shared_root =
     "~"` and `projects_dir = "~/dev/projects"` load as absolute paths.
-  - `test_identity.py::test_per_identity_projects_dir_refused`: exit with
-    a message naming the identity and the top-level setting.
-  - `test_identity.py::test_missing_global_paths_refused`.
+  - `test_identity.py::test_old_layout_still_loads`: a per-identity
+    `projects_dir` and no top-level settings load, giving that
+    `projects_dir` and no `shared_root`.
+  - `test_identity.py::test_disagreeing_projects_dir_refused`: two
+    identities with different values, and a per-identity value that differs
+    from the top-level one, each exit with a message naming the identities
+    and the top-level setting.
+  - `test_identity.py::test_missing_projects_dir_refused`.
   - `test_shared_paths.py::test_load_prefers_vm_file`,
     `test_load_falls_back_to_host_config`,
     `test_load_refuses_missing_vm_file` (no VM file and no host config:
     `SharedPathsError` naming `vrg-vm update --all`),
-    `test_load_refuses_absent_directory`, `test_live_store_and_archive_root`.
+    `test_load_refuses_absent_directory`, `test_live_store_and_archive_root`,
+    `test_live_store_refuses_without_shared_root`.
+  - `test_vm_guest.py::test_inject_shared_paths_without_shared_root`: the
+    file holds `projects_dir` only.
   - `test_vm_guest.py::test_inject_shared_paths_writes_file`.
   - `test_vrg_vm.py::test_shared_paths_injected_with_trusted_authors`: each
     lifecycle path that injects the trusted authors injects the shared
@@ -354,8 +377,14 @@ Removals (spec 7.1):
   goes if nothing else reads it.
 - In the resolver: `adopt_legacy`, `_legacy_name`, the legacy branch of
   `_resume_by_name` and `_compose_resume_name`, `retired_name`,
-  `plan_fresh`, `_resolve_fresh`, `_execute`. A `--resume` of a two-field
-  name with `--name` given resolves only the three-field name.
+  `plan_fresh`, `_resolve_fresh`, and `_execute`'s `Refuse` branch. A
+  `--resume` of a two-field name with `--name` given resolves only the
+  three-field name.
+- **The `--label` launch stays.** `_resolve_label` still launches through
+  `_execute(Create(name), …)`: `_execute` keeps its `Create` path (or is
+  replaced by an inlined exec of `--session-id <id> -n <name>`), and
+  `Create` stays with it. It is not one of "the `Decision` types used only
+  by them".
 - `SessionStore.rename` and `ScrapeStore.rename`.
 - After this task, `vrg-git grep -n "custom-title" src` finds only reads.
 
@@ -398,6 +427,10 @@ Removals (spec 7.1):
   - `@dataclass(frozen=True) class ArchiveResult: copied: int; unchanged: int; bytes: int`
   - `archive_session(paths: SharedPaths, org: str, target: ArchiveTarget, tree: SessionTree) -> ArchiveResult`
   - `archived_session_ids(paths: SharedPaths, org: str) -> set[str]`
+  - `archived_sessions(paths: SharedPaths, org: str) -> dict[str, ArchivedSession]`
+    with `@dataclass(frozen=True) class ArchivedSession: item: str; last_ts: float | None; files: dict[str, FileFacts]`
+    and `@dataclass(frozen=True) class FileFacts: size: int; mtime: float; sha256: str`
+    (`archived_session_ids` is its keys)
   - `list_archive(paths: SharedPaths, org: str) -> list[ArchivedItem]` with
     `@dataclass(frozen=True) class ArchivedItem: item: str; sessions: int; bytes: int`
   - `MANIFEST_NAME = "manifest.json"`
@@ -410,9 +443,13 @@ Decisions:
   `coverage` string stating that only the host's shared store is covered,
   not sessions on other boxes; a `sessions` map keyed by session ID, each
   with `name`, `part`, `first_ts`, `last_ts` and a `files` map of relative
-  path to `{"size": int, "sha256": str}` of the **source** file.
-- A file is copied when it has no manifest entry or its source's size or
-  sha256 differs. The copy is written to a temporary file in the same
+  path to `{"size": int, "mtime": float, "sha256": str}` of the **source**
+  file.
+- A file whose source's size and mtime both match its manifest entry is
+  unchanged, and is not read or hashed. Otherwise its sha256 is computed,
+  and it is copied when it has no manifest entry or its size or sha256
+  differs; a file whose only change is its mtime gets its manifest entry's
+  mtime updated, and is not copied. The copy is written to a temporary file in the same
   directory and renamed into place; the manifest is written the same way,
   after the files.
 - `session_trees` is the only new transcript reader, and lives in the
@@ -434,7 +471,10 @@ Decisions:
   - `test_manifest_records_session`: ID, name, part, timestamps, sizes,
     checksums and the `coverage` statement.
   - `test_recopy_on_size_or_checksum_change`: an unchanged file is not
-    copied again; a grown file and a same-size changed file are.
+    copied again; a grown file and a same-size changed file (a new mtime)
+    are.
+  - `test_unchanged_size_and_mtime_not_hashed`: a file whose size and mtime
+    match the manifest is not read.
   - `test_archive_never_deletes`: a source file removed between runs stays
     in the archive and its manifest entry stays.
   - `test_session_trees_skips`: a symlinked `.jsonl`, a symlink inside
@@ -486,21 +526,30 @@ Decisions:
   names' workspaces) are hidden from the default list. A `SharedPathsError`
   or a manifest read failure stops the list with the error; it never shows
   an unfiltered list silently.
-- `session_recent_days` is removed from `identities.toml` handling (a value
-  left in the file is refused, naming it as removed) and `filter_recent` is
-  deleted.
+- `session_recent_days` is removed from `identities.toml` handling and
+  `filter_recent` is deleted. A value left in the file is ignored with a
+  warning naming it as removed, for the reason task 1 keeps the old layout
+  readable; vergil-project/vergil-tooling#5640 turns the warning into a
+  refusal.
+- The list needs only `projects_dir` (the archive root), never
+  `shared_root`.
+- **A live session is never hidden.** An archived session is hidden only
+  when it is not open now: the `epic-create-<M>` session still watching the
+  docs PR whose merge closed its planning issue, or the `epic-implement-<N>`
+  session running the retrospective, stays listed.
 
 - [ ] **Step 1: Write the failing tests.**
   - `test_session.py::test_group_by_name`: three sessions of one name give
     one group with the newest and `earlier` 2; a live older session is the
     newest.
-  - `test_session.py::test_group_hides_archived`.
+  - `test_session.py::test_group_hides_archived`: an archived idle session
+    is hidden; an archived live session is listed.
   - `test_vrg_vm.py::test_list_one_row_per_name_with_id_and_count`.
   - `test_vrg_vm.py::test_list_all_is_ungrouped`.
   - `test_vrg_vm.py::test_list_shows_old_idle_names`: a name idle for 60
     days is listed.
   - `test_vrg_vm_resolve_session.py::test_in_vm_list_groups_and_legend`.
-  - `test_identity.py::test_session_recent_days_refused`.
+  - `test_identity.py::test_session_recent_days_ignored_with_warning`.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Implement**, and update `cli-tools-overview.md`.
 - [ ] **Step 4: Run them and see them pass.** Then `vrg-container-run --
@@ -527,7 +576,7 @@ Decisions:
   `epics.epic_kind`, `trust.read_issue`, `github.current_repo`.
 - Produces:
   - `ADHOC_OLDER_IDLE = timedelta(hours=24)`, `ADHOC_NEWEST_IDLE = timedelta(days=7)`,
-    `REUSED_OLDER_IDLE = timedelta(days=7)`
+    `REUSED_OLDER_IDLE = timedelta(days=7)`, `SETTLED_IDLE = timedelta(days=7)`
   - `@dataclass(frozen=True) class SweepReport: archived: dict[str, tuple[int, int]]; deleted: int; off_convention: list[str]; skipped: list[Skip]; failures: list[str]`
     (`archived` item to session count and bytes)
   - `sweep(paths: SharedPaths, org: str, *, now: datetime, open_ids: set[str]) -> SweepReport`
@@ -537,8 +586,14 @@ Decisions:
 Decisions:
 
 - **Scope:** the org is the current repo's owner (`github.current_repo()`);
-  the sessions are the trees whose name's workspace starts with
-  `<org>/`. `open_ids` comes from this box's roster through the seam.
+  the sessions are the trees whose **project folder** is the Claude Code
+  project-folder name of a workspace directory under
+  `<projects_dir>/<org>/`: list those directories, derive each one's
+  folder name with the seam's helper, and compare names exactly, never by
+  prefix. The session's name plays no part in scope, so a name with no
+  workspace field (`/rename foo`) is still in scope and reported as
+  off-convention. `open_ids` comes from this box's roster through the
+  seam.
 - **Classify** (spec 7.3 step 1): one read per distinct number.
   `epic-create-<M>`: the issue's state alone (open, deferred included, is
   kept; closed is archived), and for a closed issue the epic it became from
@@ -548,9 +603,21 @@ Decisions:
   closed. Not found, or not a development epic, is off-convention. A name
   whose label is outside the table, or that does not parse, is
   off-convention.
+- **Skip a settled number.** Before its GitHub read, a number is skipped,
+  with no read, when every live session of that number is already in a
+  manifest (`archived_sessions`) with every file's size and mtime and the
+  session's `last_ts` unchanged, and that `last_ts` is older than `now`
+  minus `SETTLED_IDLE`. Only a closed item is ever archived, and a closed
+  item does not reopen, so a settled number needs no read; a session that
+  changes again, or a new session of the number, unsettles it.
 - **Archive** every session of a closed item: `epic-create` sessions to
   `(epic-<N>, create)` or `(planning-<M>, "")`, `epic-implement` sessions to
   `(epic-<N>, implement)`.
+- **One item per session.** A session already in another item's manifest
+  (`archived_sessions` gives the item) is not archived again: it is a
+  failure naming both items, and it stays where it is. This catches a
+  planning issue archived as `planning-<M>` whose `Planned as` comment was
+  posted after it closed.
 - **Delete** (spec 7.3 step 3): for a session not in `open_ids` whose
   `last_ts` is older than `now` minus its period, unlink each file of its
   tree, then remove `<id>/` directories bottom-up when empty. The newest
@@ -559,8 +626,13 @@ Decisions:
 - **Failures:** a read that raises (`github.GitHubAPIError`,
   `trust.TrustReadError`, `epics.EpicRefusalError`), or a copy or delete
   that raises `OSError`, adds a line naming the item and the error, and the
-  item's sessions are left as they are. `github.MissingGitHubTokenError` and
-  `SharedPathsError` stop the command before any change.
+  item's sessions are left as they are. `github.MissingGitHubTokenError`,
+  `SharedPathsError` and a failure to load the trusted authors stop the
+  command before any change.
+- **Trusted authors are loaded once,** with
+  `trusted_authors.load_trusted_authors()` at the start of the sweep, before
+  any change, and passed to every `trust.read_issue` call as `authors=`, so
+  no read loads them lazily partway through the pass.
 - **Output:** text, or `--json` with the `SweepReport` fields. Exit 0 with
   no failures, 1 otherwise; the report is always printed. Session names
   appear in the output (it is the operator's terminal); the hoshin step
@@ -586,6 +658,19 @@ Decisions:
   - `test_open_session_not_deleted`: a session in `open_ids` past its
     period is kept.
   - `test_sweep_skips_symlink_and_non_uuid`.
+  - `test_name_without_workspace_in_scope`: a session in an org workspace's
+    project folder named `foo` is reported off-convention; a folder outside
+    the org (including one whose name only starts with the org's prefix) is
+    out of scope.
+  - `test_session_in_another_item_is_failure`: a session archived under
+    `planning-<M>`, whose issue now has a trusted `Planned as` comment, is
+    not copied to `epic-<N>/create`, and the failure names both items.
+  - `test_settled_number_not_read`: a number whose live sessions all match
+    their manifest entries and are idle past `SETTLED_IDLE` makes no GitHub
+    read; one changed session restores the read.
+  - `test_trusted_authors_load_failure_stops_before_change`: with no
+    trusted authors configured, the sweep stops before any archive or
+    delete.
   - `test_failed_read_leaves_item_untouched`: one item's read raises; its
     sessions are neither archived nor deleted, another item is archived,
     and the report's failures name it.
