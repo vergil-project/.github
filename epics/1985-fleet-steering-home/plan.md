@@ -675,13 +675,12 @@ Spec §4 (orgs not actively developed). One issue in each managed repo whose
 merged CLAUDE.md lacks the template markers, filed at `file-tasks` under the
 repo's ad-hoc epic (`vrg-issue-create --epic adhoc --repo <repo>`). They are
 not tasks of this epic and carry no `Plan task:` key. Repos, checked on
-2026-12-02 against `origin/develop` (`mq-rest-admin-ruby` is archived and
-left out):
+2026-12-02 against `origin/develop` (`mq-rest-admin-ruby` and
+`mq-rest-admin-java` are archived, so they take no issue and are left out):
 
 - `mq-rest-admin-project/mq-rest-admin-common`
 - `mq-rest-admin-project/mq-rest-admin-dev-environment`
 - `mq-rest-admin-project/mq-rest-admin-go`
-- `mq-rest-admin-project/mq-rest-admin-java`
 - `mq-rest-admin-project/mq-rest-admin-python`
 - `mq-rest-admin-project/mq-rest-admin-rust`
 - `diogenes-project/diogenes`

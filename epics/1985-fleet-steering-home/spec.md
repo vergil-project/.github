@@ -69,7 +69,7 @@ makes them so.
   development: `vergil-project`, `logical-minds-foundry` and
   `vergils-nemesis`, whose managed repos carry the template markers, except
   `vergils-nemesis/.github`. Managed repos whose CLAUDE.md lacks them (on
-  2026-12-02, the six `mq-rest-admin-project` repos, `diogenes-project/diogenes`
+  2026-12-02, five unarchived `mq-rest-admin-project` repos, `diogenes-project/diogenes`
   and the `.github` repos of `mq-rest-admin-project`, `diogenes-project` and
   `vergils-nemesis`) are out of scope, and their dispatches are refused until
   they catch up; none has seen work in months. The plan files one catch-up
