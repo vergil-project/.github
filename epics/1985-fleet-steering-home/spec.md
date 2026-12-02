@@ -147,8 +147,9 @@ marker parser `repo_config.py` already has (`CLAUDE_MD_MARKER_BEGIN` and
 
 A `PreToolUse` hook on `Agent` (a new script, or an extension of
 `guard-task-dispatch.sh`, the builder's call) appends the repo's own steering
-to the dispatch prompt and returns the whole input with `updatedInput` and
-`permissionDecision: "allow"`.
+to the dispatch prompt and returns the whole input with `updatedInput`. It
+sets no `permissionDecision` unless Claude Code applies `updatedInput` only
+with one, and then `"allow"` only after every refusal has passed.
 
 - **Which dispatches.** Task runs (`vergil:task-runner`, every task-run form)
   and writer dispatches (`vergil:implementer`, description

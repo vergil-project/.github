@@ -282,13 +282,17 @@ Blocked by Task 2a. Spec §6.3.
   and their messages name `<owner>/<repo>` and `CLAUDE.md at
   origin/develop`. Exit 4's message adds the fix: "bring its CLAUDE.md in
   line with the managed template (the template sync, or the config audit's
-  fix)".
+  fix), then fetch the repo's main clone on each box that dispatches its
+  tasks".
 - **The deadline.** The dispatch mode bounds its whole run:
-  `--deadline-seconds <n>` (default 20), enforced with `signal.alarm` set
-  before any lookup, and a `timeout` on every `subprocess` call it makes
-  that is no longer than the time left. When the deadline passes, it exits
-  `EXIT_UNRESOLVED` (5) with `vrg-repo-steering: <owner>/<repo>: timed out
-  after <n>s`. The deadline stays below the hook registration's 30-second
+  `--deadline-seconds <n>` (default 20), enforced by `signal.alarm` alone,
+  set before any lookup. Its handler raises a dedicated
+  `SteeringDeadlineError`, which interrupts any `subprocess.run` in
+  progress (`subprocess.run` kills its child on any exception), so no
+  subprocess call takes a `timeout` of its own and no shared code changes.
+  The lookup wrappers above never catch it; the command's top level turns
+  it into `EXIT_UNRESOLVED` (5) with `vrg-repo-steering: <owner>/<repo>:
+  timed out after <n>s`. The deadline stays below the hook registration's 30-second
   `timeout` (Task 5).
 
 - [ ] **Step 1: Write the failing tests**, building tmp projects trees of
@@ -313,9 +317,9 @@ Blocked by Task 2a. Spec §6.3.
   `test_not_fleet_without_org_home`; `test_session_repo_prints_nothing`
   (even when its CLAUDE.md has no markers); `test_framed_block` (exact text
   above); `test_empty_own_text_prints_nothing`;
-  `test_deadline_exits_failure` (a lookup stubbed to sleep past a 1-second
-  `--deadline-seconds` exits 5 with the timed-out line, well before the
-  sleep ends). Command cases: exit 0
+  `test_deadline_exits_failure` (a lookup stubbed to run a real `git`
+  subprocess that sleeps past a 1-second `--deadline-seconds` exits 5 with
+  the timed-out line, well before the sleep ends, and the child is gone). Command cases: exit 0
   framed, exit 0 empty, exit 3, exit 4 with the fix in its message, exit 5
   (including the two-clones case, whose stderr is the one-line form, with
   no traceback).
@@ -453,10 +457,17 @@ Blocked by Tasks 4 and 7. Spec §6.3, §7.
   failure whose stderr is the reason.
 - Produces: for a task run (any of the four forms) or a writer
   (`subagent_type` `vergil:implementer`), with non-empty steering, the
-  output `{hookSpecificOutput: {hookEventName: "PreToolUse",
-  permissionDecision: "allow", updatedInput: (.tool_input + {prompt:
-  (.tool_input.prompt + "\n\n" + $block)})}}`, built with `jq` from the hook
-  input. With empty steering, no output (the dispatch passes unchanged).
+  output `{hookSpecificOutput: {hookEventName: "PreToolUse", updatedInput:
+  (.tool_input + {prompt: (.tool_input.prompt + "\n\n" + $block)})}}`,
+  built with `jq` from the hook input. With empty steering, no output (the
+  dispatch passes unchanged).
+- **No permission decision.** The output sets no `permissionDecision`, so
+  the dispatch keeps the permission handling it would have had without the
+  hook. If Claude Code applies `updatedInput` only together with a
+  decision, the hook sets `"allow"`, and only after every refusal in the
+  script has passed; the builder records that finding, with the Claude
+  Code docs or the probe that showed it, in the PR, and Task 9 confirms
+  which form the shipped hook uses.
 
 The steering step, run only after every existing deny has passed:
 
@@ -478,7 +489,8 @@ The steering step, run only after every existing deny has passed:
   first on `PATH`, which records its arguments and prints or exits as each
   case sets, with `CLAUDE_PROJECT_DIR` set:
   `task run gets the block appended` (prompt is the original, `\n\n`, the
-  stub's text; decision allow); `batch run uses the first ref's repo`;
+  stub's text; no `permissionDecision` key, unless the builder's finding
+  above requires `"allow"`); `batch run uses the first ref's repo`;
   `writer gets the block appended`; `escalated writer (model sonnet) gets it
   too`; `rewrite keeps every other field` (`description`, `subagent_type`,
   `model`, `run_in_background` and an unknown `extra` field are
@@ -604,8 +616,14 @@ a hooked dispatch on a member repo.
      repo> --project-dir <the .github main clone>` exits 4, naming its
      `CLAUDE.md` and the fix. With none open, record that this step was
      skipped and why.
-- **Acceptance:** steps 2, 3 and 4 show the exact text, and step 5 exits 4 or
-  is recorded as skipped with its reason. No probe branch is left behind.
+  6. **The decision form.** Read the installed hook script under the
+     loaded plugin root and record whether its steering output sets
+     `permissionDecision`. If it sets `"allow"`, confirm in the same script
+     that the line producing it is reached only after every refusal.
+- **Acceptance:** steps 2, 3 and 4 show the exact text, step 5 exits 4 or
+  is recorded as skipped with its reason, and step 6 records the form (no
+  decision, or `"allow"` reached only after every refusal). No probe branch
+  is left behind.
 
 ### Documentation review (bookend, vergil-tooling)
 
@@ -645,13 +663,17 @@ left out):
 - `mq-rest-admin-project/mq-rest-admin-python`
 - `mq-rest-admin-project/mq-rest-admin-rust`
 - `diogenes-project/diogenes`
+- `mq-rest-admin-project/.github`
+- `diogenes-project/.github`
+- `vergils-nemesis/.github`
 
 Title: `Bring CLAUDE.md in line with the managed template`. Body: the
 repo's CLAUDE.md has no template markers. Once the plugin release of epic
 vergil-project/.github#1985 is loaded, task runs and writers dispatched for
 this repo are refused until it has them. The fix is the template sync or the
-config audit's fix (`vrg-github-repo-config`). The work is out of band, not
-a task run.
+config audit's fix (`vrg-github-repo-config`), then a fetch of the repo's
+main clone on each box that dispatches its tasks, since the hook reads
+`origin/develop` as it stands. The work is out of band, not a task run.
 
 **Filing without duplicates.** These are invisible to the keyed-filing
 listing, so before filing each, list the repo's issues with that exact title
