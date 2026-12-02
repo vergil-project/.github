@@ -65,6 +65,14 @@ makes them so.
   PR was written and reviewed with its repo's steering before the release
   run, which only submits the PRs and hands the releases to the human, and no
   repo's own text governs submitting or releasing.
+- **Orgs not actively developed.** The design targets the orgs under active
+  development: `vergil-project`, `logical-minds-foundry` and
+  `vergils-nemesis`, whose managed repos all carry the template markers.
+  Managed repos in other orgs whose CLAUDE.md lacks them (on 2026-12-02,
+  the six `mq-rest-admin-project` repos and `diogenes-project/diogenes`) are
+  out of scope, and their dispatches are refused until they catch up. The
+  plan files one catch-up issue in each such repo, under its ad-hoc epic,
+  and nothing more is done for them here.
 - **The CLAUDE.md files, the template, the nightly sync and the config audit**
   are unchanged. Factoring the template out is later work.
 - **The cloud VM clone layout.** Repos under `/vergil/projects`, with a
@@ -124,9 +132,8 @@ marker parser `repo_config.py` already has (`CLAUDE_MD_MARKER_BEGIN` and
 `_END`).
 
 - **Source:** always a committed file, never a working tree: a clone and a
-  revision (`origin/develop` in the repo's main clone,
-  `<projects root>/<owner>/<repo>`, for the hook; the base revision in the
-  task worktree, for merge review).
+  revision (`origin/develop` in the repo's main clone, found as §6.3 says,
+  for the hook; the base revision in the task worktree, for merge review).
 - **Exits:** distinct exit codes for success (text printed, possibly empty),
   a missing CLAUDE.md, broken or missing markers, and a read failure, each
   failure with a message naming the file and the cause.
@@ -164,14 +171,22 @@ to the dispatch prompt and returns the whole input with `updatedInput` and
   starts at a host-style path that is a symlink to
   `/vergil/projects/<org>/<repo>`, so the rule lands on `/vergil/projects`,
   where every clone lives; it keeps working unchanged once the cloud layout
-  holds the whole clone collection at the projects root. The tooling command
-  finds the task repo's main clone under that root by its origin, with the
-  clone matching `repo_owner/clones.py` already has, so the matching lives in
-  one place. It derives the root only from the directory the hook passes,
-  never from `default_repo_roots`, which has no default on the physical
-  host. A proxy task in another
-  org sits under the same root. A root or clone that cannot be found or
-  confirmed refuses the dispatch with that reason.
+  holds the whole clone collection at the projects root. It derives the root
+  only from the directory the hook passes, never from `default_repo_roots`,
+  which has no default on the physical host. A proxy task in another org
+  sits under the same root.
+- **Finding the main clone.** The tooling command identifies the main clone
+  only by its origin. It looks first at the conventional
+  `<projects root>/<owner>/<repo>`, taking `<owner>` and `<repo>` from the
+  ref only once each is checked to be a single plain path component (never
+  `.`, `..` or one containing `/`), and accepts it only if its origin is
+  that repo. Otherwise it falls back to the clone matching
+  `repo_owner/clones.py` already has, so the matching lives in one place.
+- **Fleet repos only.** The command reads steering only from a fleet repo:
+  one whose `vergil.toml` is present at the revision read, in an org whose
+  `.github` main clone is present under the projects root. The check is
+  local, with no network call. Any other repo, and a root or clone that
+  cannot be found or confirmed, refuses the dispatch with that reason.
 - **Which copy: reviewed, merged text only.** Task runs and writers alike get
   the repo's `origin/develop` copy from its main clone, never a worktree's.
   Steering comes only from text that has been reviewed and merged: a
@@ -180,9 +195,13 @@ to the dispatch prompt and returns the whole input with `updatedInput` and
   writer as binding rules. Reading no worktree also means the hook needs no
   worktree path, and a task that edits CLAUDE.md cannot block its own
   dispatch with half-edited markers. The hook never fetches: it reads the
-  main clone's `origin/develop` as it stands, which `vrg-git worktree add`
-  refreshes whenever a task worktree is made, so it needs no network and has
-  no fetch failure to handle. The file changes rarely.
+  main clone's `origin/develop` as it stands, so it needs no network and has
+  no fetch failure to handle. A command that only reads does not refresh the
+  clone as a side effect. Routine operations keep each main clone's
+  `develop` closely synced, and the steering is low-churn guidance, not a
+  rule that must take effect the moment it merges. A steering change that
+  must take effect at once is pushed through synchronously, as part of the
+  epic that needs it.
 - **The session's own repo is skipped.** When the task repo is the repo the
   session started in, its CLAUDE.md is already loaded and the hook adds
   nothing. This works the same in every org.
@@ -196,6 +215,13 @@ to the dispatch prompt and returns the whole input with `updatedInput` and
   or the command exits with a failure, the hook denies the dispatch with a
   reason naming the repo, the file and the cause. Unparseable hook input
   fails closed, as the existing hooks do.
+- **A repo without template markers is refused.** A managed repo whose
+  merged CLAUDE.md is missing, or lacks its template markers or has them
+  broken, has a configuration defect, which merge review already refuses.
+  The hook refuses its task runs and writers too, never treating the repo as
+  having no own steering. The refusal names the fix: bring the repo's
+  CLAUDE.md in line with the template (the template sync, or the config
+  audit's fix). That repair is out-of-band work, not a task run.
 - **Gated** on managed-repo detection, like the other hooks.
 - **Re-dispatch.** A re-dispatched or escalated writer (`model: "sonnet"`)
   passes through the same hook and gets the same merged text again.
@@ -249,6 +275,11 @@ a merge review's request file held it.
   in one script avoids the question; the builder decides.
 - Works on the host, local VMs and cloud VMs alike, with the one projects-root
   rule of §6.3 on each.
+- Bounded run time. The hook sets an explicit `timeout` in its hook
+  registration, and the script enforces its own deadline below that timeout,
+  denying the dispatch when the deadline passes. Claude Code lets a tool
+  call go ahead when a hook times out or exits with an unexpected code, so
+  only the script's own deadline keeps a slow run failing closed.
 
 ## 8. Left to the builder
 
