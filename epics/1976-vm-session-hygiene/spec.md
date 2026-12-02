@@ -264,13 +264,18 @@ authors list unless the orgs are named; within one org's pass:
 2. **Classify** each quiet session of the archived class by its label (7.1),
    with one GitHub read per number:
    - `epic-create-<M>`: if `<M>` is closed and a trusted comment carries a
-     `Planned as <ref>` line naming the epic it became, the session is
-     archived under that epic (7.4). If it is closed with no such line, the
-     planning was abandoned and the session is deleted. If it is open and
-     in the planning queue, the planning is in progress and the session is
-     kept. If it is open anywhere else (deferred, intake, an ad-hoc epic),
-     the planning was set aside and the session is deleted: planning that
-     comes back starts over in a fresh `epic-create-<M>` session.
+     `Planned as <ref>` line naming an epic in the same org's `.github`,
+     the session is archived under that epic (7.4). If it is closed as not
+     planned with no such line, the planning was abandoned and the session
+     is deleted. If it is open and in the planning queue, the planning is
+     in progress and the session is kept. If it is open in the deferred or
+     intake queue or under an ad-hoc epic, the planning was set aside and
+     the session is deleted: planning that comes back starts over in a
+     fresh `epic-create-<M>` session. Deletion needs one of these positive
+     signals: a closed `<M>` with no `Planned as` line that was not closed
+     as not planned, an open `<M>` under any other parent or none, and a
+     `Planned as` line naming another org's epic each make the session
+     off-convention.
    - `epic-implement-<N>`: `<N>` must be a development epic, open or closed
      (7.1). Open is kept; closed is archived (7.4).
 
@@ -357,7 +362,8 @@ sweep, `archive` and `list`.
 - **Writes stay inside the archive.** Every directory on the way to a file
   the archive writes is a real directory below the archive root, never a
   symbolic link, and an archive root that is itself a symbolic link
-  refuses. This holds whether the tool runs in a VM or on the host.
+  refuses. An absent archive root is created by the first move, under the
+  same checks. This holds whether the tool runs in a VM or on the host.
 - Each archived session has its own manifest, written once by its own
   move, recording its ID, name, first and last timestamps, and its files.
   It also states that sessions on other boxes are not covered, so a reader
@@ -374,7 +380,9 @@ sweep, `archive` and `list`.
 its summary to the day's logbook entry in general terms: counts and sizes per
 item, and the number of off-convention names, never transcript content. The
 names themselves are free text, so they are shown to the human in the hoshin
-session only and never published.
+session only, in the check's own output, and never published: they are not
+carried into the day's follow-ups, and the human renames a session there,
+in the terminal.
 
 ### 7.6 Session guidance
 
@@ -401,7 +409,7 @@ the labels, the classes and the archive.
   of this epic.
 - **The shared root for every shared path.** Convert the tooling's other
   `~`-based paths that the host and the VMs must agree on to the shared root
-  (7.0). Filed in intake.
+  (7.0). Filed in intake as vergil-project/.github#1982.
 
 ## 9. Left to the builder
 

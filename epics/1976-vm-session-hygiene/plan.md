@@ -230,9 +230,9 @@ usual cadence and runs `/reload-plugins` in the sessions that use it.
 
 - Create: `src/vergil_tooling/lib/shared_paths.py`
 - Modify: `src/vergil_tooling/lib/identity.py`, `src/vergil_tooling/lib/vm_guest.py`,
-  `src/vergil_tooling/bin/vrg_vm.py`, `src/vergil_tooling/lib/vm_cloud.py`,
-  `src/vergil_tooling/lib/live_branches.py` (each `identity.projects_dir`
-  user), `docs/site/docs/guides/account-setup.md`
+  `src/vergil_tooling/bin/vrg_vm.py` (every `identity.projects_dir` read is
+  there; `lib/vm_cloud.py` and `lib/lima.py` take the value as a
+  parameter), `docs/site/docs/guides/account-setup.md`
 - Test: `tests/vergil_tooling/test_shared_paths.py`, `test_identity.py`,
   `test_vm_guest.py`, `test_vrg_vm.py`
 
@@ -615,8 +615,10 @@ Decisions:
   `RealDirError`. `write_file_atomic` creates a temporary name in `dir_fd`
   with `O_CREAT | O_EXCL | O_NOFOLLOW`, writes and fsyncs it, then renames
   it into place within `dir_fd`. Every archive write, files and manifest
-  alike, goes through these, with `root` the archive root and `relative`
-  starting `<org>/`.
+  alike, goes through these, with `root` the `projects_dir` and `relative`
+  starting `.vergil-transcripts/<org>/`, so an absent archive root is
+  created by the same `mkdirat` path under the same checks, and a
+  symlinked archive root raises `RealDirError`.
 - `session_trees` is the only new transcript reader, and lives in the
   seam. A `.jsonl` whose stem is not a UUID, a symlink anywhere, any
   non-regular file, and an `<id>/` folder with no `<id>.jsonl` beside it
@@ -641,6 +643,11 @@ Decisions:
   - `test_real_dirs.py::test_refuses_symlinked_components`: a symlinked
     root, a symlinked item folder and a symlinked part folder each raise
     `RealDirError`, and nothing is written outside the root.
+  - `test_transcript_archive.py::test_first_move_creates_archive_root`: with
+    no `.vergil-transcripts` under `projects_dir`, the first move creates
+    it as a real directory, mode 700, and the session lands below it; a
+    `.vergil-transcripts` that is a symlink raises `RealDirError` and
+    nothing is written.
   - `test_real_dirs.py::test_refuses_dot_dot_and_absolute`.
   - `test_real_dirs.py::test_creates_missing_dirs_and_writes_atomically`.
   - `test_move_session_plain_tree`: a session with a `.jsonl` and a
@@ -758,11 +765,17 @@ Decisions:
      public, so a 404 there means the issue does not exist, not that it
      cannot be read. Any other error is a failure (below).
   2. `epic-create-<M>`: `epics.task_epic(ref)` gives the kind and
-     `TaskEpic.state` (2a). Closed: the latest trusted comment carrying a
+     `TaskEpic.state` (2a); the status read's body gives `state_reason`.
+     Closed: the latest trusted comment carrying a
      `Planned as <owner>/.github#<N>` line, read with `trust.read_issue`,
-     names the epic, and the sessions are moved to `(epic-<N>, create)`;
-     with no such line, they are deleted. Open with kind `planning`: kept.
-     Open with any other kind: deleted.
+     names the epic. If `<owner>` is the swept org (compared without
+     regard to case), the sessions are moved to `(epic-<N>, create)`;
+     any other owner is off-convention. With no such line, a `state_reason`
+     of `not_planned` deletes them, and any other reason is
+     off-convention. Open with kind `planning`: kept. Open with kind
+     `deferred`, `intake` or `ad-hoc`: deleted. Open with any other kind
+     (`none`, `not-epic`, `archive`, `development`, `proxy`):
+     off-convention.
   3. `epic-implement-<N>`: `epics.epic_kind(ref)` must give `development`,
      open or closed; open is kept, closed is moved to
      `(epic-<N>, implement)`. Any other kind is off-convention.
@@ -818,12 +831,21 @@ Decisions:
   - `test_closed_planning_issue_moved_under_epic`: a trusted `Planned as`
     comment sends the sessions to `epic-<N>/create`, and they leave the
     live store.
-  - `test_closed_planning_issue_without_planned_as_deleted`: with no
-    `Planned as` line, or one from an untrusted author only, the sessions
-    are deleted and nothing is archived.
+  - `test_closed_not_planned_without_planned_as_deleted`: closed as not
+    planned with no `Planned as` line, or one from an untrusted author
+    only, the sessions are deleted and nothing is archived.
+  - `test_closed_completed_without_planned_as_off_convention`: closed as
+    completed with no `Planned as` line, the sessions are left untouched
+    and reported off-convention.
+  - `test_planned_as_other_org_off_convention`: a trusted `Planned as`
+    line naming another org's epic leaves the sessions untouched and
+    reports them off-convention.
   - `test_open_planning_issue_kept`.
   - `test_open_issue_outside_planning_deleted`: an open `<M>` whose kind is
     `deferred`, `intake` or `ad-hoc` has its quiet sessions deleted.
+  - `test_open_issue_other_kind_off_convention`: an open `<M>` whose kind
+    is `none`, `not-epic`, `archive`, `development` or `proxy` has its
+    sessions left untouched and reported off-convention.
   - `test_closed_epic_moved_to_implement`, and an open development epic's
     sessions kept.
   - `test_non_development_epic_is_off_convention`, and
@@ -877,6 +899,13 @@ Decisions:
     `test_archive_refuses_open_item`,
     `test_archive_refuses_planning_without_planned_as`,
     `test_no_identity_mode_check`.
+  - `test_vrg_transcripts.py::test_archive_moves_closed_epic`: `archive
+    <epic ref>` moves the closed epic's quiet sessions to `implement/`,
+    and leaves one open in `open_ids` and one active within
+    `ARCHIVE_IDLE` in the live store.
+  - `test_vrg_transcripts.py::test_archive_moves_planning_under_epic`:
+    `archive <planning ref>` moves a closed planning issue's quiet
+    sessions to the epic's `create/`, and leaves a recent one in place.
 - [ ] **Step 2: Run them and see them fail.**
   `vrg-container-run -- pytest tests/vergil_tooling/test_transcript_sweep.py tests/vergil_tooling/test_vrg_transcripts.py -q`.
 - [ ] **Step 3: Implement** the interfaces and decisions above, and add the
@@ -975,11 +1004,12 @@ Changes:
   that exits 1 is
   reported with its failures, never as a clean sweep; a run that prints
   nothing is **not read**, with stderr.
-- The off-convention names are shown to the human in the session only; the
-  logbook entry carries the counts and sizes per item.
+- The off-convention names are shown to the human only in the check's own
+  output in the session, where the human renames any session there and
+  then; the logbook entry carries the counts and sizes per item. No name
+  is carried into "what needs action today" or any follow-up it files.
 - Checklist: a new step after Owned repos runs the check; the "what needs
-  action today" step gains any off-convention name the human wants renamed
-  and any sweep failure.
+  action today" step gains any sweep failure, named by its item ref.
 
 - [ ] **Step 1:** make the changes above.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
@@ -1015,7 +1045,9 @@ Changes (spec 7.6):
 Filed in `.github`. Its outcome is a planning item, not code: capture the
 spec 8 follow-up ("Transcripts on cloud boxes") into intake with
 `intake-capture`, recording what V1 and the first weeks of sweeps showed,
-then close this task with a comment naming the intake issue.
+then close this task with a comment naming the intake issue. The spec's
+other follow-up, the shared root for every shared path, is already filed
+in intake as vergil-project/.github#1982.
 
 ### Task doc-review: Documentation review: vm-session-hygiene
 
