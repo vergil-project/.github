@@ -154,8 +154,9 @@ Spec §6.2.
   `vrg-engineering-principles`)
 - Test: `tests/vergil_tooling/test_repo_steering.py`,
   `tests/vergil_tooling/test_vrg_repo_steering.py`
-- Docs: `docs/site/docs/reference/cli-tools-overview.md` (a row beside
-  `vrg-engineering-principles`)
+- Docs: `docs/site/docs/reference/cli-tools-overview.md` (a
+  `### vrg-repo-steering` section beside `### vrg-engineering-principles`)
+  and `docs/site/docs/reference/index.md` (a row in its command table)
 
 **Interfaces:**
 
@@ -207,11 +208,16 @@ Spec §6.2.
   shaped like `vrg_engineering_principles.py`: `@cli_main`, `parse_args`, and
   the module docstring stating usage and every exit code.
 - [ ] **Step 4: Run the tests again.** Same command; expected: all pass.
-- [ ] **Step 5: Live check.** `vrg-container-run -- uv run vrg-repo-steering
+- [ ] **Step 5: Refactor** with the tests green: remove any duplication between the module and
+  `vrg_engineering_principles.py`'s shape, without changing behaviour. Run the tests
+  again; expected: all pass.
+- [ ] **Step 6: Live check.** `vrg-container-run -- uv run vrg-repo-steering
   --rev origin/develop` in the worktree prints vergil-tooling's own text,
   with no template line and no header.
-- [ ] **Step 6: Docs.** Add the command's row to `cli-tools-overview.md`.
-- [ ] **Step 7:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 7: Docs.** Add the command's `### vrg-repo-steering` section to
+  `cli-tools-overview.md`, beside `### vrg-engineering-principles`, and its
+  row to the command table in `reference/index.md`.
+- [ ] **Step 8:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
 ### Task 2b: The dispatch mode (vergil-tooling)
@@ -224,7 +230,8 @@ Blocked by Task 2a. Spec §6.3.
   `src/vergil_tooling/bin/vrg_repo_steering.py`
 - Test: `tests/vergil_tooling/test_repo_steering.py`,
   `tests/vergil_tooling/test_vrg_repo_steering.py`
-- Docs: the command's module docstring; `cli-tools-overview.md`'s row
+- Docs: the command's module docstring; `cli-tools-overview.md`'s
+  `### vrg-repo-steering` section and `reference/index.md`'s row
 
 **Interfaces:**
 
@@ -330,7 +337,10 @@ Blocked by Task 2a. Spec §6.3.
   groups (a mix is a usage error, exit 2).
 - [ ] **Step 4: Run the tests again.** Expected: all pass, Task 2a's cases
   included.
-- [ ] **Step 5: Live check** on the host, from the worktree:
+- [ ] **Step 5: Refactor** with the tests green: the dispatch mode and Task 2a's revision mode share
+  their framing and refusal paths, without changing behaviour. Run the tests
+  again; expected: all pass.
+- [ ] **Step 6: Live check** on the host, from the worktree:
   `uv run vrg-repo-steering --task-repo vergil-project/vergil-claude-plugin
   --project-dir <the .github main clone>`. It prints the plugin's framed
   steering, and with `--task-repo vergil-project/.github` it prints
@@ -338,7 +348,7 @@ Blocked by Task 2a. Spec §6.3.
   projects tree, which the container does not mount, so it runs on the
   host. It is not a linter, formatter or test: those still run through
   `vrg-container-run`.
-- [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 7:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
 ### Task 3: `repo_steering` in the merge-review request (vergil-tooling)
@@ -380,9 +390,13 @@ Blocked by Task 2a. Spec §6.4.
   plus the `RequestFields.repo_steering: str` field and its key in
   `build_request`.
 - [ ] **Step 4: Run the tests again.** Expected: all pass.
-- [ ] **Step 5: Docs.** The protocol table's row states the field as above,
+- [ ] **Step 5: Refactor** with the tests green: factor the refusal shape that
+  `read_repo_steering` and `read_engineering_principles` share, without
+  changing behaviour. Run the tests
+  again; expected: all pass.
+- [ ] **Step 6: Docs.** The protocol table's row states the field as above,
   and that `vrg-repo-steering --rev <base_sha>` prints the same text.
-- [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 7:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
 ### Task 4: Batch task-run forms name their repo (vergil-claude-plugin)
@@ -427,14 +441,18 @@ Spec §6.3, "Finding the repo".
   `vrg-validate` runs it.
 - [ ] **Step 3: Change the two regexes and the deny messages.** Change
   `register.tsx` only if its test fails.
-- [ ] **Step 4: Change `epic-implement`'s table** (both batch rows and their
+- [ ] **Step 4: Run the tests again.** Same commands; expected: all pass.
+- [ ] **Step 5: Refactor** with the tests green: the regexes and deny messages repeated across the
+  forms, without changing behaviour. Run the tests
+  again; expected: all pass.
+- [ ] **Step 6: Change `epic-implement`'s table** (both batch rows and their
   examples) and its prose: a batch names its repo once, on the first
   member's ref. Then the hooks page's regex block and examples. Check
   `docs/site/docs/skills/index.md` for any statement of the batch form.
-- [ ] **Step 5: The search.** `vrg-git grep -n -e 'Batch #' -e 'Batch( #' --
+- [ ] **Step 7: The search.** `vrg-git grep -n -e 'Batch #' -e 'Batch( #' --
   . ':!CHANGELOG.md' ':!releases/'` prints only lines that are refused-form
   test cases.
-- [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 8:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
 ### Task 5: The hook appends the steering (vergil-claude-plugin)
@@ -507,10 +525,14 @@ The steering step, run only after every existing deny has passed:
 - [ ] **Step 3: Implement** the steering step and the registration
   `timeout`.
 - [ ] **Step 4: Run the tests again.** Expected: all pass.
-- [ ] **Step 5: Docs.** The hooks page's section says what the hook now
+- [ ] **Step 5: Refactor** with the tests green: the regexes and deny messages repeated across the
+  forms, and the duplicated `.tool_input` jq reads in
+  `guard-task-dispatch.sh`, without changing behaviour. Run the tests
+  again; expected: all pass.
+- [ ] **Step 6: Docs.** The hooks page's section says what the hook now
   appends, to which dispatches, from which copy, and when it denies, and
   gives the 30-second timeout and the command's 20-second deadline.
-- [ ] **Step 6:** `vrg-container-run -- vrg-validate` green; commit with
+- [ ] **Step 7:** `vrg-container-run -- vrg-validate` green; commit with
   `vrg-commit`.
 
 ### Task 6: The merge reviewer reads `repo_steering` (vergil-claude-plugin)

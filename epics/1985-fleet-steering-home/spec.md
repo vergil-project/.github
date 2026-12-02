@@ -67,12 +67,14 @@ makes them so.
   repo's own text governs submitting or releasing.
 - **Orgs not actively developed.** The design targets the orgs under active
   development: `vergil-project`, `logical-minds-foundry` and
-  `vergils-nemesis`, whose managed repos all carry the template markers.
-  Managed repos in other orgs whose CLAUDE.md lacks them (on 2026-12-02,
-  the six `mq-rest-admin-project` repos and `diogenes-project/diogenes`) are
-  out of scope, and their dispatches are refused until they catch up. The
-  plan files one catch-up issue in each such repo, under its ad-hoc epic,
-  and nothing more is done for them here.
+  `vergils-nemesis`, whose managed repos carry the template markers, except
+  `vergils-nemesis/.github`. Managed repos whose CLAUDE.md lacks them (on
+  2026-12-02, the six `mq-rest-admin-project` repos, `diogenes-project/diogenes`
+  and the `.github` repos of `mq-rest-admin-project`, `diogenes-project` and
+  `vergils-nemesis`) are out of scope, and their dispatches are refused until
+  they catch up; none has seen work in months. The plan files one catch-up
+  issue in each such repo, under its ad-hoc epic, and nothing more is done
+  for them here.
 - **The CLAUDE.md files, the template, the nightly sync and the config audit**
   are unchanged. Factoring the template out is later work.
 - **The cloud VM clone layout.** Repos under `/vergil/projects`, with a
