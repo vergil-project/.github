@@ -123,10 +123,13 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
   checks are green, with no approval, and only the release role (today, only `pmoore`) can
   update `main`.
 - Repositories, pushes, pull requests and merges working by hand and through the API, from the
-  Mac and from an agent VM.
+  Mac and from an agent VM. `pmoore` creates repositories (§5.3); from the agent VM,
+  `agent-user` clones, pushes, opens pull requests and merges in repositories that already
+  exist, with no new token needed when a repository is added.
 - One Forgejo runner running one workflow on a repository, its jobs isolated from the services
   as §5.1 requires, proven by the check there.
-- Tear-down and rebuild from nothing with one command, reliably.
+- Tear-down and rebuild of the VM from nothing with one command, reliably, keeping the data
+  (§5.6).
 - A local snapshot and restore, proven by restoring, and the v17 → v18 upgrade done with it,
   or moved to a follow-on item under §5.6's slip rule.
 - The architecture roadmap and the planning issues it calls for.
@@ -147,7 +150,7 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
   The one change this epic makes to the tooling is narrow and named: `vrg-vm` and the
   `vergil-vm` agent template give every agent VM what reaching the forge needs, and keep it
   across a rebuild: attachment to the shared VM network, resolution of `forge.home.arpa`, and
-  the `agent-user` token.
+  its own identity's forge token (§5.3), never another identity's.
 - **No path in from the internet, for the foreseeable future.** No service is reachable from
   outside the owner's own machines, and no hole is punched into the home network to reach
   HenoclesOne while travelling: the services host travels instead (§5.1).
@@ -204,7 +207,7 @@ months.
 ```text
 macOS host (the MacBook Pro now; HenoclesOne at home later)
 │
-├─ host directory                        all durable state, per service
+├─ ~/dev/services/  (the host directory)  all durable state, per service; owner-only
 │    forgejo/   (repositories, app.ini, attachments)
 │    postgres/
 │
@@ -229,6 +232,16 @@ macOS host (the MacBook Pro now; HenoclesOne at home later)
   and Postgres data directories are both host mounts, at fixed paths under the host directory;
   neither lives on the VM disk. Erasing the VM loses nothing, and rebuilding it re-attaches the
   host data.
+- **The host directory is the services' alone.** It is `~/dev/services/` by default, beside
+  `~/dev/projects/` and never inside it, and its path is a configuration value. It holds only
+  the file-system data of Forgejo and Postgres that cannot live in the VM and must be kept apart
+  from the VM's other processes; everything else the VM needs follows the `vrg-vm` pattern
+  (rebuilt, or injected at start). Whether it is one mount with a directory per service, or a
+  separate mount per service, is the builder's call. `~/dev/projects/` holds the git
+  repositories the agent VMs mount; the services' raw data never lives there. The
+  host directory is readable and writable only by the owner, and only two places reach it: the
+  Mac itself and the `services` VM, which mounts it and nothing else of the Mac. No agent VM
+  mounts it.
 - **Runner jobs are isolated from the services, in the same VM.** The runner lives on the
   services host, with no VM of its own. Its jobs run in containers on a container runtime of
   their own, separate from the one that runs Forgejo and Postgres. A job never receives a
@@ -267,6 +280,10 @@ network between the two Macs, but it follows the rules that keep that design ope
   Mac is on: no bridged mode in this epic. Every service listens only on the shared VM network
   (and the Mac itself), Forgejo's open registration is off, and a check proves the forge cannot
   be reached from the physical network.
+- **Only a service's front door is on the shared VM network.** Of the forge, only Forgejo's
+  HTTP endpoint is reachable there; Postgres stays on a container network internal to the
+  services VM. A check run from an agent VM proves it cannot reach Postgres, the services VM's
+  SSH, the runner or the host directory.
 - **Plain HTTP, for the bootstrap only.** The host holds no real data and is rebuilt often.
   Because clients use names, adding TLS later changes the transport and nothing else: the
   certificate is issued for the name every client already uses.
@@ -305,7 +322,7 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
 |---|---|---|
 | `pmoore` | human | The owner's everyday account, matching the macOS login. An ordinary user, not a site admin. Owns the work; rulings and merge-review exemptions; today, the only member of the release role. |
 | `forge-admin` | human | Web-UI administration of the instance, used only for that. |
-| `agent-user` | agent | The development agent, the identity doing the work today. Writes code and workflows, opens its own pull requests into `develop` and turns their auto-merge on. Uses repository-scoped tokens. |
+| `agent-user` | agent | The development agent, the identity doing the work today. Writes code and workflows, opens its own pull requests into `develop` and turns their auto-merge on. Uses an organization-scoped token with the least permissions. |
 | `agent-<role>` | agent | Reserved for future agent roles (for example `agent-audit`), each with its own rights. |
 
 **Rights mirror production Vergil on GitHub** (the identity and permission guides in
@@ -346,6 +363,19 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   that expand the fleet, belong to the human, so `agent-user` does not create repositories.
 - **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
   server-side admin command, which needs no account.
+- **Each agent identity's forge token is handled as its GitHub App key is today.** On GitHub an
+  agent's only stored secret is its App's private key, which `vrg-vm` injects only into that
+  identity's VMs, and which mints a short-lived token per operation. Forgejo has no Apps: the
+  agent is an account, and its credential is a static access token that is itself used. This
+  epic keeps that token on the same rails. It is delivered only to the VMs of its own identity
+  (`agent-user`'s only to the `user` identity's), by the same provisioning stage that injects the
+  App key; stored on the Mac beside the identity's existing credentials, mode `0600`, outside
+  every projects mount and outside the host directory; scoped to the organization, so it covers
+  every repository the human adds, with the least permissions that work; and given an expiry if
+  Forgejo v17 allows
+  one, or otherwise a documented rotation and revocation command, using the server-side admin
+  command. The gap from today's short-lived credentials is accepted for the bootstrap; Forgejo's
+  Authorized Integrations (§5.2) are the roadmap's way to close it.
 - Forgejo usernames start with a letter or digit, use letters, digits, `-` and `_`, and have no
   repeated or trailing special character
   ([validation code](https://codeberg.org/forgejo/forgejo/src/branch/forgejo/modules/validation/helpers.go)).
@@ -366,11 +396,31 @@ ordinary repository of setup code, not an adapter.
   try.
 - One Forgejo runner and one small workflow on the playground repository.
 - No repository makes the forge its canonical home in this epic.
+- **The agent's forge client.** On the forge, the agent uses raw `git` and `forgejo-cli`
+  (`fj`), Forgejo's own command-line client, in forge repositories that carry no
+  `vergil.toml`, which the hook guard leaves alone. A git credential helper scoped to
+  `http://forge.home.arpa/` supplies the token. No `vrg-*` tool changes. Gitea's `tea` is not
+  used: the forge is Forgejo-native, with no Gitea compatibility to keep. A feature `fj` lacks is
+  reported to the human, and is a chance to contribute it upstream.
 
 ### 5.6 Rebuild, snapshot and upgrade
 
-- **Rebuild from nothing** with one command is the primary property: the instance will be torn
-  down and recreated many times before it is used for real.
+- **Rebuild the VM from nothing** with one command is the primary property: the VM will be torn
+  down and recreated many times before it is used for real. A rebuild never touches the host
+  directory; it recreates the VM and re-attaches the data as it is.
+- **No tool erases the data.** Starting the data over is needed only while the design is being
+  worked out, and once the forge is in use its data is the enterprise's golden data, never wiped.
+  So erasing it stays a deliberate manual step (deleting the host directory's contents by hand),
+  and the CLI has no reset or erase command. Its `restore` writes a snapshot only into an empty
+  host directory, and refuses otherwise, so it never erases data either.
+- **Instance secrets live with the data.** The secrets in `app.ini` (such as `SECRET_KEY` and
+  `INTERNAL_TOKEN`) are generated once, when the data is first created, and kept with it in the
+  host directory. A rebuild never regenerates them, so the data it re-attaches stays readable.
+- **The runner keeps its identity across a rebuild.** It is registered from a fixed secret,
+  generated once and kept with the instance secrets, and injected when the VM starts, using
+  Forgejo's server-side runner registration, so a rebuild reuses the same runner rather than
+  registering a new one. The builder confirms v17 supports this; if it does not, a rebuild
+  removes the old runner's registration instead.
 - **Snapshot and restore**: a snapshot of the Forgejo data and a `pg_dump`, written to the
   host, proven by restoring it into a rebuilt instance. The snapshot is service-aware: it is
   taken with the services stopped or quiesced, and written as static files. A copy of a live
@@ -410,6 +460,14 @@ epic's directory, and files several planning issues, each to be planned with `ep
 - The identity for mechanized, non-AI jobs, today each org's automation App, and whether
   Forgejo's own Actions token or another account takes that role.
 - How the tooling becomes Forgejo-native, with no compatibility layer.
+- The agent's client tooling and its guards. `vrg-git` and `vrg-gh` are tightly coupled to
+  GitHub, have grown large, and date from the fleet's earliest use of AI, so some of what they
+  do may be legacy. Each wrapper and each guard is re-evaluated from first principles: whether it
+  adds convenience or prevents something, and, since every guard is one layer of a defense in
+  depth, which other layers (the forge's server-side gates, token scope, the local boundary)
+  already catch what it guards against. The outcome decides whether `vrg-git` stays, whether
+  `vrg-gh` is replaced by an `fj` wrapper or by nothing, and how forge repositories are guarded
+  once they carry a `vergil.toml`.
 - How Vergil and HenoclesOne relate, and whether and when Vergil's own repositories move.
 
 **Its inputs:** the Henocles idea (vergil-project/.github#1964), the Forgejo migration notes
@@ -452,7 +510,8 @@ it travels.
   permissions, and the shared filesystem's `fsync` behaviour. Settle this in the early spike; if
   it cannot be made to work, report it to the human rather than moving the data onto the VM
   disk.
-- How `app.ini` is set: a template, the admin command, or both.
+- How `app.ini` is set: a template, the admin command, or both, within §5.6's rule that its
+  instance secrets are generated once and kept with the data.
 - Snapshot retention.
 - The playground workflow's content.
 - The CLI's language and shape, within the fleet's conventions.
