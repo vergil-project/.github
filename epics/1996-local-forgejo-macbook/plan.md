@@ -218,7 +218,7 @@ until a forge exists.
 = false`: the human runs the CLI from the main clone at `develop`. Releasing it is a roadmap
 question.
 
-**Security advisories.** Sixteen advisories track the planning issue. `file-tasks` retargets
+**Security advisories.** Twenty-two advisories track the planning issue. `file-tasks` retargets
 each from the planning issue to the tasks that implement its requirement:
 
 | Advisory | Tasks |
@@ -239,8 +239,14 @@ each from the planning issue to the tasks that implement its requirement:
 | GHSA-397w-phmh-m6xx | 3, 6 |
 | GHSA-wv72-8rv8-g8vx | 2, 3, 6 |
 | GHSA-hq8r-r242-mgf4 | 4, 6 |
+| GHSA-j5px-9xxr-7j24 | 1, 3, 6 |
+| GHSA-jcc5-2qvj-q3j4 | 1, 7, 8, D2 |
+| GHSA-vpc8-2x9p-gwx4 | 1, 2, 5, V1, V2 |
+| GHSA-x7mw-4r28-8hq6 | 2, 6 |
+| GHSA-jpc6-h44q-8wfc | 3 |
+| GHSA-rh6f-wr96-3f5h | D2 |
 
-All sixteen are `.github` advisories of the vergil-project org, and every task is in that org,
+All twenty-two are `.github` advisories of the vergil-project org, and every task is in that org,
 so no retarget spans orgs.
 
 **No fixture runs.** The epic changes no language support, container image, shared CI
