@@ -3,7 +3,7 @@
 - **Epic:** vergil-project/.github#1668
 - **Planning issue:** vergil-project/.github#1666 (review history is in its comments)
 - **Rebase task:** vergil-project/.github#2013 (review history is in its comments)
-- **Status:** in design review
+- **Status:** approved
 
 > **For agentic workers:** each task is one issue and one PR in the repo named
 > in its heading, worked with `issue-implement`. Operational tasks
