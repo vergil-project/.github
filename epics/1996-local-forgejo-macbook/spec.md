@@ -54,10 +54,44 @@ rests on experience rather than guesses.
 
 ## 3. Goals, non-goals and anti-goals
 
-### 3.1 Goals
+### 3.1 The founding assumption: one human and AI
+
+The forge serves one human working with AI agents. It is a personal development assistant that
+lets one person, working alone, do far more than one person could: closer to Tony Stark and
+Jarvis than to a team's shared service. It is not infrastructure for several people, each with
+their own agents, to share and collaborate on. Everything in this epic, and in the roadmap after
+it, is designed on that assumption.
+
+**Approval happens before the code exists, not after it is submitted.** The review model built
+into Forgejo, Gitea and GitHub assumes another party, a second human, reviews and approves the
+code and holds the author accountable. That does not scale down to one human: there is no one
+else to approve, and the human does not approve the agents' code line by line. Instead,
+approval is a joint human-AI process before and during the work:
+
+- the human approves the design (the epic's brainstorm, spec and plan);
+- layered AI agents review the work against rules, heuristics and principles, settle the simple
+  judgment calls themselves, and bring only the serious ones to the human;
+- the work passes local validation before it is submitted.
+
+Once that is done, the agent pushes the branch and submits the pull request with auto-merge on.
+The forge's CI is a **backstop**: it re-runs what the agent ran before submitting, and perhaps
+more. When it is green, the pull request merges, with **no human approval**. This is how the
+fleet works on GitHub today, it works well, and the forge must support it. There is no plan to
+add human approval of pull requests.
+
+**What the local boundary changes, and what it does not.** Much of today's defense in depth
+exists because the work happens on a public service that outsiders can see and write to; that
+is where the fleet intends to lower its guard and simplify. The authentication of human
+judgments stays: at points in the workflow an agent must act on a human's ruling, and the
+system must be able to verify that the human, not an agent, gave it, so that the agents cannot
+cheat. The trusted-author idea keeps that role, whatever form it takes on the forge.
+
+### 3.2 Goals
 
 - A running Forgejo v17 instance on the MacBook Pro, reachable from the Mac and its agent VMs.
-- The account model of §5.3 in place, with a protected branch that needs the human's approval.
+- The account model and production merge model of §5.3 in place, proven on the
+  playground repository: the agent's pull request into `develop` merges by auto-merge once its
+  checks are green, with no approval, and only the human can update `main`.
 - Repositories, pushes, pull requests and merges working by hand and through the API, from the
   Mac and from an agent VM.
 - One Forgejo runner running one workflow on a repository.
@@ -65,7 +99,7 @@ rests on experience rather than guesses.
 - A local snapshot and restore, proven by restoring, and the v17 → v18 upgrade done with it.
 - The architecture roadmap and the planning issues it calls for.
 
-### 3.2 Non-goals
+### 3.3 Non-goals
 
 - **Vergil stays on GitHub.** No Vergil repository moves to the forge in this epic, and no
   repository makes the forge its canonical home. Whether and when Vergil's own repos move is a
@@ -77,8 +111,11 @@ rests on experience rather than guesses.
   the roadmap.
 - **No tooling changes.** The tooling's redesign is the roadmap's output, built by later epics.
 
-### 3.3 Anti-goals
+### 3.4 Anti-goals
 
+- **No reviewer-approval model.** Never make a second party's approval of a pull request a
+  condition of merging (§3.1). The forge's review features may carry the agents' review
+  comments, but approval is not a gate.
 - **No GitHub compatibility layer.** Never build a layer that presents Forgejo to the tooling
   as if it were GitHub, now or if Vergil moves later. This retires the `ForgejoForge` adapter
   phase of the June 2026 forge designs.
@@ -162,19 +199,35 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
 
 | Account | Kind | Role |
 |---|---|---|
-| `pmoore` | human | The owner's everyday account, matching the macOS login. An ordinary user, not a site admin. Owns the work. |
+| `pmoore` | human | The owner's everyday account, matching the macOS login. An ordinary user, not a site admin. Owns the work; rulings, merge-review exemptions, releases and promotion to `main`. |
 | `forge-admin` | human | Web-UI administration of the instance, used only for that. |
-| `agent-user` | agent | The development agent, the identity doing the work today. Uses repository-scoped tokens. |
+| `agent-user` | agent | The development agent, the identity doing the work today. Writes code and workflows, opens its own pull requests into `develop` and turns their auto-merge on. Uses repository-scoped tokens. |
 | `agent-<role>` | agent | Reserved for future agent roles (for example `agent-audit`), each with its own rights. |
+
+**Rights mirror production Vergil on GitHub** (the identity and permission guides in
+`vergil-tooling/docs/site/docs/guides/`), because that model works:
+
+- `agent-user` holds the rights `-vergil-user` holds today: write code and workflows, create and
+  comment on issues, push feature branches, open its own pull requests into `develop` and turn
+  their auto-merge on, read CI status. It cannot update `main` and has no admin rights.
+- `pmoore` holds what the human holds today: rulings, releases and promotion to `main`, and
+  owner rights on the repositories, but not site administration (that is `forge-admin`).
+- **Branch protection mirrors the GitHub rulesets:** `develop` and `main` change only through a
+  pull request whose required checks pass, with **no approving review required**; a pull
+  request into `develop` merges by auto-merge when its checks are green; only `pmoore` may
+  update `main`, so no agent can release.
+- Where Forgejo can express a right more finely than GitHub could, the builder records it; the
+  full identity design, including whether any right moves, is a roadmap item (§5.7).
 
 - **The naming rule:** human-operated accounts have plain names; every agent account is
   `agent-<role>`. No account name carries the system's name or the owner's name, so a later
   rename of the system touches none of them. Names are configuration values; these are the
   defaults.
 - **The human/agent line is the one that stays.** Behind the local boundary there are no
-  outsiders, but the separation between the human and the agents is what makes human gates
-  enforceable by the forge rather than by convention. A protected branch on the playground
-  repository requires `pmoore`'s approval, proving the gate.
+  outsiders, but the separation between the human and the agents is what lets the forge enforce
+  the human's gates (releases, `main`) and lets the system verify that a ruling came from the
+  human (§3.1). The gate is on what only the human may do, never an approval of the agents'
+  pull requests.
 - **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
   server-side admin command, which needs no account.
 - Forgejo usernames start with a letter or digit, use letters, digits, `-` and `_`, and have no
@@ -217,6 +270,10 @@ epic's directory, and files several planning issues, each to be planned with `ep
   scans that can move from every pull request to the point where code is published.
 - The security waves: TLS and a hostname, the identity and token design (built on Forgejo's
   direction, §5.2), the link to the Mac Studio, and off-box backup.
+- Which defense-in-depth layers the local boundary lets the fleet drop, and how the
+  authentication of human rulings (§3.1) works on the forge.
+- The identity for mechanized, non-AI jobs, today each org's automation App, and whether
+  Forgejo's own Actions token or another account takes that role.
 - How the tooling becomes Forgejo-native, with no compatibility layer.
 - How Vergil and HenoclesOne relate, and whether and when Vergil's own repositories move.
 
@@ -256,6 +313,9 @@ as its co-pilots. The owner closes it when the image exists.
 - Snapshot retention.
 - The playground workflow's content.
 - The CLI's language and shape, within the fleet's conventions.
+- How Forgejo expresses the production merge model: its branch protection (required checks, a
+  list of who may push or merge to `main`) and its "merge when checks succeed" auto-merge. The
+  builder confirms both exist in v17 as needed; a gap is reported to the human, not worked around.
 
 ## 8. Risks
 
