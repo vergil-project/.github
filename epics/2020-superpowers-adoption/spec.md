@@ -226,7 +226,7 @@ holds:
 The "Authoring skill descriptions" section of vergil-claude-plugin's
 `docs/development/skills-architecture.md` is replaced by a pointer to the
 policy, so only one guide remains. The docs repo's
-`docs/management/workflow.md`, which describes the Superpowers packages,
+`docs/site/docs/management/workflow.md`, which describes the Superpowers packages,
 links to the policy.
 
 ### 7.2 The frontmatter check
