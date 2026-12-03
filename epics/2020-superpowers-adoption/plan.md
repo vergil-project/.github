@@ -151,15 +151,21 @@ Repo: vergil-project/vergil-claude-plugin. Ships first, on its own
   it runs in the dev container and in the `quality / custom` CI job with
   no image change
 - Create: `hooks/tests/skill-frontmatter.test.sh`
-- Modify: the frontmatter of `skills/{epic-implement,issue-implement,issue-deploy,issue-validate,issue-coordinated-release,epic-create,hoshin,pr-repair,epic-review}/SKILL.md`
+- Modify: the frontmatter of every `skills/*/SKILL.md` (all 17 descriptions
+  are plain scalars today; each is quoted, and nine also need the fixes of
+  step 5)
 - Modify: `CLAUDE.md` ("Validation in this repo")
 
 **Interfaces:**
 
 - Produces: `check_skill_frontmatter` in `validate-custom`, covering
   `skills/*/SKILL.md` and `agents/*.md`, and a parser Task 5 reuses for the
-  agent checks. Its output names the file and the rule broken, one line per
-  error on stderr, as the other checks do.
+  agent checks. The parser function itself rejects a block with any
+  duplicated top-level key (comparing `yq`'s `keys` with its unique keys,
+  since `yq` accepts duplicates silently and keeps the last value), so
+  every caller inherits the rejection whichever check runs. Its output
+  names the file and the rule broken, one line per error on stderr, as the
+  other checks do.
 
 - [ ] **Step 1: Write the failing tests** in
   `hooks/tests/skill-frontmatter.test.sh`, in the style of
@@ -171,7 +177,8 @@ Repo: vergil-project/vergil-claude-plugin. Ships first, on its own
     its directory; agent `name` not its file's basename; any top-level key
     given twice (skill and agent); a description of 1025 parsed
     characters, once in ASCII and once containing multibyte characters
-    such as `—` and `→`; a plain-scalar description cut by `#` (one
+    such as `—` and `→`; a plain-scalar description that parses in full
+    (no `#`, and no colon followed by a space); a plain-scalar description cut by `#` (one
     case per real cut description: the five `TRUNC` rows above, copied
     verbatim from `develop`);
   - passes: each of those five quoted; a description of exactly 1024
@@ -184,20 +191,24 @@ Repo: vergil-project/vergil-claude-plugin. Ships first, on its own
   Expected: the parse, agent-name, length and truncation cases fail.
 - [ ] **Step 3: Rebuild `check_skill_frontmatter`** on the parser: extract
   the `---` delimited block at the top syntactically, parse it as YAML
-  with `yq`, reject a block with any duplicated key, and check the parsed
-  values, counting a description's length in characters. Truncation is detected however the builder
-  chooses (for example, a plain scalar whose source line holds `#`).
-  Delete nothing else yet.
+  with `yq`, reject a block with any duplicated key in the parser function
+  itself (see Interfaces), and check the parsed
+  values, counting a description's length in characters. Enforce the
+  global constraint: a description that is a plain scalar fails (`yq`'s
+  `style` is empty for one). A `#` can cut only a plain scalar, so this
+  rule is the truncation check. Delete nothing else yet.
 - [ ] **Step 4: Run the tests to see them pass.**
-- [ ] **Step 5: Fix the live descriptions.** Quote the five cut and three
-  unparseable descriptions; change no words. Then, for every description
+- [ ] **Step 5: Fix the live descriptions.** Quote all 17 skill
+  descriptions, the five cut and three unparseable ones among them; change
+  no words. Then, for every description
   over 1024 parsed characters (expected: `epic-implement`, `pr-repair`,
   `epic-review`, `issue-implement`, and `epic-create` if quoting pushes it
   over), make the smallest cut that drops no trigger phrase. List each cut
   in the PR body.
 - [ ] **Step 6: Update the plugin `CLAUDE.md`** "Validation in this repo"
   to say the frontmatter check parses YAML, covers agents, and checks the
-  1024 limit, duplicated keys and truncation.
+  1024 limit, duplicated keys and plain-scalar descriptions (the
+  truncation check).
 - [ ] **Step 7: Validate:** `vrg-container-run -- vrg-validate` passes.
 - [ ] **Step 8: Commit** with `vrg-commit --type fix --scope skills`.
 
@@ -281,7 +292,9 @@ Repo: vergil-project/vergil-claude-plugin. Blocked by Task 1.
 - [ ] **Step 2: Run them to see them fail.**
 - [ ] **Step 3: Move both checks onto the parser** and delete
   `frontmatter_value`, so `validate-custom` has one parser. Both checks
-  rely on Task 1's rejection of duplicated keys.
+  inherit the parser's own rejection of duplicated keys, so each rejects
+  them when it runs alone, as `test_two_model_lines_fails` runs
+  `check_agent_models`.
 - [ ] **Step 4: Run the tests to see them pass**, then validate and
   **commit** (`vrg-commit --type refactor --scope validate`).
 
@@ -324,7 +337,7 @@ order, each blocked by the one before so link repoints never collide:
 | 7b | `epic-create` | The design review rounds; the operational tasks. |
 | 7c | `merge-review` | The resume and repair paths. |
 | 7d | `epic-implement` | The resume and repair paths. |
-| 7e | `epic-review` | Per-mode detail (intake, planning, deferred). |
+| 7e | `epic-review` | Per-mode detail (intake, planning, deferred, operations). |
 | 7f | `fixture-run` | The builder finds them. |
 | 7g | `pr-repair` | The resume and repair paths. |
 
@@ -421,7 +434,7 @@ changes language support, images, shared CI or release tooling.
    plugin that carries Task 1. The human runs, in vergil-claude-plugin:
 
    ```bash
-   vrg-release --task vergil-project/vergil-claude-plugin#<Task 1>
+   vrg-release
    ```
 
    then reloads each running session (`/reload-plugins`) before Task 2
