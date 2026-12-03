@@ -1,21 +1,23 @@
-# Local Forgejo on the MacBook Pro
+# Local Forgejo on a portable services host
 
 - **Epic:** vergil-project/.github#1996
 - **Planning issue:** vergil-project/.github#1995 (review history is in its comments)
 - **Status:** Design approved 2026-12-02
-- **Repos:** a new `vergil-project/vergil-forge` (the forge host); the epic, spec, plan,
+- **Repos:** a new `vergil-project/vergil-services` (the services host); the epic, spec, plan,
   roadmap and retrospective in `vergil-project/.github`
 
 ## 1. Summary
 
 Stand up a self-hosted Forgejo instance on the MacBook Pro now, rather than waiting for the
-Mac Studio expected around February 2027, and use it as the engine for learning how to build
-and run the local forge. The epic has two stages:
+Mac Studio (HenoclesOne) expected around February 2027, and use it as the engine for learning
+how to build and run the local forge. The epic has two stages:
 
-1. **Stand up the forge.** A dedicated Lima service VM runs Forgejo v17 and Postgres in
-   containers, with one Forgejo runner, a small account model and a one-command rebuild. By
-   the end, repositories, pushes, pull requests and merges work by hand and through the API,
-   from the Mac and from the agent VMs, and one workflow runs on the runner.
+1. **Stand up the services host and the forge.** A Lima VM, `services`, is the home
+   enterprise's consolidated services host; it travels between the two Macs. Its first service
+   is Forgejo v17 with Postgres, in containers, reached as `forge.home.arpa`, with one Forgejo
+   runner, a small account model and a one-command rebuild. By the end, repositories, pushes,
+   pull requests and merges work by hand and through the API, from the Mac and from the agent
+   VMs, and one workflow runs on the runner.
 2. **Draft the architecture roadmap.** A closing brainstorm, informed by what the forge
    taught, drafts the roadmap for leaving GitHub and files several planning issues, each
    carried on by its own `epic-create`.
@@ -38,8 +40,8 @@ This is step one of a migration meant to take a few months.
 ### 2.2 Why now, on the MacBook Pro
 
 Waiting for the Mac Studio delays the learning that the rest of the migration depends on. The
-instance built here is reproducible and keeps its data separate from the machine that runs it,
-so it moves to the Mac Studio intact when that arrives.
+services host built here is reproducible and keeps its data separate from the machine that
+runs it, so it moves to the Mac Studio, HenoclesOne, intact when that arrives.
 
 ### 2.3 Why the roadmap belongs in this epic
 
@@ -113,7 +115,8 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
 
 ### 3.2 Goals
 
-- A running Forgejo v17 instance on the MacBook Pro, reachable from the Mac and its agent VMs.
+- The `services` host running on the MacBook Pro, with Forgejo v17 as its first service,
+  reachable as `forge.home.arpa` from the Mac and its agent VMs.
 - The account model and production merge model of §5.3 in place, proven on the
   playground repository: the agent's pull request into `develop` merges by auto-merge once its
   checks are green, with no approval, and only the release role (today, only `pmoore`) can
@@ -132,10 +135,18 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
   roadmap question.
 - **No pipeline porting.** The runner exists to learn what Forgejo Actions costs, not to port
   Vergil's CI.
-- **No full lockdown.** TLS, a stable hostname, the home-network link to the Mac Studio,
+- **No full lockdown.** TLS, the DNS and CA services, the network between the two Macs,
   off-box backup and the full identity and token design are later security waves, named in
   the roadmap.
+- **No further services.** The host is built to take more services (§5.1), but Forgejo is the
+  only one this epic runs.
 - **No tooling changes.** The tooling's redesign is the roadmap's output, built by later epics.
+- **No path in from the internet, for the foreseeable future.** No service is reachable from
+  outside the owner's own machines, and no hole is punched into the home network to reach
+  HenoclesOne while travelling: the services host travels instead (§5.1).
+- **No publishing.** Sharing code means publishing a copy of it to an outside forge (GitHub,
+  Codeberg or a public Forgejo instance). That is far in the future, and not part of this
+  epic or its roadmap's first steps.
 
 ### 3.4 Anti-goals
 
@@ -165,7 +176,7 @@ reference.
 
 | Approach | Trade-offs | Outcome |
 |---|---|---|
-| **A. Dedicated Lima service VM**, Forgejo and Postgres as containers, data on a host directory | Same tooling as the agent VMs (Lima, Ubuntu, `nerdctl`); reproducible from one definition; disposable; runs identically on the Mac Studio. Costs one more VM's resources and VM-to-VM networking. | **Chosen** |
+| **A. Dedicated Lima VM**, Forgejo and Postgres as containers, data on a host directory | Same tooling as the agent VMs (Lima, Ubuntu, `nerdctl`); reproducible from one definition; disposable; runs identically on the Mac Studio. Costs one more VM's resources and VM-to-VM networking. | **Chosen** |
 | B. Native on macOS (Homebrew Forgejo and Postgres under `launchd`) | Lightest and fastest, but hard to rebuild cleanly, not a platform Forgejo targets first, and CI jobs still need a container runtime, so a VM appears anyway. | Rejected |
 | C. Containers directly on macOS (Docker Desktop, Colima, Apple's `container`) | Each hides a VM underneath: A's costs with less control, on a runtime the fleet does not use. | Rejected |
 
@@ -173,34 +184,72 @@ The intended use also had three options: a throwaway learning lab, the durable h
 early, or both. The choice is **both**: a reproducible host that is the learning ground now and
 becomes the durable home later.
 
+The VM's scope had two options: a forge-specific VM, with any later services decided by the
+roadmap, or a **general services host** with Forgejo as its first service. The choice is the
+services host. The forge is not the only service the home enterprise needs (DNS and a CA are
+next), and a forge-specific VM and repository would likely be renamed and restructured within
+months.
+
 ## 5. Design
 
-### 5.1 Runtime
+### 5.1 The services host
 
 ```text
-macOS host (MacBook Pro)
+macOS host (the MacBook Pro now; HenoclesOne at home later)
 │
-├─ host directory                        all durable state
-│    forgejo data (repositories, app.ini, attachments)
-│    postgres data
+├─ host directory                        all durable state, per service
+│    forgejo/   (repositories, app.ini, attachments)
+│    postgres/
 │
-├─ Lima VM: the forge (long-lived, rebuildable)
+├─ Lima VM: services (long-lived, rebuildable, travels between the Macs)
 │    └─ containers
-│         ├─ forgejo     (v17, binds the host forgejo data)
-│         ├─ postgres    (binds the host postgres data)
-│         └─ forgejo runner
+│         ├─ forgejo          (v17)       reached as forge.home.arpa
+│         ├─ postgres         (Forgejo's database)
+│         ├─ forgejo runner
+│         └─ (later: dns, ca, …)
 │
-└─ agent VMs (vrg-vm)  ──HTTP, host-only──▶  forge
+└─ agent VMs (vrg-vm)  ──shared VM network, HTTP for now──▶  forge.home.arpa
 ```
 
+- **One consolidated services host.** The `services` VM is the home enterprise's single
+  services host. Forgejo and its Postgres are its first service; the next ones (a DNS server, a
+  certificate authority) are the roadmap's, and it is built so that adding one is adding a
+  service, not redesigning the host. The observability stack may get its own VM, as the
+  watcher outside what it observes; the roadmap decides.
 - **Lima**, matching the agent VMs (Ubuntu 24.04, arm64, `nerdctl`). The VM holds no state:
   rebuilding it re-attaches the host data.
 - **Postgres, not SQLite.** The human is one operator, but many agents write at once (pushes,
   pull requests, labels, statuses), and SQLite serializes writers. This follows the June 2026
   host design's reasoning.
-- **Reachability:** the Mac and its VMs only, over plain HTTP on a host-only path. This is
-  accepted for the bootstrap: the instance holds no real data and is rebuilt often. TLS and a
-  hostname are a later wave.
+- **It travels.** At home the services host runs on HenoclesOne, using that machine's
+  resources. When the owner travels, it moves to the MacBook Pro, accepting less performance,
+  and moves back on return. It is never tied to one Mac. The move is a stop, a copy of the host
+  data and a start on the other machine.
+
+**Networking: built now so that it never needs redesigning.** This epic does not design the
+network between the two Macs, but it follows the rules that keep that design open:
+
+- **Clients reach a service by its name, never by an IP address or a forwarded host port.**
+  Names live under `home.arpa.`, which RFC 8375 reserves for home networks
+  ([RFC 8375](https://www.rfc-editor.org/rfc/rfc8375)), so they cannot collide with a real
+  domain; the owner's own domain is kept for anything published outside. Forgejo is
+  `forge.home.arpa`. A client uses the service's name, never the VM's, so a service can move
+  between VMs or Macs without any client changing. In this epic the name resolves by a simple
+  local mechanism; later the DNS service resolves it.
+- **The agent VMs and the services host share a VM network,** rather than reaching each other
+  through ports forwarded by the Mac. Lima supports VM-to-VM networks: `user-v2` connects the
+  VMs of one host by name, and managed networks give VMs addresses the host can reach, with a
+  bridged mode for reaching other machines
+  ([Lima networking](https://lima-vm.io/docs/config/network/)). The builder chooses the mode,
+  with one constraint: the choice must have a path to services on another Mac.
+- **Plain HTTP, for the bootstrap only.** The host holds no real data and is rebuilt often.
+  Because clients use names, adding TLS later changes the transport and nothing else: the
+  certificate is issued for the name every client already uses.
+- **Prior art:** the MQ resiliency lab (`logical-minds-foundry/mq-resiliency-lab-for-linux`)
+  separates network planes, generates DNS from one topology file, and runs TLS everywhere from
+  a CA whose keys never leave the controller. Its ideas carry over, scaled down; its code does
+  not (it uses libvirt on Linux, and its enterprise-scale topology had to be consolidated to
+  fit).
 
 ### 5.2 Forgejo version and direction
 
@@ -271,12 +320,14 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   ([validation code](https://codeberg.org/forgejo/forgejo/src/branch/forgejo/modules/validation/helpers.go)).
   The chosen names pass; the builder checks them against Forgejo's reserved names.
 
-### 5.4 The `vergil-forge` repository
+### 5.4 The `vergil-services` repository
 
-A new repository, `vergil-project/vergil-forge`, managed by Vergil on GitHub for now, holds
-the VM definition, the container stack, the Forgejo configuration and a small lifecycle CLI
-(bootstrap, up, down, status, backup, restore, upgrade, rebuild). It moves onto the forge once
-the forge can host it. It is an ordinary repository of setup code, not an adapter.
+A new repository, `vergil-project/vergil-services`, managed by Vergil on GitHub for now, holds
+the services host: the VM definition, each service's container stack and configuration
+(Forgejo first), and a small lifecycle CLI (bootstrap, up, down, status, backup, restore,
+upgrade, rebuild). Its layout keeps each service separate, so a later service is added beside
+Forgejo, not woven into it. It moves onto the forge once the forge can host it. It is an
+ordinary repository of setup code, not an adapter.
 
 ### 5.5 What runs on it
 
@@ -292,7 +343,8 @@ the forge can host it. It is an ordinary repository of setup code, not an adapte
 - **Snapshot and restore**: a snapshot of the Forgejo data and a `pg_dump`, written to the
   host, proven by restoring it into a rebuilt instance.
 - **The v17 → v18 upgrade**, once v18 ships (due 2027-01-14) and before v17's support ends
-  (2027-01-28), with a snapshot taken first. It rehearses the move to the Mac Studio.
+  (2027-01-28), with a snapshot taken first. Like the snapshot, it rehearses the move between
+  the Macs.
 - Off-box backup is a roadmap item.
 
 ### 5.7 The roadmap
@@ -305,8 +357,13 @@ epic's directory, and files several planning issues, each to be planned with `ep
 - What the local trust boundary lets the tooling simplify or delete: the GitHub retry and
   resilience layers, the trusted-author and untrusted-content machinery, and the security
   scans that can move from every pull request to the point where code is published.
-- The security waves: TLS and a hostname, the identity and token design (built on Forgejo's
-  direction, §5.2), the link to the Mac Studio, and off-box backup.
+- The security waves: TLS, the identity and token design (built on Forgejo's direction, §5.2),
+  and off-box backup.
+- The home enterprise's services (§5.1): the DNS server and the CA on the services host,
+  whether the observability stack (the June 2026 observability design) gets its own VM, and the
+  network between the two Macs, so that agent VMs on the MacBook Pro reach services on
+  HenoclesOne securely at home, and the services host moves to the MacBook Pro for travel. The
+  MQ resiliency lab is its prior art.
 - Which defense-in-depth layers the local boundary lets the fleet drop, and how the
   authentication of human rulings (§3.1) works on the forge.
 - Agent-run releases and the coordination of releases across epics (§3.1): what the forge's
@@ -320,14 +377,17 @@ epic's directory, and files several planning issues, each to be planned with `ep
 **Its inputs:** the Henocles idea (vergil-project/.github#1964), the Forgejo migration notes
 (vergil-project/.github#1492, including gate placement by lifecycle stage), the Mac Studio
 item (vergil-project/.github#1968), the June 2026 forge designs in `vergil-tooling/docs/specs/`
-(the forge abstraction strategy, the local host, observability), and what this epic learned.
+(the forge abstraction strategy, the local host, observability), the MQ resiliency lab's
+network, DNS and TLS design, and what this epic learned.
 
 **It absorbs the Henocles architecture and roadmap item** (vergil-project/.github#1967), which
 closes pointing to this epic, so the fleet has one roadmap.
 
 **The naming model**, as context (still settling): **Vergil** keeps its name, as the agent and
-the concept; **HenoclesOne** (N=1) is the machine, the pipeline or factory that carries out
-what Vergil does; **Henocles** is the Greek name it is founded on.
+the concept. **HenoclesOne** (N=1) is the ship that Vergil and the owner fly together: the
+factory that carries out what Vergil does, and the name of the Mac Studio it runs on.
+**Henocles** is the Greek name it is founded on. The `services` VM is not tied to HenoclesOne:
+it travels.
 
 ### 5.8 The picture
 
@@ -337,7 +397,10 @@ as its co-pilots. The owner closes it when the image exists.
 ## 6. Constraints
 
 - Runs on the MacBook Pro alongside the agent VMs, within its memory and CPU.
-- Everything built must move to the Mac Studio unchanged.
+- Everything built must move between the MacBook Pro and HenoclesOne, in both directions,
+  unchanged.
+- Nothing built here may make the later steps of §5.7 hard: the services host must take more
+  services, the network must extend to two Macs, and TLS must drop in.
 - Agent sessions run as the user agent; anything needing a human identity is a human-run step.
 - Vergil's GitHub-based work continues undisturbed throughout.
 
@@ -345,8 +408,11 @@ as its co-pilots. The owner closes it when the image exists.
 
 - **Container runtime for the runner.** Forgejo's runner expects a Docker-compatible API, and
   the VMs use `nerdctl`. Settle this first, as a spike: it is the main technical risk.
-- **VM-to-VM networking:** how agent VMs reach the forge (host port forward or a shared Lima
-  network).
+- **The shared VM network:** which Lima mode connects the agent VMs and the services host,
+  within §5.1's rules, and whether it needs a root-installed helper on the Mac (a human-run
+  step if so).
+- **How `forge.home.arpa` resolves in this epic,** on the Mac and in every agent VM, before a
+  DNS service exists.
 - Whether Postgres data sits on the host mount or the VM disk with dumps to the host, judged on
   the shared filesystem's behaviour under Postgres.
 - How `app.ini` is set: a template, the admin command, or both.
@@ -361,8 +427,9 @@ as its co-pilots. The owner closes it when the image exists.
 
 | Risk | Mitigation |
 |---|---|
-| The runner cannot use the VM's container runtime | An early spike; fall back to a Docker-compatible runtime inside the forge VM |
+| The runner cannot use the VM's container runtime | An early spike; fall back to a Docker-compatible runtime inside the services VM |
 | Postgres on a shared host mount misbehaves | Keep its data on the VM disk with dumps to the host |
 | A v18 breaking change | Snapshot first; read the release notes; the instance holds no real data |
-| The laptop runs short of resources | Size the forge VM small; the forge is stopped when not in use |
+| The laptop runs short of resources | Size the services VM small; stop it when not in use |
+| A networking choice that works on one Mac blocks the two-Mac design | §5.1's rules: names, not addresses; a VM network with a path to another Mac |
 | The roadmap drifts into building | The roadmap stage files planning issues only; building is later epics |
