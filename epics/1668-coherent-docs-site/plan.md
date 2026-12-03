@@ -2,7 +2,8 @@
 
 - **Epic:** vergil-project/.github#1668
 - **Planning issue:** vergil-project/.github#1666 (review history is in its comments)
-- **Status:** draft
+- **Rebase task:** vergil-project/.github#2013 (review history is in its comments)
+- **Status:** approved
 
 > **For agentic workers:** each task is one issue and one PR in the repo named
 > in its heading, worked with `issue-implement`. Operational tasks
@@ -207,6 +208,14 @@ is blocked by.
   also a site the audit judges, so a run's change task may carry that
   fixture's fix (Task 11 says how).
 
+**Groups.** None: every task is standalone (Group `-`). Each code task is
+releasable on merge, since every vergil-tooling task before Task 13 keeps
+every org `enforcing=False`, and the orders that matter (1b before 6a and
+6b, Task 9's release before Tasks 8, 8b, 2b, 2d and 2e) are set by
+`Blocked-by:` and the deployment tasks, not by shipping tasks together. No
+coordinated release task is needed: the vergil-tooling release comes before
+the vergil-actions release in sequence, never at the same time.
+
 ### Bookends
 
 - **doc-review** (vergil-tooling, `Plan task: doc-review`): blocked by 15.
@@ -284,6 +293,38 @@ Notes:
 - **Docs travel with behaviour.** Each vergil-tooling and vergil-actions
   task updates its repo's reference docs in the same PR (named in its
   Files); the doc-review bookend checks the whole.
+
+## Reset points
+
+Each stop below is a human action the run waits on anyway. The releases are
+cut by the human with `vrg-release` in the repo named; the agent never cuts
+one.
+
+1. **Before Task 1b: the ignore entries' release and sync.** Once Task 1a
+   has merged, the human releases vergil-tooling, then runs Task 1b's
+   human-run step: dispatch the GitHub config job of each in-scope org's
+   `ops.yml`, or run `vrg-github-repo-config update` in each repo of the
+   in-scope orgs. Task 1b then checks every docs site's `.gitignore`.
+2. **Before Task 9: the report-only vergil-tooling release.** Once Tasks
+   3, 4, 5, 6a, 6b and 7 have merged, the human releases vergil-tooling.
+   Task 9 checks the release records.
+3. **Before Task 10: the vergil-actions release.** Once Tasks 8 and 8b have
+   merged, the human releases vergil-actions on the `v2.1` series. Task 10
+   checks the release records.
+4. **Task 16's fixture releases.** Each fixture run's release task waits
+   for the human to release that fixture once its change task has merged.
+   The six can be taken at one stop.
+5. **Task 11, step 6: the audit review.** The human reviews the merged
+   audit report and confirms which sites and repos get fix tasks, before
+   any is filed.
+6. **Before the `12 release` task, if Task 11 files one.** Once every
+   vergil-tooling fix task has merged, the human releases vergil-tooling.
+7. **Before Task 14: the enforcing vergil-tooling release.** Once Task 13
+   has merged, the human releases vergil-tooling. Task 14 checks the
+   release record.
+
+The vergil-claude-plugin title fix (Task 2c) needs no release before any
+later task (the bar is `dev`), so it is not a reset point.
 
 ---
 
@@ -457,7 +498,7 @@ Spec §4.3 (the org's lists), §4.4 step 1.
 - Modify: `src/vergil_tooling/lib/doc_links.py` (the site sets and
   `PAGES_OWNER` give way to `doc_sites`; `_SITE_URL` matches
   `<owner>.github.io` for the owner passed in)
-- Modify: `src/vergil_tooling/bin/validate_common.py:190-260` (the own-site
+- Modify: `src/vergil_tooling/bin/validate_common.py:201-276` (the own-site
   and docs-link check use the checked repo's org)
 - Modify: `docs/site/docs/reference/lint/markdown-standards.md` (its
   "Links to other Vergil docs sites" section: the own-org judgement and its
@@ -1197,3 +1238,32 @@ Spec §4.3 (modes), §4.4 step 6.
 - [ ] **Step 3: Confirm** after merge: a `workflow_dispatch` of `Ops`
   runs `docs-coverage` green.
 - [ ] **Step 4: Commit.**
+
+## Evolution during execution
+
+### 2026-12-03: rebased onto the plan format of reset points and release groups
+
+**Authority:** the rebase task vergil-project/.github#2013, and the human's
+design approval of this change on the epic.
+
+The epic was planned before any task was built, and was rebased onto what
+had landed since its documentation task closed (2026-11-25T22:39:55Z). No
+change bore on the design; the plan was brought to the current plan format:
+
+- **Reset points.** Every plan now names its planned human stops
+  (vergil-project/vergil-claude-plugin#1538). The plan gains a
+  `## Reset points` section naming the stops it already had: the releases
+  before Tasks 1b, 9, 10 and 14 and the conditional `12 release`, Task 16's
+  fixture releases, and the human's review of the audit in Task 11.
+- **Release groups.** The delivery table now records release groups
+  (vergil-project/vergil-claude-plugin#1492). The plan states that it has
+  none and needs no coordinated release task, since every task is
+  releasable on merge.
+- **A stale line range.** Task 3's `validate_common.py:190-260` became
+  `:201-276` after vergil-project/vergil-tooling#5458 moved the docs-link
+  functions.
+- **The header.** The plan's `Status` had stayed at `draft` after its
+  approval; it returns to `approved` with the spec's.
+
+No plan task's text changed beyond Task 3's line range, so no open task body
+is rewritten, closed or replaced.

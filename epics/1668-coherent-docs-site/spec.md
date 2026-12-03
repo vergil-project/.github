@@ -2,6 +2,7 @@
 
 - **Epic:** vergil-project/.github#1668
 - **Planning issue:** vergil-project/.github#1666 (review history is in its comments)
+- **Rebase task:** vergil-project/.github#2013 (review history is in its comments)
 - **Status:** approved
 
 ## 1. Intent
