@@ -16,8 +16,9 @@ of CodeQL is left in vergil-actions or vergil-tooling except the
 **Architecture:** the spec's four steps (§6.1), each released before the
 next starts. Step 1 (Tasks 2–3) changes the rulesets; step 2 (Tasks 4–5)
 removes the job and the action under `v2.1`, leaving `run-codeql` as an
-input with no effect; step 3 (Tasks 7 and 8a–8j) removes the rest of the
-tooling and every caller's `run-codeql: false` line; step 4 (Tasks 9–10)
+input with no effect; step 3 (Tasks 7–8 and 9a–9j) removes and releases
+the rest of the tooling and removes every caller's `run-codeql: false`
+line; step 4 (Tasks 10–11)
 deletes the input. Three fixture runs (Task 6) check the step 2 release
 on repos that used to run CodeQL.
 
@@ -46,7 +47,7 @@ are to it.
   A deployment task re-lists each org with `vrg-gh repo list <org>
   --no-archived --json name` when it runs and adds any repo created since.
 - **The callers that pass `run-codeql: false`** (§3): vergil-actions
-  (Task 4) and the ten repos of Tasks 8a–8j.
+  (Task 4) and the ten repos of Tasks 9a–9j.
 - **Order** (§6.1): a step's tasks start only once the step before it is
   released. The `Blocked by` column enforces it; never start a task early.
 - **Stays** (§5): `github/codeql-action/upload-sarif` in the Semgrep, Trivy
@@ -62,8 +63,14 @@ are to it.
     ':!docs/specs' ':!docs/plans' ':!tests/vergil_tooling/fixtures'
   ```
 
-  Each task says which lines may remain. A line naming
-  `codeql-action/upload-sarif` always may.
+  Each task says which lines may remain. Two kinds always may:
+  - a line naming `codeql-action/upload-sarif`;
+  - a test line that asserts CodeQL is absent (such as `"CodeQL" not in
+    UPLOADED_CHECK_JOBS`, or `.jobs.codeql` being absent), or that uses
+    `CodeQL` as sample check-name data for code that treats check names
+    generically. Never delete such a line to satisfy the check. Each task
+    lists the test files that keep one in its PR notes, and the
+    documentation review accepts them.
 
 ## Review Focus
 
@@ -78,13 +85,14 @@ bite first. Each is pinned in the task that owns it.
 2. **A caller that drops its line too early.** With the step 1
    `ci-security.yml`, a repo that drops `run-codeql: false` runs CodeQL by
    default and fails on a language CodeQL does not support (§6.1 step 3).
-   Pinned by Tasks 8a–8j being blocked by Task 5, the step 2 release.
+   Pinned by Tasks 9a–9j being blocked by Task 5, the step 2 release.
 3. **The input deleted while a caller still passes it.** An unknown input
    makes the calling workflow invalid, so every PR in that repo fails.
    Callers include repos created after this plan by a `vrg-github-repo-init`
-   that still renders the line. Pinned in Task 9's first step, which reads
-   every fleet repo's `develop` `ci.yml`, and by Task 9 being blocked by
-   Task 7 and Tasks 8a–8j.
+   that still renders the line. Pinned in Task 10's first step, which reads
+   every fleet repo's `develop` `ci.yml`, and by Task 10 being blocked by
+   Task 8 (the vergil-tooling release that carries Task 7's render change,
+   so a repo created afterwards gets no line) and Tasks 9a–9j.
 4. **An evidence gate that passes with a scanner missing, or records a
    tool that did not run.** Pinned in Task 4's rewritten
    `security-gate.test.sh` (the gate needs exactly `trivy` and `semgrep`,
@@ -102,7 +110,7 @@ bite first. Each is pinned in the task that owns it.
 ## Delivery
 
 Every task is filed under the epic, vergil-project/.github#2029, in the
-repo its PR lands in, except Tasks 8i and 8j, which are filed under each
+repo its PR lands in, except Tasks 9i and 9j, which are filed under each
 org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 `file-tasks` writes.
 
@@ -115,32 +123,33 @@ org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 | 5 | `vergil-project/vergil-actions` | deployment | Release vergil-actions (step 2) | - | 4 |
 | 6 | fixtures | fixture runs | `python-lib`, `rust-lib`, `ts-lib` against the step 2 release | - | 5 |
 | 7 | `vergil-project/vergil-tooling` | task | Remove the rest of CodeQL and `vrg-sarif-evaluate` (step 3) | - | 5 |
-| 8a | `vergil-project/docs` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8b | `vergil-project/packages` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8c | `vergil-project/vergil-python` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8d | `vergil-project/vergil-claude-plugin` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8e | `vergil-project/vergil-containers` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8f | `vergil-project/.github` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8g | `vergil-project/vergil-vm` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8h | `vergil-project/vergil-services` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8i | `logical-minds-foundry/docs` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 8j | `mnemosys-project/docs` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 9 | `vergil-project/vergil-actions` | task | Delete the `run-codeql` input (step 4) | - | 7, 8a–8j |
-| 10 | `vergil-project/vergil-actions` | deployment | Release vergil-actions (step 4) | - | 9 |
-| doc-review | `vergil-project/vergil-actions` | task | Documentation review: drop-codeql | - | 7, 10 |
+| 8 | `vergil-project/vergil-tooling` | deployment | Release vergil-tooling (step 3) | - | 7 |
+| 9a | `vergil-project/docs` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9b | `vergil-project/packages` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9c | `vergil-project/vergil-python` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9d | `vergil-project/vergil-claude-plugin` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9e | `vergil-project/vergil-containers` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9f | `vergil-project/.github` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9g | `vergil-project/vergil-vm` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9h | `vergil-project/vergil-services` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9i | `logical-minds-foundry/docs` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9j | `mnemosys-project/docs` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 10 | `vergil-project/vergil-actions` | task | Delete the `run-codeql` input (step 4) | - | 8, 9a–9j |
+| 11 | `vergil-project/vergil-actions` | deployment | Release vergil-actions (step 4) | - | 10 |
+| doc-review | `vergil-project/vergil-actions` | task | Documentation review: drop-codeql | - | 7, 11 |
 | retrospective | `vergil-project/.github` | retrospective | Retrospective: drop-codeql | - | doc-review |
 
 - **No groups and no coordinated release.** Each step is one repo's
   change, released alone; the cross-repo order is carried by the
   deployment tasks.
-- **Tasks 8i and 8j are proxy tasks.** Their delivery-table entries name
+- **Tasks 9i and 9j are proxy tasks.** Their delivery-table entries name
   the repo; `file-tasks` creates each org's proxy with `vrg-epic-create
   --proxy-for vergil-project/.github#2029 --repo <org>/docs`, files the
   task under it, and refers to it by its full ref in every `Blocked-by:`
-  (Task 9's included).
-- **Blocked-by refs in other orgs.** Tasks 8i and 8j are blocked by Task 5,
+  (Task 10's included).
+- **Blocked-by refs in other orgs.** Tasks 9i and 9j are blocked by Task 5,
   a `vergil-project` task: written as its full ref.
-- **Task 10 is kept** although nothing after it needs the release
+- **Task 11 is kept** although nothing after it needs the release
   installed: it is the gate that the step 4 removal shipped before the
   documentation review and the retrospective.
 - **No follow-on brainstorm task.** How code scanning results are
@@ -150,18 +159,20 @@ org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 ## Reset points
 
 1. **After Task 2 merges (Task 3).** The human releases vergil-tooling
-   with `vrg-release`, then runs Task 3's human-run block of
-   `vrg-github-repo-config update` commands (it needs an admin identity),
-   and the agent audits.
+   with `vrg-release`. The nightly ops runs then converge the rulesets,
+   and the agent audits; the human runs `vrg-github-repo-config update`
+   (it needs an admin identity) only for the repos the audit still flags.
 2. **After Task 4 merges (Task 5).** The human releases vergil-actions with
    `vrg-release`, which moves `v2.1`.
 3. **During each fixture run (Task 6).** Each run's release task is the
    human's release of the fixture.
-4. **After Task 9 merges (Task 10).** The human releases vergil-actions
+4. **After Task 7 merges (Task 8).** The human releases vergil-tooling
+   with `vrg-release`.
+5. **After Task 10 merges (Task 11).** The human releases vergil-actions
    with `vrg-release`, which moves `v2.1`.
 
 A change task whose PR GitHub refuses to push because it edits a workflow
-file (Tasks 4, 8a–8j and 9) is handed to the human as `issue-implement`
+file (Tasks 4, 9a–9j and 10) is handed to the human as `issue-implement`
 says; that is a stop the run makes only if it happens.
 
 ---
@@ -185,6 +196,11 @@ removes them once the job is gone.
   `tests/vergil_tooling/test_github_required_checks.py`, and any other
   test that expects the CodeQL checks in a desired ruleset
   (`test_vrg_github_repo_config.py`)
+- Test: `tests/vergil_tooling/test_repo_init.py`
+  (`test_codeql_run_matches_ruleset_requirement`): it asserts that a
+  language runs CodeQL exactly when its ruleset requires it, which fails
+  once no ruleset requires it. Weaken it to one direction: a language
+  whose ruleset requires CodeQL also runs it. Task 7 replaces it.
 
 - [ ] **Step 1: Write the failing tests**
   - `test_ci_gates_require_no_codeql_check`, parametrized over every
@@ -213,17 +229,31 @@ Filed in vergil-tooling (§6.4, §6.7).
   reports.
 - **Preconditions:** `vrg-release-record check
   vergil-project/vergil-tooling#<Task 2>` exits 0.
-- **Human-run steps:** one pasted block, run by an identity with admin
-  rights on every fleet repo: `vrg-github-repo-config update --repo
-  <owner>/<repo>` for each fleet repo (Global Constraints, re-listed when
-  the task runs), then the human comments that the block ran.
-- **Procedure:** for each fleet repo, run `vrg-github-repo-config audit
-  --repo <owner>/<repo>` and keep its output.
+- **Procedure:** every fleet repo's daily `ops.yml` runs
+  `vrg-github-repo-config update` through the shared
+  `ops-github-config.yml`, with the newest 2.1.x vergil-tooling, so the
+  release converges the rulesets by itself overnight.
+  1. For each fleet repo (Global Constraints, re-listed when the task
+     runs), find its latest `ops.yml` run with `vrg-gh run list --repo
+     <owner>/<repo> --workflow ops.yml --limit 1 --json
+     createdAt,status,conclusion`. Wait until each has a completed run
+     created after the release; a repo with no such run by the next
+     day (its workflow disabled for inactivity, say) goes on the
+     human-run list.
+  2. For each fleet repo, run `vrg-github-repo-config audit --repo
+     <owner>/<repo>` and keep its output. A repo whose output has a line
+     naming `codeql` (case-insensitive) goes on the human-run list.
+  3. Once the human has run the human-run block, audit those repos again.
+- **Human-run steps:** for each repo on the human-run list only,
+  `vrg-github-repo-config update --repo <owner>/<repo>`, run by an
+  identity with admin rights on it, handed over as one filled-in block;
+  the human comments once it has run.
 - **Acceptance:** for every fleet repo, no audit output line names
-  `codeql` (case-insensitive), and the repo's summary line reads
-  `compliant` or `NOT FULLY AUDITED (no drift in the settings read; …)`
-  (the user identity cannot read the administration settings). Any drift
-  line is a failure.
+  `codeql` (case-insensitive), so no ruleset requires `security / codeql`
+  or `CodeQL`. Drift that does not concern CodeQL (an inactive workflow, a
+  held sync PR, an undeclared ruleset parameter and the like) does not
+  fail the task: the result lists it, and the run presents it to the human
+  as follow-ups.
 
 ### Task 4: Remove the CodeQL action, job and evidence branch (vergil-actions)
 
@@ -277,9 +307,9 @@ not allow it on the Forgejo forge; the release notes carry it from there.
 - [ ] **Step 3: Make the workflow, action and smoke changes** above.
 - [ ] **Step 4: Run both tests.** Expected: PASS.
 - [ ] **Step 5: Update the docs** above.
-- [ ] **Step 6: Completeness check** (Global Constraints). Only lines
-  naming `codeql-action/upload-sarif`, the deprecated `run-codeql` input
-  in `ci-security.yml` and its doc entry, may remain.
+- [ ] **Step 6: Completeness check** (Global Constraints). Beyond the
+  two kinds that always may remain, only the deprecated `run-codeql`
+  input in `ci-security.yml` and its doc entry may.
 - [ ] **Step 7: Run the gate.** `vrg-container-run -- vrg-validate`.
   Expected: pass.
 - [ ] **Step 8: Commit** with `vrg-commit --type feat --scope ci-security`.
@@ -287,7 +317,7 @@ not allow it on the Forgejo forge; the release notes carry it from there.
 ### Task 5: Release vergil-actions, step 2 (deployment)
 
 - **Intro:** the step 2 removal reaches the fleet's callers only through
-  the `v2.1` tag, which the release moves. Tasks 6, 7 and 8a–8j need it
+  the `v2.1` tag, which the release moves. Tasks 6, 7 and 9a–9j need it
   released.
 - **Preconditions:** `vrg-release-record check
   vergil-project/vergil-actions#<Task 4>` exits 0.
@@ -334,6 +364,9 @@ uses it.
   `docs/site/docs/reference/cli-tools-overview.md` and its row in
   `docs/site/docs/reference/index.md` (regenerate them if the repo
   generates them).
+- Modify: `docs/site/docs/guides/ci-architecture.md` (the SARIF gate
+  passage, around line 285, that names `vrg-sarif-evaluate`): it names
+  only what still exists.
 - Test: `tests/vergil_tooling/test_repo_init.py`,
   `tests/vergil_tooling/test_github_config_lib.py`, and the other tests
   that assert the CodeQL entries.
@@ -342,7 +375,8 @@ uses it.
   - `test_ci_workflow_has_no_run_codeql`, parametrized over every
     `primary-language` value and no language: the rendered `ci.yml`
     contains no `run-codeql`. It replaces the per-language CodeQL tests
-    in `test_repo_init.py`.
+    in `test_repo_init.py`, Task 2's weakened
+    `test_codeql_run_matches_ruleset_requirement` among them.
   - `unproducible_required_contexts({"security / codeql", "CodeQL"},
     <the catalog>)` returns both names.
   - `_reusable_pr_contexts("ci-security.yml", "security")` returns no
@@ -350,16 +384,30 @@ uses it.
 - [ ] **Step 2: Run them to see them fail.**
 - [ ] **Step 3: Make the changes and deletions** above, and update the
   tests that expected the old entries.
-- [ ] **Step 4: Completeness check** (Global Constraints). In `src/`, only
-  lines naming `codeql-action/upload-sarif` may remain. In `tests/`, a
-  line may remain only where `CodeQL` is sample data for code that treats
-  check names generically; list those files in the PR notes. The site
-  guides (`ci-architecture.md` and the rest) are the documentation
-  review's.
+- [ ] **Step 4: Completeness checks.** The `codeql` check (Global
+  Constraints): only the two kinds that always may remain. Its hits in the
+  site guides (`ci-architecture.md` and the rest) are the documentation
+  review's. Then `vrg-git grep -n 'sarif.evaluate' -- . ':!releases'
+  ':!CHANGELOG.md' ':!docs/specs' ':!docs/plans'
+  ':!tests/vergil_tooling/fixtures'` prints only `lib/sarif.py`'s
+  `evaluate_findings` and its callers, never the deleted command.
 - [ ] **Step 5: Run the gate.** `vrg-container-run -- vrg-validate`.
 - [ ] **Step 6: Commit** with `vrg-commit --type feat --scope github-config`.
 
-### Tasks 8a–8j: Remove `run-codeql: false` from a caller's `ci.yml`
+### Task 8: Release vergil-tooling, step 3 (deployment)
+
+- **Intro:** `vrg-github-repo-init` renders `ci.yml` from the installed
+  vergil-tooling release, so until Task 7 is released a new repo still
+  gets `run-codeql: false`. Task 10 deletes the input, so it needs this
+  release first.
+- **Preconditions:** `vrg-release-record check
+  vergil-project/vergil-tooling#<Task 7>` exits 0.
+- **Procedure:** the release-record check alone (the release installs
+  vergil-tooling on the host that ran it and every running VM).
+- **Acceptance:** the check passes; the result records the release
+  version.
+
+### Tasks 9a–9j: Remove `run-codeql: false` from a caller's `ci.yml`
 
 One task per repo (the delivery table), all alike. Each is blocked by
 Task 5: with the step 1 workflow, dropping the line would run CodeQL.
@@ -372,7 +420,7 @@ Task 5: with the step 1 workflow, dropping the line would run CodeQL.
 - [ ] **Step 4:** commit with `vrg-commit --type ci --scope ci`. The PR's
   own CI is the check: its `security` job runs with no `codeql` job.
 
-### Task 9: Delete the `run-codeql` input (vergil-actions)
+### Task 10: Delete the `run-codeql` input (vergil-actions)
 
 Step 4 of §6.1.
 
@@ -394,16 +442,16 @@ Step 4 of §6.1.
   assert `.on.workflow_call.inputs` has no `run-codeql` key.
 - [ ] **Step 3: Delete the input and its doc entry.**
 - [ ] **Step 4: Run the test** (PASS) **and the completeness check**: only
-  lines naming `codeql-action/upload-sarif` remain.
+  the two kinds that always may remain.
 - [ ] **Step 5: Run the gate** and **commit** with `vrg-commit --type feat
   --scope ci-security`.
 
-### Task 10: Release vergil-actions, step 4 (deployment)
+### Task 11: Release vergil-actions, step 4 (deployment)
 
 - **Intro:** the input's deletion ships only once `v2.1` moves. This task
   gates the documentation review and the retrospective on it.
 - **Preconditions:** `vrg-release-record check
-  vergil-project/vergil-actions#<Task 9>` exits 0.
+  vergil-project/vergil-actions#<Task 10>` exits 0.
 - **Procedure:** the release-record check alone.
 - **Acceptance:** the check passes; the result records the release
   version.
@@ -411,7 +459,7 @@ Step 4 of §6.1.
 ### Documentation review and retrospective
 
 - **Documentation review** (`Plan task: doc-review`, vergil-actions, title
-  `Documentation review: drop-codeql`), blocked by Tasks 7 and 10 (§6.6).
+  `Documentation review: drop-codeql`), blocked by Tasks 7 and 11 (§6.6).
   Re-run the completeness check against `origin/develop` in vergil-actions
   and vergil-tooling. Fix anything left in vergil-actions in this task's
   own PR. Spawn one doc task in vergil-tooling, linked under the epic, for
