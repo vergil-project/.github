@@ -103,6 +103,14 @@ auditing they need and a coordination layer above the epics. So **the rule that 
 may update `main` is today's state, not a design principle.** This epic does not build agent
 releases, but nothing it builds may make granting them hard.
 
+**The same architecture, revalidated.** The default is that the fleet's GitHub architecture
+carries over to the forge: the model works, and the aim is to keep it while simplifying it. The
+organization and repository structure is central to it. Repositories are grouped and managed at
+the organization level, as on GitHub, and personal repositories may still sit under `pmoore`'s
+own account. What carries over is the model, not GitHub's implementation of it: each part is
+revalidated against how Forgejo does the same thing, and where a part exists because of a
+GitHub-specific limit or shape, and Forgejo allows a better way, the better way wins.
+
 ### 3.2 Goals
 
 - A running Forgejo v17 instance on the MacBook Pro, reachable from the Mac and its agent VMs.
@@ -143,8 +151,9 @@ releases, but nothing it builds may make granting them hard.
 - **Forgejo-native first.** Use Forgejo's own mechanisms. A compatibility feature (Gitea- or
   GitHub-compatible behaviour) is acceptable only as a temporary bridge, never as the
   foundation.
-- **Nothing carried forward by habit.** Where doing something properly from scratch is
-  straightforward, do not copy what Vergil did on GitHub.
+- **Nothing carried forward unexamined.** The model carries over (§3.1), but no GitHub-specific
+  mechanism is copied without checking it against Forgejo. Where doing something properly from
+  scratch is straightforward, do not copy what Vergil did on GitHub.
 - **The security bar does not drop.** Security is layered on in waves, but each wave is
   designed fresh, in the direction Forgejo itself is heading (§5.2), not as a copy of the
   GitHub model.
