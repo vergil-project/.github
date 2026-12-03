@@ -33,8 +33,9 @@ and load of a tool with no future in the fleet, ahead of the migration.
   it unless its `ci.yml` passes `run-codeql: false`. In the fleet, these
   repos pass it:
   - in `vergil-project`: docs, packages, vergil-python,
-    vergil-claude-plugin, vergil-containers, .github, vergil-vm, and
-    vergil-actions itself, which calls `ci-security.yml` by local path;
+    vergil-claude-plugin, vergil-containers, .github, vergil-vm,
+    vergil-services, and vergil-actions itself, which calls
+    `ci-security.yml` by local path;
   - `logical-minds-foundry/docs` and `mnemosys-project/docs`.
 
   Every other fleet repo runs CodeQL, among them vergil-tooling, the six
@@ -129,7 +130,7 @@ The removal runs in four steps, each released before the next starts:
    `CODEQL_LANGUAGES`, `_reusable_pr_contexts`' and
    `_PRODUCIBLE_GATE_CATALOG`'s CodeQL entries, `_EVIDENCE_GATE_LITERALS`'
    `CodeQL` entry and `vrg-sarif-evaluate` (its entry point, tests and
-   reference docs) are deleted. Each of the nine other fleet repos that pass
+   reference docs) are deleted. Each of the ten other fleet repos that pass
    the line has it removed. This must follow step 2: with the old
    `ci-security.yml`, a repo that drops the line runs CodeQL by default and
    fails on a language CodeQL does not support.
