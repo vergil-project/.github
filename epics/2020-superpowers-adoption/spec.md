@@ -28,9 +28,9 @@ a follow-on epic, which this one ends by brainstorming.
 - **Adoption is implicit.** Where Superpowers skills overlap vergil's own
   tooling, vergil wins, but nothing says so: the precedence comes from
   CLAUDE.md rules, hooks and tool refusals written to stop the overlapping
-  skills getting in the way, and no vergil file names a Superpowers skill
-  it overrides. A later reader cannot tell what is used, what is replaced,
-  or why.
+  skills getting in the way, and no vergil file records which Superpowers
+  skills it overrides or how. A later reader cannot tell what is used, what
+  is replaced, or why.
 - **Five skills lose most of their triggers.** Their descriptions are cut
   short when Claude Code loads them (section 3.3), so the trigger phrases
   that make the skills fire never reach the model.
@@ -104,7 +104,11 @@ accept them.
 
 All 17 vergil skills, measured against the checkable rules of
 `writing-skills` and the Anthropic best practices it bundles
-(`references/anthropic-best-practices.md`, `references/discovery.md`):
+(`references/anthropic-best-practices.md`, `references/discovery.md`).
+This is a snapshot at vergil-claude-plugin 2.1.112; the skills keep
+changing (epic-review has since grown past 850 lines, with a description
+over 1024 characters), so the plan re-measures, and so does each
+restructure PR (section 7.4).
 
 | Rule | Result |
 | --- | --- |
@@ -126,13 +130,16 @@ less.
 1. A Superpowers policy doc, modelled on the paad policy, recording the
    inventory, what is used, what vergil replaces and how, and a deviations
    register (section 7.1).
-2. The truncation bug fixed, and a frontmatter check in `vrg-validate` that
-   keeps it and the 1024-character limit from recurring (section 7.2).
+2. The truncation bug fixed, first and on its own, and the plugin's
+   frontmatter check rebuilt on a real YAML parser so that it and the
+   1024-character limit cannot recur (section 7.2).
 3. Every vergil skill description rewritten to state when to use the skill,
    keeping every trigger it has today (section 7.3).
-4. Each oversized skill restructured so that detail only some runs need
+4. `writing-skills` reaching every place a vergil skill is edited and
+   reviewed (section 7.6).
+5. Each oversized skill restructured so that detail only some runs need
    lives in reference files (section 7.4).
-5. A follow-on brainstorm on how vergil develops and tests skills, ending in
+6. A follow-on brainstorm on how vergil develops and tests skills, ending in
    a planning issue (section 7.5).
 
 ## 5. Non-goals
@@ -141,7 +148,8 @@ less.
 - Pinning or forking Superpowers. It stays unpinned; pinning is revisited
   with the follow-on epic.
 - Changing how any overlapping Superpowers skill is overridden.
-- Rewording any skill's content beyond its description.
+- Rewording any skill's content beyond its description, the stub headings
+  of section 7.4 and the additions of section 7.6.
 
 ## 6. Anti-goals
 
@@ -150,24 +158,31 @@ less.
 - **A skill that behaves differently after a restructure**, because text
   was reworded, lost, or moved somewhere the agent no longer reads it when
   it needs to.
-- **A broken link**: an anchor link into a moved section that no longer
-  resolves.
+- **A broken link**: a link in moved or remaining text, or a link from
+  another repo into a moved section, that no longer resolves.
+- **A lost warning**: a description sentence added on purpose to make a
+  skill fire (section 7.3) removed as if it were a workflow summary.
 
 ## 7. Design
 
 The approach chosen: **use `superpowers:writing-skills` directly** as the
 fleet's skill-authoring guidance, and record where vergil departs from it
-in the policy's deviations register. It already loads whenever an agent
-edits a skill, it costs nothing to maintain, and it improves when upstream
-does, which also makes unpinned drift harmless here. This is paad-first
-applied to the part of Superpowers that does not overlap vergil's tooling.
+in the policy's deviations register. It costs nothing to maintain, and it
+improves when upstream does, which also makes unpinned drift harmless
+here. It does not load by itself everywhere a skill is edited (the
+issue-implement writer has no Skill tool), so section 7.6 names where it
+is brought in. This is paad-first applied to the part of Superpowers that
+does not overlap vergil's tooling.
 
 Approaches considered:
 
 - **A. Use `writing-skills` directly, deviations in the policy (chosen).**
-- **B. Write a vergil skill-authoring standard** distilled from it. Fully
-  under our control, but one more doc to maintain, and it would drift
-  behind upstream: the problem this epic exists to fix. Rejected.
+- **B. Keep a vergil skill-authoring standard** distilled from it, growing
+  the description guidance vergil already has
+  (`docs/development/skills-architecture.md`, "Authoring skill
+  descriptions"). Fully under our control, but one more doc to maintain,
+  and it would drift behind upstream: the problem this epic exists to fix.
+  Rejected; the existing section is replaced by a pointer (section 7.1).
 - **C. A plus a short vergil addendum for workflow skills.** Only worth it
   if the deviations do not fit as register entries; they do. Rejected.
 
@@ -195,32 +210,49 @@ holds:
   - **Project conventions live in skills.** `writing-skills` says to put
     project-specific conventions in the instructions file; vergil's skills
     are its conventions, distributed by its plugin.
+  - **Descriptions keep their routing sentences.** `writing-skills` says a
+    description never summarizes the skill. vergil keeps three kinds of
+    sentence that are not summary but trigger (section 7.3): the
+    consequence of bypassing the skill, its refusals and routing ("use X
+    instead"), and the agent identity it runs as. They were added on
+    purpose (vergil-claude-plugin#489) to stop agents doing the work by hand
+    instead of firing the skill.
 
-The docs repo's `docs/management/workflow.md`, which describes the
-Superpowers packages, links to the policy.
+The "Authoring skill descriptions" section of vergil-claude-plugin's
+`docs/development/skills-architecture.md` is replaced by a pointer to the
+policy, so only one guide remains. The docs repo's
+`docs/management/workflow.md`, which describes the Superpowers packages,
+links to the policy.
 
 ### 7.2 The frontmatter check
 
-A check in `vrg-validate` that, for each `skills/*/SKILL.md` in the repo
-it runs on:
+vergil-claude-plugin already checks skill frontmatter, in
+`scripts/bin/validate-custom` (`check_skill_frontmatter`), which
+`vrg-validate` runs as the repo's custom validator. It missed the bug
+because it reads the frontmatter line by line with awk rather than parsing
+it. The fix rebuilds that check; it adds no second one elsewhere.
 
-- parses the frontmatter with a strict YAML parser, failing on a parse
-  error;
-- fails when a parsed `description` differs from its source text in a way
-  that shows truncation (a comment cut it), or fails outright on an
-  unquoted `#`, the builder's choice;
-- fails on a `description` over 1024 characters or a missing `name` or
-  `description`.
+- **`validate-custom` stays the hook**, and runs a real parser: code that
+  extracts the frontmatter block from the markdown file syntactically
+  (the `---` delimited block at the top, not a line match), parses it with
+  a proper YAML library, and validates the parsed result. No awk and no
+  line matching decide what a field holds.
+- It covers every `skills/*/SKILL.md` and every `agents/*.md`, which load
+  into Claude Code the same way.
+- It fails on a frontmatter block that is missing or does not parse; on a
+  missing `name` or `description`; on a `name` that does not match its
+  directory (as the current check does); on a `description` over 1024
+  characters; and on a `description` the parse truncated (a `#` comment
+  cut it), detected however the builder chooses.
+- It is tested with the inputs that broke: each of the five truncated
+  descriptions and the three unparseable ones, plus ordinary frontmatter
+  that must pass.
 
-It is tested with the inputs that broke: each of the five truncated
-descriptions and the three unparseable ones, plus ordinary frontmatter that
-must pass.
-
-**Order.** vergil-claude-plugin's own CI runs the released `vrg-validate`,
-so the plugin's descriptions must be fixed and merged before a
-vergil-tooling release ships the check; otherwise the plugin's CI goes
-red. The plan sets that order; whether it needs a coordinated release or
-only a release gate is the planner's call.
+**It ships first, on its own.** The check lands in the same PR as the
+YAML fixes to the eight broken descriptions (quoting them, not yet
+rewriting them), as the epic's first task, so the live bug is fixed
+without waiting for anything else. Both are in the plugin repo, so there
+is no cross-repo release order.
 
 ### 7.3 The description rewrite
 
@@ -232,8 +264,16 @@ summarize the workflow, stay under 1024 characters and preferably under
 
 **Every trigger phrase in today's description survives** the rewrite: the
 example requests, the slash-command forms and the situations. A trigger
-is dropped only when it is genuinely wrong, and the PR says which. What is
-dropped is the summary of what the skill does, which belongs in its body.
+is dropped only when it is genuinely wrong, and the PR says which.
+
+**Routing sentences are triggers, not summary**, and survive too (the
+deviation in section 7.1): the consequence of bypassing the skill (such as
+issue-implement's statement that `vrg-submit-pr` is the only PR path), its
+refusals and routing ("refuses a queue epic; use epic-review"), and the
+agent identity it runs as. They follow the triggers, never lead.
+
+What is dropped is the summary of what the skill does, step by step,
+which belongs in its body.
 
 ### 7.4 The restructure
 
@@ -242,22 +282,44 @@ runs need into reference files in its directory, one level deep, linked
 from SKILL.md at the point a run needs it. SKILL.md keeps the core path
 every run takes.
 
-- **Text moves verbatim.** A restructure PR moves and links; it never
-  rewords. Its review is a check that the moved text is unchanged, and
-  that every place that needs a moved section now points to it.
-- **Inbound links are repointed** in the same PR: anchor links into a moved
-  section from other skills, docs and site docs (45 point into
-  `issue-implement`, 9 into `epic-create`).
-- **One skill per PR**, ordered by payoff: `issue-implement` first (every
-  task run loads it whole), then `epic-create`, `merge-review`,
-  `epic-implement`, `pr-repair`, `fixture-run`, `epic-review`, and
-  `epic-rebase` if it is still over the line.
+- **Prose moves verbatim; only link targets are rewritten.** A restructure
+  PR moves and links; it never rewords. Text moved one directory deeper
+  keeps links that only resolve from SKILL.md (relative paths such as
+  `../../docs/…`, and same-file `#anchor` links), and text left behind
+  links to sections that moved out. Each such target is rewritten to
+  resolve from where the text now is. The PR's review checks that the
+  prose is unchanged with link targets ignored, and that every link in the
+  touched files resolves, relative file paths included (markdownlint
+  catches only broken anchors within a file). Whether that link check is
+  mechanical is the builder's call.
+- **Inbound links from this repo are repointed** in the same PR: links
+  into a moved section from other skills, docs and site docs in
+  vergil-claude-plugin.
+- **A stub heading stays for each section linked from another repo.**
+  Some inbound links are absolute URLs into the plugin's `develop` branch,
+  kept in the docs repo and vergil-tooling, which no plugin PR can change
+  and no lint resolves across repos. For each moved section such a link
+  targets, SKILL.md keeps its heading, unchanged, with one line pointing
+  to the reference file, so the old anchor still resolves. This is the
+  one addition a restructure PR makes besides links.
+- **One skill per PR, re-measured first.** Each PR re-counts its skill on
+  current `develop` and re-finds its seams, since the skills keep
+  changing. The starting order is by payoff: `issue-implement` first
+  (every task run loads it whole), then `epic-create`, `merge-review`,
+  `epic-implement`, `epic-review`, `fixture-run`, `pr-repair`, and
+  `epic-rebase` if it is over the line; the plan sets the order from its
+  own measurement.
 - **The seams already visible**, as guidance, not as a prescription:
-  `issue-implement`'s writer (541 lines) and batch mode (513);
-  `epic-create`'s design review rounds (needed only in the review stages)
-  and operational tasks (needed only in `plan` and `file-tasks`); the
-  resume and repair paths of `merge-review`, `epic-implement` and
-  `pr-repair`.
+  - `issue-implement`: batch mode (513 lines), and the conditional
+    subsections of "The writer": Escalation, Resume, the writer-commits
+    ledger, After a driver rebase, Background work, and the human-run
+    path. The writer itself is dispatched on almost every task, so The
+    rule, The dispatch and Check the writer's result stay in SKILL.md.
+  - `epic-create`: the design review rounds (needed only in the review
+    stages) and the operational tasks (needed only in `plan` and
+    `file-tasks`).
+  - The resume and repair paths of `merge-review`, `epic-implement` and
+    `pr-repair`.
 
 Behaviour is validated in live use, since there are no skill tests.
 
@@ -270,6 +332,22 @@ interactive today, and revisiting pinning. It ends in a planning issue
 that captures what is known, whether the follow-on epic starts at once or
 is deferred.
 
+### 7.6 Where `writing-skills` is brought in
+
+`writing-skills` loads only when an agent with the Skill tool invokes it,
+and the agent that edits a skill under issue-implement, `vergil:implementer`,
+has no Skill tool. So the guidance is brought in at three points:
+
+- **vergil-claude-plugin's CLAUDE.md** says skills there are written under
+  `superpowers:writing-skills`, with the deviations in the policy. It
+  reaches every session that works in the repo, the driver included.
+- **The issue-implement driver**, when a task touches a
+  `skills/**/SKILL.md` or its reference files, loads `writing-skills` and
+  passes the rules that bear on the change into the writer's brief.
+- **merge-review** judges a change to a skill against `writing-skills` and
+  the policy's deviations, as it judges a change against its design
+  sources.
+
 ## 8. Follow-up
 
 - **Testing skills** and **pinning Superpowers**: the follow-on epic of
@@ -279,8 +357,7 @@ is deferred.
 
 - Where each oversized skill's seams fall, guided by `writing-skills` and
   section 7.4.
-- The frontmatter check's exact truncation test, and where it sits in
-  `vrg-validate`.
-- Whether the plugin-before-tooling order (section 7.2) is a coordinated
-  release or a release gate.
+- The frontmatter check's language and YAML library, and its exact
+  truncation test (section 7.2).
+- Whether the restructure's link check (section 7.4) is mechanical.
 - The policy doc's layout within the paad-policy shape.
