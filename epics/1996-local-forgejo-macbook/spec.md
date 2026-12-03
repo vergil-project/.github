@@ -3,7 +3,8 @@
 - **Epic:** vergil-project/.github#1996
 - **Planning issue:** vergil-project/.github#1995 (review history is in its comments)
 - **Status:** Design approved 2026-12-02
-- **Repos:** a new `vergil-project/vergil-services` (the services host); the epic, spec, plan,
+- **Repos:** a new `vergil-project/vergil-services` (the services host); `vergil-project/vergil-tooling`
+  and `vergil-project/vergil-vm` (the agent VMs' access to the forge, §3.3); the epic, spec, plan,
   roadmap and retrospective in `vergil-project/.github`
 
 ## 1. Summary
@@ -116,16 +117,18 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
 ### 3.2 Goals
 
 - The `services` host running on the MacBook Pro, with Forgejo v17 as its first service,
-  reachable as `forge.home.arpa` from the Mac and its agent VMs.
+  reachable as `forge.home.arpa` from the Mac and its agent VMs, and from nowhere else (§5.1).
 - The account model and production merge model of §5.3 in place, proven on the
   playground repository: the agent's pull request into `develop` merges by auto-merge once its
   checks are green, with no approval, and only the release role (today, only `pmoore`) can
   update `main`.
 - Repositories, pushes, pull requests and merges working by hand and through the API, from the
   Mac and from an agent VM.
-- One Forgejo runner running one workflow on a repository.
+- One Forgejo runner running one workflow on a repository, its jobs isolated from the services
+  as §5.1 requires, proven by the check there.
 - Tear-down and rebuild from nothing with one command, reliably.
-- A local snapshot and restore, proven by restoring, and the v17 → v18 upgrade done with it.
+- A local snapshot and restore, proven by restoring, and the v17 → v18 upgrade done with it,
+  or moved to a follow-on item under §5.6's slip rule.
 - The architecture roadmap and the planning issues it calls for.
 
 ### 3.3 Non-goals
@@ -140,7 +143,11 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
   the roadmap.
 - **No further services.** The host is built to take more services (§5.1), but Forgejo is the
   only one this epic runs.
-- **No tooling changes.** The tooling's redesign is the roadmap's output, built by later epics.
+- **No tooling redesign.** The tooling's redesign is the roadmap's output, built by later epics.
+  The one change this epic makes to the tooling is narrow and named: `vrg-vm` and the
+  `vergil-vm` agent template give every agent VM what reaching the forge needs, and keep it
+  across a rebuild: attachment to the shared VM network, resolution of `forge.home.arpa`, and
+  the `agent-user` token.
 - **No path in from the internet, for the foreseeable future.** No service is reachable from
   outside the owner's own machines, and no hole is punched into the home network to reach
   HenoclesOne while travelling: the services host travels instead (§5.1).
@@ -216,15 +223,28 @@ macOS host (the MacBook Pro now; HenoclesOne at home later)
   certificate authority) are the roadmap's, and it is built so that adding one is adding a
   service, not redesigning the host. The observability stack may get its own VM, as the
   watcher outside what it observes; the roadmap decides.
-- **Lima**, matching the agent VMs (Ubuntu 24.04, arm64, `nerdctl`). The VM holds no state:
-  rebuilding it re-attaches the host data.
+- **Lima**, matching the agent VMs (Ubuntu 24.04, arm64, `nerdctl`).
+- **The VM holds no state,** as the agent VMs hold none. Everything in it is rebuilt from its
+  definition, injected when it starts, or mounted from a fixed directory on the Mac. The Forgejo
+  and Postgres data directories are both host mounts, at fixed paths under the host directory;
+  neither lives on the VM disk. Erasing the VM loses nothing, and rebuilding it re-attaches the
+  host data.
+- **Runner jobs are isolated from the services, in the same VM.** The runner lives on the
+  services host, with no VM of its own. Its jobs run in containers on a container runtime of
+  their own, separate from the one that runs Forgejo and Postgres. A job never receives a
+  container runtime's control socket, never runs privileged, mounts nothing from the host or
+  from any service's data, and reaches the forge only as a client, by `forge.home.arpa`. A
+  check proves it: a test workflow cannot reach the services' containers, data or
+  administration. The containers share the VM's kernel; that residual risk is accepted for a
+  single-owner host behind the local boundary.
 - **Postgres, not SQLite.** The human is one operator, but many agents write at once (pushes,
   pull requests, labels, statuses), and SQLite serializes writers. This follows the June 2026
   host design's reasoning.
 - **It travels.** At home the services host runs on HenoclesOne, using that machine's
   resources. When the owner travels, it moves to the MacBook Pro, accepting less performance,
-  and moves back on return. It is never tied to one Mac. The move is a stop, a copy of the host
-  data and a start on the other machine.
+  and moves back on return. It is never tied to one Mac. The move is planned downtime, not an
+  atomic switch: a clean stop of every service, a scripted copy of the host data, and a start on
+  the other machine.
 
 **Networking: built now so that it never needs redesigning.** This epic does not design the
 network between the two Macs, but it follows the rules that keep that design open:
@@ -241,7 +261,12 @@ network between the two Macs, but it follows the rules that keep that design ope
   VMs of one host by name, and managed networks give VMs addresses the host can reach, with a
   bridged mode for reaching other machines
   ([Lima networking](https://lima-vm.io/docs/config/network/)). The builder chooses the mode,
-  with one constraint: the choice must have a path to services on another Mac.
+  with one constraint: the choice must have a path to services on another Mac. That path is a
+  design constraint only; nothing in this epic is configured to use it.
+- **Reachable only from the owner's own machines.** No service joins the physical network the
+  Mac is on: no bridged mode in this epic. Every service listens only on the shared VM network
+  (and the Mac itself), Forgejo's open registration is off, and a check proves the forge cannot
+  be reached from the physical network.
 - **Plain HTTP, for the bootstrap only.** The host holds no real data and is rebuilt often.
   Because clients use names, adding TLS later changes the transport and nothing else: the
   certificate is issued for the name every client already uses.
@@ -301,18 +326,24 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   its only member, so no agent can release. Granting agent-run releases (§3.1) is then adding
   an `agent-<role>` account to the team. The builder confirms that Forgejo's branch protection
   can name a team for this; a gap is reported to the human, not worked around.
+- **Only the release role updates `main`, whatever other rights an account holds.** The gate
+  holds for every account outside the team, the organization's owner and the site
+  administrator included. The builder confirms how Forgejo's owner and administrator rights
+  interact with branch protection; a gap is reported to the human, not worked around.
 - Where Forgejo can express a right more finely than GitHub could, the builder records it; the
   full identity design, including how rights move toward agent-run releases, is a roadmap item
   (§5.7).
-- **The naming rule:** human-operated accounts have plain names; every agent account is
-  `agent-<role>`. No account name carries the system's name or the owner's name, so a later
-  rename of the system touches none of them. Names are configuration values; these are the
-  defaults.
+- **The naming rule:** human-operated accounts have plain names, free to be the owner's own;
+  every agent account is `agent-<role>`. No agent account name carries the system's name or the
+  owner's name, so a later rename of the system or a change of owner touches none of them.
+  Names are configuration values; these are the defaults.
 - **The human/agent line is the one that stays.** Behind the local boundary there are no
   outsiders, but the separation between the human and the agents is what lets the forge enforce
   the gates it holds today (releases, `main`) and lets the system verify that a ruling came from
   the human (§3.1). A gate is on what a role may do, never an approval of the agents' pull
-  requests, and which gates stay with the human shrinks as autonomy grows.
+  requests, and which gates stay with the human shrinks as autonomy grows. Some rights are
+  expected to stay human for good: creating repositories, and the other architectural decisions
+  that expand the fleet, belong to the human, so `agent-user` does not create repositories.
 - **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
   server-side admin command, which needs no account.
 - Forgejo usernames start with a letter or digit, use letters, digits, `-` and `_`, and have no
@@ -341,10 +372,17 @@ ordinary repository of setup code, not an adapter.
 - **Rebuild from nothing** with one command is the primary property: the instance will be torn
   down and recreated many times before it is used for real.
 - **Snapshot and restore**: a snapshot of the Forgejo data and a `pg_dump`, written to the
-  host, proven by restoring it into a rebuilt instance.
+  host, proven by restoring it into a rebuilt instance. The snapshot is service-aware: it is
+  taken with the services stopped or quiesced, and written as static files. A copy of a live
+  data directory is not a usable backup, so the host's own backup (Time Machine) protects the
+  snapshot files, and a restore always starts from a snapshot, never from a live directory.
 - **The v17 → v18 upgrade**, once v18 ships (due 2027-01-14) and before v17's support ends
   (2027-01-28), with a snapshot taken first. Like the snapshot, it rehearses the move between
-  the Macs.
+  the Macs. It is a task of its own, gated on v18's release, and nothing else in the epic waits
+  for it: the roadmap stage runs without it. If v18 has not shipped by 2027-01-21, or ships
+  with a change that blocks the upgrade, the instance stays on v17's latest point release and
+  the upgrade leaves this epic as a follow-on item, so the epic does not wait on Forgejo's
+  schedule.
 - Off-box backup is a roadmap item.
 
 ### 5.7 The roadmap
@@ -389,11 +427,6 @@ factory that carries out what Vergil does, and the name of the Mac Studio it run
 **Henocles** is the Greek name it is founded on. The `services` VM is not tied to HenoclesOne:
 it travels.
 
-### 5.8 The picture
-
-A human task: the owner produces a picture of HenoclesOne, the ship, with Vergil and the owner
-as its co-pilots. The owner closes it when the image exists.
-
 ## 6. Constraints
 
 - Runs on the MacBook Pro alongside the agent VMs, within its memory and CPU.
@@ -407,14 +440,18 @@ as its co-pilots. The owner closes it when the image exists.
 ## 7. Left to the builder
 
 - **Container runtime for the runner.** Forgejo's runner expects a Docker-compatible API, and
-  the VMs use `nerdctl`. Settle this first, as a spike: it is the main technical risk.
+  the VMs use `nerdctl`. Settle this first, as a spike: it is the main technical risk. The
+  spike also confirms that the runner's configuration can meet each of §5.1's isolation rules;
+  a gap is reported to the human, not worked around.
 - **The shared VM network:** which Lima mode connects the agent VMs and the services host,
   within §5.1's rules, and whether it needs a root-installed helper on the Mac (a human-run
   step if so).
 - **How `forge.home.arpa` resolves in this epic,** on the Mac and in every agent VM, before a
   DNS service exists.
-- Whether Postgres data sits on the host mount or the VM disk with dumps to the host, judged on
-  the shared filesystem's behaviour under Postgres.
+- How Postgres runs with its data on the host mount: the data directory's ownership and
+  permissions, and the shared filesystem's `fsync` behaviour. Settle this in the early spike; if
+  it cannot be made to work, report it to the human rather than moving the data onto the VM
+  disk.
 - How `app.ini` is set: a template, the admin command, or both.
 - Snapshot retention.
 - The playground workflow's content.
@@ -427,8 +464,8 @@ as its co-pilots. The owner closes it when the image exists.
 
 | Risk | Mitigation |
 |---|---|
-| The runner cannot use the VM's container runtime | An early spike; fall back to a Docker-compatible runtime inside the services VM |
-| Postgres on a shared host mount misbehaves | Keep its data on the VM disk with dumps to the host |
+| The runner cannot use the VM's container runtime | An early spike; fall back to a Docker-compatible runtime inside the services VM, under the same isolation rules (§5.1) |
+| Postgres on a shared host mount misbehaves | An early spike; a failure is reported to the human, never worked around by moving the data onto the VM disk |
 | A v18 breaking change | Snapshot first; read the release notes; the instance holds no real data |
 | The laptop runs short of resources | Size the services VM small; stop it when not in use |
 | A networking choice that works on one Mac blocks the two-Mac design | §5.1's rules: names, not addresses; a VM network with a path to another Mac |
