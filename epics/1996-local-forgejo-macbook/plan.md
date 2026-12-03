@@ -228,7 +228,7 @@ until a forge exists.
 = false`: the human runs the CLI from the main clone at `develop`. Releasing it is a roadmap
 question.
 
-**Security advisories.** Twenty-four advisories track the planning issue. `file-tasks` retargets
+**Security advisories.** Twenty-seven advisories track the planning issue. `file-tasks` retargets
 each from the planning issue to the tasks that implement its requirement:
 
 | Advisory | Tasks |
@@ -261,7 +261,7 @@ each from the planning issue to the tasks that implement its requirement:
 | GHSA-44qf-5g4v-5fq5 | V1 |
 | GHSA-rxvg-f25j-mcm2 | 4 |
 
-All twenty-four are `.github` advisories of the vergil-project org, and every task is in that org,
+All twenty-seven are `.github` advisories of the vergil-project org, and every task is in that org,
 so no retarget spans orgs.
 
 **No fixture runs.** The epic changes no language support, container image, shared CI
@@ -316,8 +316,9 @@ nothing but doc-review.
      false`, `[publish].docs = false`.
   2. Comment on this task that the repository is created.
 - **Procedure:** `vrg-gh repo view vergil-project/vergil-services --json defaultBranchRef`,
-  and read `vergil.toml` on `develop` with `vrg-gh api
-  repos/vergil-project/vergil-services/contents/vergil.toml?ref=develop`.
+  and read `vergil.toml` on `develop` from the main clone: `vrg-git -C
+  ~/dev/projects/vergil-project/vergil-services fetch origin`, then `vrg-git -C
+  ~/dev/projects/vergil-project/vergil-services show origin/develop:vergil.toml`.
 - **Acceptance:** the repository exists, its default branch is `develop`, and its
   `vergil.toml` has `release-model = "none"`.
 
