@@ -23,7 +23,8 @@ frontmatter descriptions, and one restructure PR per oversized skill that
 moves prose verbatim and rewrites only link targets.
 
 **Tech stack:** bash (`validate-custom` and its tests under `hooks/tests/`),
-a YAML parser of the builder's choice, Markdown skills and docs.
+mikefarah `yq` from the base image as the YAML parser, Markdown skills and
+docs.
 
 **Spec:** `epics/2020-superpowers-adoption/spec.md`.
 
@@ -60,20 +61,29 @@ What changed since the spec's snapshot: `epic-review`'s description is now
 over 1024 characters too, so four descriptions are over the limit
 (`epic-implement`, `pr-repair`, `epic-review`, `issue-implement`), and
 `epic-create` sits at 1,020 before any quoting. `epic-rebase` is under
-500 lines (488), so it gets no restructure task; if it crosses 500 before
-the last restructure lands, a task is added for it then.
+500 lines (488), so it gets no restructure task; Task 7g's last step
+re-measures every skill and files a restructure task for any over 500.
 
-Absolute links from other repos into skill sections (`develop` branch,
+Absolute links into skill sections (`https://github.com/vergil-project/vergil-claude-plugin/blob/develop/skills/…#anchor`),
+from other repos and from the plugin's own site docs (`develop` branch,
 specs and plans excluded), each of which needs a stub heading if its
-section moves (spec §7.4):
+section moves (spec §7.4). An absolute URL is not checked by markdownlint,
+and GitHub reports no error for a missing anchor:
 
 | Skill | Anchor | Linked from |
 | --- | --- | --- |
 | `issue-implement` | `#batch-mode--a-list-of-issues` | docs |
 | `issue-implement` | `#keep-the-shell-in-the-main-clone` | vergil-tooling |
+| `issue-implement` | `#what-to-batch` | plugin `docs/site/docs/skills/index.md` |
+| `issue-implement` | `#the-writer` | plugin `docs/site/docs/skills/index.md` |
 | `epic-implement` | `#2-reconstruct-state-from-github-starting-at-the-epic-issue` | vergil-tooling |
+| `epic-implement` | `#2-work-the-runnable-frontier` | plugin `docs/site/docs/skills/index.md`, `docs/site/docs/hooks/index.md` |
+| `epic-implement` | `#the-run-watchdog` | plugin `docs/site/docs/skills/index.md` |
 | `epic-create` | `#task-sizing--split-a-task-too-big-for-one-pr` | vergil-tooling |
 | `epic-create` | `#stages` | vergil-tooling |
+| `merge-review` | `#in-a-batch` | plugin `docs/site/docs/skills/index.md` |
+| `merge-review` | `#fix-to-an-open-pr` | plugin `docs/site/docs/skills/index.md` (twice) |
+| `pr-repair` | `#batch-prs--fold-every-fix-into-its-issues-commit` | plugin `docs/site/docs/skills/index.md` |
 
 ## Global constraints
 
@@ -88,7 +98,12 @@ section moves (spec §7.4):
   triggers (spec §7.3).
 - A restructure PR rewords nothing. It moves prose verbatim, rewrites link
   targets, and adds only a stub heading (unchanged, with one pointer line)
-  for each moved section linked from another repo (spec §7.4).
+  for each moved section an absolute URL targets, from another repo or
+  from the plugin itself (spec §7.4).
+- The frontmatter parser is mikefarah `yq`, already in the base image that
+  `vrg-container-run` and CI's `quality` job use. The base image's
+  `python3` has the standard library only, with no YAML library.
+- A description's length is counted in Unicode characters, never bytes.
 - Reference files sit one level deep in the skill's own directory:
   `skills/<skill>/references/<name>.md`, linked from SKILL.md at the point
   a run needs them.
@@ -103,19 +118,23 @@ section moves (spec §7.4):
    quoted. Task 1 step 1 pins both, with the five real cut descriptions.
 2. **A description that grows past 1024 once quoted** (escaped `"` add
    characters). Expected: the check measures the parsed string, not the
-   raw line. Task 1 step 1 pins a description of exactly 1024 and one of
-   1025 parsed characters.
+   raw line, in characters rather than bytes. Task 1 step 1 pins
+   descriptions of exactly 1024 and 1025 parsed characters, with and
+   without multibyte characters.
 3. **A link from a moved reference file that resolves from SKILL.md but
    not from `references/`.** Expected: every relative link and same-file
    anchor resolves from where the text now is. Each Task 7 step 5 checks
    every markdown file in the plugin.
-4. **A cross-repo anchor that stops resolving.** Expected: each anchor in
-   the table above still resolves on the plugin's `develop` after the
-   restructure. Each Task 7 step 4 keeps its stub heading.
+4. **An absolute-URL anchor that stops resolving.** Expected: each anchor
+   in the table above, from another repo or from the plugin's own docs,
+   still resolves on the plugin's `develop` after the restructure. Each
+   Task 7 step 4 keeps its stub heading, and step 5 checks every absolute
+   URL in the plugin.
 5. **An agent whose frontmatter the old awk helper misread.** Expected:
-   the tools and model checks read the parsed value. Task 5 step 1 pins a
-   `tools:` value written as a YAML flow list and a `model:` value with a
-   trailing comment.
+   the tools and model checks read the parsed value, and frontmatter with
+   a duplicated key fails. Task 5 step 1 pins a `tools:` value written as a
+   YAML flow list, a `model:` value with a trailing comment, and duplicated
+   `tools:`, `name:`, `description:` and `model:` keys.
 
 ---
 
@@ -128,9 +147,9 @@ Repo: vergil-project/vergil-claude-plugin. Ships first, on its own
 
 - Modify: `scripts/bin/validate-custom` (replace `check_skill_frontmatter`;
   leave `frontmatter_value` for Task 5)
-- Create: the parser it calls (path, language and YAML library the
-  builder's choice; it must run in the dev container and in the
-  `quality / custom` CI job)
+- Create: the parser it calls, built on `yq` (path the builder's choice);
+  it runs in the dev container and in the `quality / custom` CI job with
+  no image change
 - Create: `hooks/tests/skill-frontmatter.test.sh`
 - Modify: the frontmatter of `skills/{epic-implement,issue-implement,issue-deploy,issue-validate,issue-coordinated-release,epic-create,hoshin,pr-repair,epic-review}/SKILL.md`
 - Modify: `CLAUDE.md` ("Validation in this repo")
@@ -149,19 +168,24 @@ Repo: vergil-project/vergil-claude-plugin. Ships first, on its own
   - fails: no frontmatter; frontmatter that does not parse (an unquoted
     `:` inside a plain scalar, as `epic-create`, `hoshin` and `pr-repair`
     have today); missing `name`; missing `description`; skill `name` not
-    its directory; agent `name` not its file's basename; a description of
-    1025 parsed characters; a plain-scalar description cut by `#` (one
+    its directory; agent `name` not its file's basename; any top-level key
+    given twice (skill and agent); a description of 1025 parsed
+    characters, once in ASCII and once containing multibyte characters
+    such as `—` and `→`; a plain-scalar description cut by `#` (one
     case per real cut description: the five `TRUNC` rows above, copied
     verbatim from `develop`);
   - passes: each of those five quoted; a description of exactly 1024
     parsed characters, written double-quoted with escaped `"` so its raw
-    text is longer; a block-scalar agent description as in `agents/*.md`.
+    text is longer; a description of exactly 1024 characters containing
+    multibyte characters (more than 1024 bytes); a block-scalar agent
+    description as in `agents/*.md`.
 - [ ] **Step 2: Run them to see them fail:**
   `vrg-container-run -- bash hooks/tests/skill-frontmatter.test.sh`.
   Expected: the parse, agent-name, length and truncation cases fail.
 - [ ] **Step 3: Rebuild `check_skill_frontmatter`** on the parser: extract
-  the `---` delimited block at the top syntactically, parse it as YAML,
-  check the parsed values. Truncation is detected however the builder
+  the `---` delimited block at the top syntactically, parse it as YAML
+  with `yq`, reject a block with any duplicated key, and check the parsed
+  values, counting a description's length in characters. Truncation is detected however the builder
   chooses (for example, a plain scalar whose source line holds `#`).
   Delete nothing else yet.
 - [ ] **Step 4: Run the tests to see them pass.**
@@ -173,7 +197,7 @@ Repo: vergil-project/vergil-claude-plugin. Ships first, on its own
   in the PR body.
 - [ ] **Step 6: Update the plugin `CLAUDE.md`** "Validation in this repo"
   to say the frontmatter check parses YAML, covers agents, and checks the
-  1024 limit and truncation.
+  1024 limit, duplicated keys and truncation.
 - [ ] **Step 7: Validate:** `vrg-container-run -- vrg-validate` passes.
 - [ ] **Step 8: Commit** with `vrg-commit --type fix --scope skills`.
 
@@ -250,11 +274,14 @@ Repo: vergil-project/vergil-claude-plugin. Blocked by Task 1.
 
 - [ ] **Step 1: Write the failing tests:** `tools:` written as a YAML flow
   list (`[Read, Glob, Grep]`) compares equal to the same set written as a
-  string; `model: sonnet # pinned` reads as `sonnet`. Every existing
-  agent-models case still passes.
+  string; `model: sonnet # pinned` reads as `sonnet`; an agent with two
+  `tools:` lines fails, as does one with a duplicated `name:`,
+  `description:` or `model:` key, whatever value the second line holds.
+  Every existing agent-models case still passes.
 - [ ] **Step 2: Run them to see them fail.**
 - [ ] **Step 3: Move both checks onto the parser** and delete
-  `frontmatter_value`, so `validate-custom` has one parser.
+  `frontmatter_value`, so `validate-custom` has one parser. Both checks
+  rely on Task 1's rejection of duplicated keys.
 - [ ] **Step 4: Run the tests to see them pass**, then validate and
   **commit** (`vrg-commit --type refactor --scope validate`).
 
@@ -319,17 +346,27 @@ Each task's steps:
   inbound link from elsewhere in the plugin.
 - [ ] **Step 4: Keep the stub headings.** Re-find absolute links into the
   skill from the `develop` branches of vergil-project/docs,
-  vergil-project/vergil-tooling and vergil-project/.github (specs, plans
-  and `epics/` excluded; the table above is the starting list). For each
-  moved section one targets, leave its heading in SKILL.md unchanged with
-  one line pointing to its reference file.
+  vergil-project/vergil-tooling, vergil-project/.github and the plugin
+  itself (specs, plans and `epics/` excluded; the table above is the
+  starting list). For each moved section one targets, leave its heading in
+  SKILL.md unchanged with one line pointing to its reference file.
 - [ ] **Step 5: Check the move:** the prose is unchanged with link targets
-  ignored (old SKILL.md against new SKILL.md plus reference files), and
-  every link in every markdown file in the plugin resolves, relative file
-  paths and anchors included. Whether this check is a script is the
+  ignored (old SKILL.md against new SKILL.md plus reference files); every
+  link in every markdown file in the plugin resolves, relative file paths
+  and anchors included; and every absolute
+  `vergil-claude-plugin/blob/develop/…#anchor` URL in the plugin resolves
+  against the tree after the move. Whether this check is a script is the
   builder's call; 7a's choice is reused by the later tasks.
 - [ ] **Step 6: Validate** and **commit** (`vrg-commit --type refactor
   --scope <skill>`).
+
+7g only, after its commit:
+
+- [ ] **Step 7: Re-measure every skill.** Count every `skills/*/SKILL.md`
+  on current `develop`. For each over 500 lines with no restructure task
+  in this epic (`epic-rebase` the likely one), file one under the epic
+  with these same steps, blocked by 7g, and name it in the PR body. Task
+  8's blocked-by list gains each one filed.
 
 ### Task 8: brainstorm the follow-on epic
 
