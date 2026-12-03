@@ -86,12 +86,30 @@ judgments stays: at points in the workflow an agent must act on a human's ruling
 system must be able to verify that the human, not an agent, gave it, so that the agents cannot
 cheat. The trusted-author idea keeps that role, whatever form it takes on the forge.
 
+**Where this is heading: end-to-end autonomy.** The goal is a workflow in which the human and
+the agents spend hours or days on a solid, well-reasoned design with `epic-create`, and then
+`epic-implement` delivers the whole epic unattended. It contacts the human only for a dispute
+the agents could not settle among themselves, one that needs a ruling, or to say the epic is
+done. The experiment behind the whole fleet is whether one person working this way can turn out
+quality, sustainable software at a pace no person could reach alone.
+
+The last bottleneck is releases. Today only the human runs them, and the human also coordinates
+them by hand: when several epics each want a release of the same repos (the tooling, the plugin
+and the actions most often), the human decides which waits for which. That is a **tooling
+limit, not a policy or permissions one**, and it is being removed. The release lock
+(vergil-project/.github#1664) and epic ownership of repos (vergil-project/.github#1818) move
+release timing and coordination into the tooling, and agent-run releases follow, with the
+auditing they need and a coordination layer above the epics. So **the rule that only the human
+may update `main` is today's state, not a design principle.** This epic does not build agent
+releases, but nothing it builds may make granting them hard.
+
 ### 3.2 Goals
 
 - A running Forgejo v17 instance on the MacBook Pro, reachable from the Mac and its agent VMs.
 - The account model and production merge model of §5.3 in place, proven on the
   playground repository: the agent's pull request into `develop` merges by auto-merge once its
-  checks are green, with no approval, and only the human can update `main`.
+  checks are green, with no approval, and only the release role (today, only `pmoore`) can
+  update `main`.
 - Repositories, pushes, pull requests and merges working by hand and through the API, from the
   Mac and from an agent VM.
 - One Forgejo runner running one workflow on a repository.
@@ -116,6 +134,9 @@ cheat. The trusted-author idea keeps that role, whatever form it takes on the fo
 - **No reviewer-approval model.** Never make a second party's approval of a pull request a
   condition of merging (§3.1). The forge's review features may carry the agents' review
   comments, but approval is not a gate.
+- **No human-only release baked in.** Never tie the right to release or update `main` to the
+  human's account by name, in configuration or in code. It belongs to a role whose membership
+  can change (§5.3), so that granting it to an agent is a membership change, not a redesign.
 - **No GitHub compatibility layer.** Never build a layer that presents Forgejo to the tooling
   as if it were GitHub, now or if Vergil moves later. This retires the `ForgejoForge` adapter
   phase of the June 2026 forge designs.
@@ -199,7 +220,7 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
 
 | Account | Kind | Role |
 |---|---|---|
-| `pmoore` | human | The owner's everyday account, matching the macOS login. An ordinary user, not a site admin. Owns the work; rulings, merge-review exemptions, releases and promotion to `main`. |
+| `pmoore` | human | The owner's everyday account, matching the macOS login. An ordinary user, not a site admin. Owns the work; rulings and merge-review exemptions; today, the only member of the release role. |
 | `forge-admin` | human | Web-UI administration of the instance, used only for that. |
 | `agent-user` | agent | The development agent, the identity doing the work today. Writes code and workflows, opens its own pull requests into `develop` and turns their auto-merge on. Uses repository-scoped tokens. |
 | `agent-<role>` | agent | Reserved for future agent roles (for example `agent-audit`), each with its own rights. |
@@ -209,25 +230,31 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
 
 - `agent-user` holds the rights `-vergil-user` holds today: write code and workflows, create and
   comment on issues, push feature branches, open its own pull requests into `develop` and turn
-  their auto-merge on, read CI status. It cannot update `main` and has no admin rights.
+  their auto-merge on, read CI status. Today it cannot update `main`, and it has no admin rights.
 - `pmoore` holds what the human holds today: rulings, releases and promotion to `main`, and
   owner rights on the repositories, but not site administration (that is `forge-admin`).
 - **Branch protection mirrors the GitHub rulesets:** `develop` and `main` change only through a
   pull request whose required checks pass, with **no approving review required**; a pull
-  request into `develop` merges by auto-merge when its checks are green; only `pmoore` may
-  update `main`, so no agent can release.
+  request into `develop` merges by auto-merge when its checks are green; only the **release
+  role** may update `main`.
+- **The release role is a membership, not a name.** Repositories live in an organization (its
+  name a configuration value, `pmoore` its owner), and the right to update `main` is granted to
+  a team of that organization, the release role, never to `pmoore` by name. Today `pmoore` is
+  its only member, so no agent can release. Granting agent-run releases (§3.1) is then adding
+  an `agent-<role>` account to the team. The builder confirms that Forgejo's branch protection
+  can name a team for this; a gap is reported to the human, not worked around.
 - Where Forgejo can express a right more finely than GitHub could, the builder records it; the
-  full identity design, including whether any right moves, is a roadmap item (§5.7).
-
+  full identity design, including how rights move toward agent-run releases, is a roadmap item
+  (§5.7).
 - **The naming rule:** human-operated accounts have plain names; every agent account is
   `agent-<role>`. No account name carries the system's name or the owner's name, so a later
   rename of the system touches none of them. Names are configuration values; these are the
   defaults.
 - **The human/agent line is the one that stays.** Behind the local boundary there are no
   outsiders, but the separation between the human and the agents is what lets the forge enforce
-  the human's gates (releases, `main`) and lets the system verify that a ruling came from the
-  human (§3.1). The gate is on what only the human may do, never an approval of the agents'
-  pull requests.
+  the gates it holds today (releases, `main`) and lets the system verify that a ruling came from
+  the human (§3.1). A gate is on what a role may do, never an approval of the agents' pull
+  requests, and which gates stay with the human shrinks as autonomy grows.
 - **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
   server-side admin command, which needs no account.
 - Forgejo usernames start with a letter or digit, use letters, digits, `-` and `_`, and have no
@@ -244,7 +271,8 @@ the forge can host it. It is an ordinary repository of setup code, not an adapte
 
 ### 5.5 What runs on it
 
-- One playground repository owned by `pmoore`, plus whatever the owner chooses to try.
+- One playground repository in the organization of §5.3, plus whatever the owner chooses to
+  try.
 - One Forgejo runner and one small workflow on the playground repository.
 - No repository makes the forge its canonical home in this epic.
 
@@ -272,6 +300,9 @@ epic's directory, and files several planning issues, each to be planned with `ep
   direction, §5.2), the link to the Mac Studio, and off-box backup.
 - Which defense-in-depth layers the local boundary lets the fleet drop, and how the
   authentication of human rulings (§3.1) works on the forge.
+- Agent-run releases and the coordination of releases across epics (§3.1): what the forge's
+  identities, rights and auditing need so that agents can release, building on the release lock
+  and repo ownership work on GitHub.
 - The identity for mechanized, non-AI jobs, today each org's automation App, and whether
   Forgejo's own Actions token or another account takes that role.
 - How the tooling becomes Forgejo-native, with no compatibility layer.
