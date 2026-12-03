@@ -1,0 +1,268 @@
+# Local Forgejo on the MacBook Pro
+
+- **Epic:** vergil-project/.github#1996
+- **Planning issue:** vergil-project/.github#1995 (review history is in its comments)
+- **Status:** Design approved 2026-12-02
+- **Repos:** a new `vergil-project/vergil-forge` (the forge host); the epic, spec, plan,
+  roadmap and retrospective in `vergil-project/.github`
+
+## 1. Summary
+
+Stand up a self-hosted Forgejo instance on the MacBook Pro now, rather than waiting for the
+Mac Studio expected around February 2027, and use it as the engine for learning how to build
+and run the local forge. The epic has two stages:
+
+1. **Stand up the forge.** A dedicated Lima service VM runs Forgejo v17 and Postgres in
+   containers, with one Forgejo runner, a small account model and a one-command rebuild. By
+   the end, repositories, pushes, pull requests and merges work by hand and through the API,
+   from the Mac and from the agent VMs, and one workflow runs on the runner.
+2. **Draft the architecture roadmap.** A closing brainstorm, informed by what the forge
+   taught, drafts the roadmap for leaving GitHub and files several planning issues, each
+   carried on by its own `epic-create`.
+
+This is step one of a migration meant to take a few months.
+
+## 2. Why
+
+### 2.1 Why Forgejo
+
+- **GitHub is no longer strategic.** It is unstable, and it is becoming more closed and
+  proprietary. Heavy AI-driven use, this fleet's included, adds to its load; the fleet stops
+  adding to that problem by leaving. The planning issue was opened during a GitHub outage that
+  had lasted three hours.
+- **Gitea faces the same commercial, closed-source future.** Forgejo is fully open and
+  community-run, and the project agrees with the reasons it forked. Supporting Forgejo, and
+  possibly contributing to it, is a goal in itself.
+- **The general rule:** avoid dependencies on anything that is not completely open.
+
+### 2.2 Why now, on the MacBook Pro
+
+Waiting for the Mac Studio delays the learning that the rest of the migration depends on. The
+instance built here is reproducible and keeps its data separate from the machine that runs it,
+so it moves to the Mac Studio intact when that arrives.
+
+### 2.3 Why the roadmap belongs in this epic
+
+The move changes the fleet's security model completely. A forge that the owner runs, behind a
+local boundary that no outsider can reach, removes much of what makes the current tooling
+heavy: the retry and resilience layers that keep Vergil working through GitHub's instability,
+and the trust machinery (trusted authors, untrusted-comment handling) that exists because
+outsiders can see and write to GitHub. The fleet wants to rebuild its tooling on that
+assumption and throw a great deal of code away. That redesign is the most important outcome of
+the migration, and the roadmap is where it starts. It is drafted after the forge runs, so it
+rests on experience rather than guesses.
+
+## 3. Goals, non-goals and anti-goals
+
+### 3.1 Goals
+
+- A running Forgejo v17 instance on the MacBook Pro, reachable from the Mac and its agent VMs.
+- The account model of §5.3 in place, with a protected branch that needs the human's approval.
+- Repositories, pushes, pull requests and merges working by hand and through the API, from the
+  Mac and from an agent VM.
+- One Forgejo runner running one workflow on a repository.
+- Tear-down and rebuild from nothing with one command, reliably.
+- A local snapshot and restore, proven by restoring, and the v17 → v18 upgrade done with it.
+- The architecture roadmap and the planning issues it calls for.
+
+### 3.2 Non-goals
+
+- **Vergil stays on GitHub.** No Vergil repository moves to the forge in this epic, and no
+  repository makes the forge its canonical home. Whether and when Vergil's own repos move is a
+  roadmap question.
+- **No pipeline porting.** The runner exists to learn what Forgejo Actions costs, not to port
+  Vergil's CI.
+- **No full lockdown.** TLS, a stable hostname, the home-network link to the Mac Studio,
+  off-box backup and the full identity and token design are later security waves, named in
+  the roadmap.
+- **No tooling changes.** The tooling's redesign is the roadmap's output, built by later epics.
+
+### 3.3 Anti-goals
+
+- **No GitHub compatibility layer.** Never build a layer that presents Forgejo to the tooling
+  as if it were GitHub, now or if Vergil moves later. This retires the `ForgejoForge` adapter
+  phase of the June 2026 forge designs.
+- **Forgejo-native first.** Use Forgejo's own mechanisms. A compatibility feature (Gitea- or
+  GitHub-compatible behaviour) is acceptable only as a temporary bridge, never as the
+  foundation.
+- **Nothing carried forward by habit.** Where doing something properly from scratch is
+  straightforward, do not copy what Vergil did on GitHub.
+- **The security bar does not drop.** Security is layered on in waves, but each wave is
+  designed fresh, in the direction Forgejo itself is heading (§5.2), not as a copy of the
+  GitHub model.
+
+The long-term goal, a few months out: GitHub appears in the fleet's design only as historical
+reference.
+
+## 4. Approaches considered
+
+| Approach | Trade-offs | Outcome |
+|---|---|---|
+| **A. Dedicated Lima service VM**, Forgejo and Postgres as containers, data on a host directory | Same tooling as the agent VMs (Lima, Ubuntu, `nerdctl`); reproducible from one definition; disposable; runs identically on the Mac Studio. Costs one more VM's resources and VM-to-VM networking. | **Chosen** |
+| B. Native on macOS (Homebrew Forgejo and Postgres under `launchd`) | Lightest and fastest, but hard to rebuild cleanly, not a platform Forgejo targets first, and CI jobs still need a container runtime, so a VM appears anyway. | Rejected |
+| C. Containers directly on macOS (Docker Desktop, Colima, Apple's `container`) | Each hides a VM underneath: A's costs with less control, on a runtime the fleet does not use. | Rejected |
+
+The intended use also had three options: a throwaway learning lab, the durable home started
+early, or both. The choice is **both**: a reproducible host that is the learning ground now and
+becomes the durable home later.
+
+## 5. Design
+
+### 5.1 Runtime
+
+```text
+macOS host (MacBook Pro)
+│
+├─ host directory                        all durable state
+│    forgejo data (repositories, app.ini, attachments)
+│    postgres data
+│
+├─ Lima VM: the forge (long-lived, rebuildable)
+│    └─ containers
+│         ├─ forgejo     (v17, binds the host forgejo data)
+│         ├─ postgres    (binds the host postgres data)
+│         └─ forgejo runner
+│
+└─ agent VMs (vrg-vm)  ──HTTP, host-only──▶  forge
+```
+
+- **Lima**, matching the agent VMs (Ubuntu 24.04, arm64, `nerdctl`). The VM holds no state:
+  rebuilding it re-attaches the host data.
+- **Postgres, not SQLite.** The human is one operator, but many agents write at once (pushes,
+  pull requests, labels, statuses), and SQLite serializes writers. This follows the June 2026
+  host design's reasoning.
+- **Reachability:** the Mac and its VMs only, over plain HTTP on a host-only path. This is
+  accepted for the bootstrap: the instance holds no real data and is rebuilt often. TLS and a
+  hostname are a later wave.
+
+### 5.2 Forgejo version and direction
+
+**Decision: Forgejo v17, on the stable track** (17 → 18 → 19 LTS), not v15 LTS.
+
+Data (from Forgejo's own pages, read 2026-12-02):
+
+- The [release schedule](https://forgejo.org/docs/latest/admin/release-schedule/): v15.0 LTS,
+  released 2026-04-16, supported to 2027-07-15; v17.0, released 2026-10-15, supported to
+  2027-01-28; v18.0 due 2027-01-14; v19.0, the next LTS, due 2027-04-15. Stable releases ship
+  quarterly.
+- [v15.0](https://forgejo.org/2026-04-release-v15-0) added access tokens restricted to a list of
+  repositories, OpenID Connect ID tokens for Actions workflows, and single-job runners.
+- [Authorized Integrations](https://forgejo.org/docs/latest/user/api/authorized-integrations/)
+  let the API accept short-lived JWTs from a trusted issuer, with "no static long-lived
+  credentials", and Forgejo's docs say they "are preferred over using Access Tokens whenever
+  possible". Their docs page exists for v16 and v17 and not for v15.
+
+Judgment: Forgejo is moving away from long-lived static tokens, toward narrowly scoped tokens
+and short-lived, signed credentials from a trusted issuer. The identity design should follow
+that direction, and v15 lacks its preferred mechanism. Quarterly upgrades are also the
+rehearsal this reproducible host needs. The cost: v17's support ends 2027-01-28, so the v18
+upgrade falls inside this epic, and each stable release can carry breaking changes.
+
+### 5.3 Accounts
+
+| Account | Kind | Role |
+|---|---|---|
+| `pmoore` | human | The owner's everyday account, matching the macOS login. An ordinary user, not a site admin. Owns the work. |
+| `forge-admin` | human | Web-UI administration of the instance, used only for that. |
+| `agent-user` | agent | The development agent, the identity doing the work today. Uses repository-scoped tokens. |
+| `agent-<role>` | agent | Reserved for future agent roles (for example `agent-audit`), each with its own rights. |
+
+- **The naming rule:** human-operated accounts have plain names; every agent account is
+  `agent-<role>`. No account name carries the system's name or the owner's name, so a later
+  rename of the system touches none of them. Names are configuration values; these are the
+  defaults.
+- **The human/agent line is the one that stays.** Behind the local boundary there are no
+  outsiders, but the separation between the human and the agents is what makes human gates
+  enforceable by the forge rather than by convention. A protected branch on the playground
+  repository requires `pmoore`'s approval, proving the gate.
+- **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
+  server-side admin command, which needs no account.
+- Forgejo usernames start with a letter or digit, use letters, digits, `-` and `_`, and have no
+  repeated or trailing special character
+  ([validation code](https://codeberg.org/forgejo/forgejo/src/branch/forgejo/modules/validation/helpers.go)).
+  The chosen names pass; the builder checks them against Forgejo's reserved names.
+
+### 5.4 The `vergil-forge` repository
+
+A new repository, `vergil-project/vergil-forge`, managed by Vergil on GitHub for now, holds
+the VM definition, the container stack, the Forgejo configuration and a small lifecycle CLI
+(bootstrap, up, down, status, backup, restore, upgrade, rebuild). It moves onto the forge once
+the forge can host it. It is an ordinary repository of setup code, not an adapter.
+
+### 5.5 What runs on it
+
+- One playground repository owned by `pmoore`, plus whatever the owner chooses to try.
+- One Forgejo runner and one small workflow on the playground repository.
+- No repository makes the forge its canonical home in this epic.
+
+### 5.6 Rebuild, snapshot and upgrade
+
+- **Rebuild from nothing** with one command is the primary property: the instance will be torn
+  down and recreated many times before it is used for real.
+- **Snapshot and restore**: a snapshot of the Forgejo data and a `pg_dump`, written to the
+  host, proven by restoring it into a rebuilt instance.
+- **The v17 → v18 upgrade**, once v18 ships (due 2027-01-14) and before v17's support ends
+  (2027-01-28), with a snapshot taken first. It rehearses the move to the Mac Studio.
+- Off-box backup is a roadmap item.
+
+### 5.7 The roadmap
+
+The closing stage is a brainstorm that drafts the architecture roadmap, published in this
+epic's directory, and files several planning issues, each to be planned with `epic-create`.
+
+**It covers:**
+
+- What the local trust boundary lets the tooling simplify or delete: the GitHub retry and
+  resilience layers, the trusted-author and untrusted-content machinery, and the security
+  scans that can move from every pull request to the point where code is published.
+- The security waves: TLS and a hostname, the identity and token design (built on Forgejo's
+  direction, §5.2), the link to the Mac Studio, and off-box backup.
+- How the tooling becomes Forgejo-native, with no compatibility layer.
+- How Vergil and HenoclesOne relate, and whether and when Vergil's own repositories move.
+
+**Its inputs:** the Henocles idea (vergil-project/.github#1964), the Forgejo migration notes
+(vergil-project/.github#1492, including gate placement by lifecycle stage), the Mac Studio
+item (vergil-project/.github#1968), the June 2026 forge designs in `vergil-tooling/docs/specs/`
+(the forge abstraction strategy, the local host, observability), and what this epic learned.
+
+**It absorbs the Henocles architecture and roadmap item** (vergil-project/.github#1967), which
+closes pointing to this epic, so the fleet has one roadmap.
+
+**The naming model**, as context (still settling): **Vergil** keeps its name, as the agent and
+the concept; **HenoclesOne** (N=1) is the machine, the pipeline or factory that carries out
+what Vergil does; **Henocles** is the Greek name it is founded on.
+
+### 5.8 The picture
+
+A human task: the owner produces a picture of HenoclesOne, the ship, with Vergil and the owner
+as its co-pilots. The owner closes it when the image exists.
+
+## 6. Constraints
+
+- Runs on the MacBook Pro alongside the agent VMs, within its memory and CPU.
+- Everything built must move to the Mac Studio unchanged.
+- Agent sessions run as the user agent; anything needing a human identity is a human-run step.
+- Vergil's GitHub-based work continues undisturbed throughout.
+
+## 7. Left to the builder
+
+- **Container runtime for the runner.** Forgejo's runner expects a Docker-compatible API, and
+  the VMs use `nerdctl`. Settle this first, as a spike: it is the main technical risk.
+- **VM-to-VM networking:** how agent VMs reach the forge (host port forward or a shared Lima
+  network).
+- Whether Postgres data sits on the host mount or the VM disk with dumps to the host, judged on
+  the shared filesystem's behaviour under Postgres.
+- How `app.ini` is set: a template, the admin command, or both.
+- Snapshot retention.
+- The playground workflow's content.
+- The CLI's language and shape, within the fleet's conventions.
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| The runner cannot use the VM's container runtime | An early spike; fall back to a Docker-compatible runtime inside the forge VM |
+| Postgres on a shared host mount misbehaves | Keep its data on the VM disk with dumps to the host |
+| A v18 breaking change | Snapshot first; read the release notes; the instance holds no real data |
+| The laptop runs short of resources | Size the forge VM small; the forge is stopped when not in use |
+| The roadmap drifts into building | The roadmap stage files planning issues only; building is later epics |
