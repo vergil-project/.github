@@ -257,8 +257,9 @@ macOS host (the MacBook Pro now; HenoclesOne at home later)
 - **It travels.** At home the services host runs on HenoclesOne, using that machine's
   resources. When the owner travels, it moves to the MacBook Pro, accepting less performance,
   and moves back on return. It is never tied to one Mac. The move is planned downtime, not an
-  atomic switch: a clean stop of every service, a scripted copy of the host data, and a start on
-  the other machine.
+  atomic switch: a clean stop of every service, a copy of the host data made by the services
+  host's own snapshot (`backup` on one Mac, the snapshot copied across, `restore` on the other,
+  §5.6), and a start on the other machine.
 
 **Networking: built now so that it never needs redesigning.** This epic does not design the
 network between the two Macs, but it follows the rules that keep that design open:
@@ -364,7 +365,8 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   that expand the fleet, belong to the human, so `agent-user` does not create repositories.
 - **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
   server-side admin command, which needs no account. Where that command cannot make a change,
-  setup uses a one-run token that it deletes before it exits, never a stored one.
+  setup uses a one-run `forge-admin` token that it deletes before it exits, never a stored one,
+  and never a token for any other account.
 - **Each agent identity's forge token is handled as its GitHub App key is today.** On GitHub an
   agent's only stored secret is its App's private key, which `vrg-vm` injects only into that
   identity's VMs, and which mints a short-lived token per operation. Forgejo has no Apps: the
@@ -510,6 +512,10 @@ it travels.
   services, the network must extend to two Macs, and TLS must drop in.
 - Agent sessions run as the user agent; anything needing a human identity is a human-run step.
 - Vergil's GitHub-based work continues undisturbed throughout.
+- The services host reads the projects directory only from the top-level `projects_dir` of
+  `~/.config/vergil/identities.toml`, which epic vergil-project/.github#1976 introduces, and
+  accepts no per-identity fallback: with no top-level value it refuses to run. That migration
+  is done on the Mac before the services host is first deployed.
 
 ## 7. Left to the builder
 

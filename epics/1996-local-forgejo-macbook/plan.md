@@ -181,7 +181,7 @@ below (§5.1, §5.3, …) are the spec's.
 | vergil-tooling | `src/vergil_tooling/lib/identity.py` | `forge_token_path`, `forge_username` | 7 |
 | vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` | `inject_forge_access` | 7 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm.py` | call it wherever `_inject_shared_paths` is called on the Lima backend, session launch included | 7 |
-| vergil-tooling | `tests/vergil_tooling/test_identity.py`, `tests/vergil_tooling/test_vm_guest.py` | per task | 7 |
+| vergil-tooling | `tests/vergil_tooling/test_identity.py`, `tests/vergil_tooling/test_vm_guest.py`, `tests/vergil_tooling/test_vrg_vm.py` | per task | 7 |
 | vergil-tooling | `docs/site/docs/guides/account-setup.md`, `docs/site/docs/guides/credential-management.md` | the two settings; the forge token | 7 |
 | vergil-vm | `templates/agent.yaml.skel`, and the Lima-only `fj` install task 8 places | the shared VM network; `fj` | 8 |
 | vergil-vm | `templates/agent.yaml`, `opentofu/modules/*/vm/cloud-init.yaml` | regenerated and committed, as the generation checks require | 8 |
@@ -257,6 +257,9 @@ each from the planning issue to the tasks that implement its requirement:
 | GHSA-rh6f-wr96-3f5h | D2 |
 | GHSA-vjcx-6p2h-m78g | 4 |
 | GHSA-8hxq-wx52-hhxq | 6 |
+| GHSA-xqp6-vghw-27pw | 1, 4 |
+| GHSA-44qf-5g4v-5fq5 | V1 |
+| GHSA-rxvg-f25j-mcm2 | 4 |
 
 All twenty-four are `.github` advisories of the vergil-project org, and every task is in that org,
 so no retarget spans orgs.
@@ -339,8 +342,10 @@ around (§7, §8).
     system containerd. If rootful cannot meet a spec rule, the spike stops for the human.
   - `NETWORK_MODE`: the Lima network mode the `services` VM and the agent VMs share, and the
     exact `networks:` stanza for each template. It must give a path to another Mac, must not
-    be `bridged`, and must give the `services` VM an address that is stable across a VM
-    rebuild and a Mac reboot. It states whether a root-installed helper is needed on the
+    be `bridged`, must give the `services` VM an address that is stable across a VM
+    rebuild and a Mac reboot, and must let the Mac itself reach the `services` VM at that
+    address, shown in the trial by a `curl` from the Mac to a port published in the scratch
+    VM (Forgejo's port 80 once it runs there). It states whether a root-installed helper is needed on the
     Mac (then a human-run step in D1 and D2, installed before any vergil-vm release that
     carries task 8). It records that stable address as the default of `SERVICES_ADDRESS`,
     and whether the address depends on the Mac (and so must be set again after a move).
@@ -368,7 +373,11 @@ around (§7, §8).
     user's password, and the shortest token expiry v17 supports (or that it has none); a team
     as the only pusher and merger on a protected branch, and whether organization owners and
     site admins bypass that protection; a per-user repository creation limit; merging a pull
-    request when its checks succeed, through the API; and the runner's fixed registration from
+    request when its checks succeed, through the API; that every setup call tasks 4 and 5
+    make through the API (organization, team, membership, repository limit and branch
+    protection calls included) succeeds with a one-run token minted for `forge-admin`, the
+    only account a one-run token is minted for (a call that needs another account stops the
+    spike for the human); and the runner's fixed registration from
     a secret (`forgejo forgejo-cli actions register` on the forge side, `forgejo-runner
     create-runner-file` on the runner side). Tasks 4 and 5 use these and nothing else. It
     also records the `fj` (`forgejo-cli`) client: a release that publishes an arm64 Linux
@@ -608,8 +617,8 @@ around (§7, §8).
     no repository creation; sets `agent-user`'s own repository limit to `0`
     (`max_repo_creation = 0`), so it can create no repository under its own account either,
     while the instance-wide limit stays open for `pmoore`; mints `agent-user`'s token with
-    the narrowest scopes v17 offers that cover clone, push, pull requests, issues and merge
-    (named in the README, with the reach limits of the global constraints), with an expiry
+    the narrowest scopes v17 offers that cover clone, push, pull requests, issues and merge,
+    and reading commit status and Actions runs (named in the README, with the reach limits of the global constraints), with an expiry
     when `FORGE_CAPABILITIES` shows v17 supports one on a user token (the README states the
     lifetime chosen and that renewal is `rotate-agent-token`), and writes it to
     `~/.config/vergil/forge/agent-user.token`, mode `0600`, in a `0700` directory, with its
@@ -623,8 +632,8 @@ around (§7, §8).
     server-side `forgejo admin` command, or a one-run token minted for `forge-admin` under
     the same session rule below.
   - `forge_api_session` / `forge_api_end`: mint a one-run token with `forgejo admin user
-    generate-access-token` (for `pmoore`, or for `forge-admin` where a site-admin call
-    needs it), with the shortest expiry v17 supports, and delete it by the deletion path
+    generate-access-token` for `forge-admin` only, never for `pmoore` or `agent-user`
+    (spec §5.3), with the shortest expiry v17 supports, and delete it by the deletion path
     `FORGE_CAPABILITIES` records; `forge_api_session` installs a `trap` so the token is deleted on every
     exit, and refuses to mint if no confirmed deletion path is configured.
   - `cmd_protect_repo <repo> --require-check <context> [--require-check <context>…]`: on
@@ -657,6 +666,9 @@ around (§7, §8).
   calls).
   - `tests/check-setup-accounts.sh`: the recorded calls create exactly the three users, the
     organization and two teams; `agent-user` is never made site admin or organization owner;
+    the `forgejo admin user create` call for `pmoore` carries no `--admin`, and only
+    `forge-admin`'s does; every one-run token is minted for `forge-admin` and none for any
+    other user;
     `agent-user`'s repository limit is set to `0` and the instance-wide limit is not; the
     token file is mode `0600`; a second run, with a forge whose token matches the file,
     creates nothing and leaves the token file unchanged; a token file whose last 8
@@ -776,8 +788,9 @@ around (§7, §8).
     is the current host directory), runs Postgres alone on the restored directory, with its
     password from the restored `secrets/db_password`, runs `pg_restore`, then starts
     everything with `up`.
-  - `docs/operating.md`: the move between the Macs (§5.1): `backup` on one, copy the snapshot,
-    `down` and `restore` into the other's empty host directory; the Mac-side files the
+  - `docs/operating.md`: the move between the Macs (§5.1), whose scripted copy of the host
+    data is the snapshot itself, with no separate copy command: `backup` on one, copy the
+    snapshot, `down` and `restore` into the other's empty host directory; the Mac-side files the
     snapshot does not carry (the Mac's `/etc/hosts` line, `~/.config/vergil-services/config.env`
     with its `SERVICES_ADDRESS`, set again on the new Mac when task 1 found the address
     depends on the Mac, any root-installed helper task 1 names, and the agent token), and
@@ -828,7 +841,8 @@ around (§7, §8).
 - Modify: `src/vergil_tooling/lib/identity.py`, `src/vergil_tooling/lib/vm_guest.py`,
   `src/vergil_tooling/bin/vrg_vm.py`, `docs/site/docs/guides/account-setup.md`,
   `docs/site/docs/guides/credential-management.md`
-- Test: `tests/vergil_tooling/test_identity.py`, `tests/vergil_tooling/test_vm_guest.py`
+- Test: `tests/vergil_tooling/test_identity.py`, `tests/vergil_tooling/test_vm_guest.py`,
+  `tests/vergil_tooling/test_vrg_vm.py`
 
 **Interfaces:**
 
@@ -874,11 +888,12 @@ around (§7, §8).
     `test_fj_absent_warns` (no `fj` on `PATH` → a warning naming `vrg-vm rebuild`, no `fj`
     call, the git helper still set); `test_no_fj_credential_without_token` (no
     `forge_token_path` → no `fj` call).
-  - `vrg_vm` tests: `test_session_launch_injects_forge_access` (a Lima session launch
+  - `test_vrg_vm.py`: `test_session_launch_injects_forge_access` (a Lima session launch
     delivers the token and the hosts block again); `test_cloud_target_gets_no_forge_access`
     (a cloud create, start, update or session writes no token, no helper and no hosts block).
 - [ ] **Step 2: Run them to verify they fail.**
-  `vrg-container-run -- pytest tests/vergil_tooling/test_identity.py tests/vergil_tooling/test_vm_guest.py`.
+  `vrg-container-run -- pytest tests/vergil_tooling/test_identity.py tests/vergil_tooling/test_vm_guest.py tests/vergil_tooling/test_vrg_vm.py`.
+  Expected: each new test fails.
 - [ ] **Step 3: Implement** the settings, `inject_forge_access` and its calls; document the
   two settings in `account-setup.md` and the token's handling (§5.3) in
   `credential-management.md`.
@@ -1000,6 +1015,11 @@ around (§7, §8).
     branch, opened a pull request into `develop` in the web UI and saw it merge on green
     checks with no approval, and read `GET /api/v1/repos/<org>/playground` with a `pmoore`
     token (deleted after). The human comments `Mac checks: done` with the pull request's URL.
+  - Human-attested: as `pmoore`, a member of `release`, the human opened a pull request from
+    `develop` into `main` on `<org>/playground` and merged it once its required check was
+    green; then, as `forge-admin`, tried to push to `main` and to merge a pull request into
+    `main`, and both were refused. The human comments `Release gate: pmoore merged <PR URL>;
+    forge-admin refused` with the commands or pages used.
   - Human-attested: from another device on the same physical network as the Mac, `curl -m 5
     http://forge.home.arpa/` (with the Mac's VM address in that device's hosts file) and a
     connection to the Mac's own addresses on Forgejo's port both fail; the human comments
@@ -1017,10 +1037,15 @@ around (§7, §8).
      through the services VM's address (`sudo ip route add`, subnet and addresses from D1's
      status comment), try Postgres on its container address (port 5432) and Forgejo on its
      container address, and remove the route; and `ls` for any mount of the host directory.
+  7. As `agent-user`, with its token: create an issue in `<org>/playground` with `fj`,
+     comment on it, and read the merged commit's status from step 2 through the API.
 - **Acceptance:** 1 and 2 succeed, the pull request merges with no approval and only after
   its required `ci` check is green (the API shows the check on the merged commit); 3 and 4 are
   refused by the forge; 5 shows registration disabled; every probe in 6 fails and no host
-  directory mount exists; both human attestations are present.
+  directory mount exists; in 7 the issue and comment are created as `agent-user` and the
+  status read, made with `agent-user`'s token, shows the `ci` check green; every human
+  attestation (the playground, the Mac checks, the release gate and the physical network
+  probe) is present.
 
 ### Task V2: Validate the runner and its job isolation (validation)
 
