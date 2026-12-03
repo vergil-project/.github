@@ -149,8 +149,9 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
 - **No tooling redesign.** The tooling's redesign is the roadmap's output, built by later epics.
   The one change this epic makes to the tooling is narrow and named: `vrg-vm` and the
   `vergil-vm` agent template give every agent VM what reaching the forge needs, and keep it
-  across a rebuild: attachment to the shared VM network, resolution of `forge.home.arpa`, and
-  its own identity's forge token (§5.3), never another identity's.
+  across a rebuild: attachment to the shared VM network, resolution of `forge.home.arpa`, its
+  own identity's forge token (§5.3), never another identity's, and the forge client `fj` with
+  its authentication from that token (§5.5), on the Lima agent VMs only.
 - **No path in from the internet, for the foreseeable future.** No service is reachable from
   outside the owner's own machines, and no hole is punched into the home network to reach
   HenoclesOne while travelling: the services host travels instead (§5.1).
@@ -321,8 +322,8 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
 | Account | Kind | Role |
 |---|---|---|
 | `pmoore` | human | The owner's everyday account, matching the macOS login. An ordinary user, not a site admin. Owns the work; rulings and merge-review exemptions; today, the only member of the release role. |
-| `forge-admin` | human | Web-UI administration of the instance, used only for that. |
-| `agent-user` | agent | The development agent, the identity doing the work today. Writes code and workflows, opens its own pull requests into `develop` and turns their auto-merge on. Uses an organization-scoped token with the least permissions. |
+| `forge-admin` | human | Web-UI administration of the instance. Its only other use: where v17's server-side admin command cannot make a setup change, setup may mint a one-run `forge-admin` API token for that change and deletes it before it exits. |
+| `agent-user` | agent | The development agent, the identity doing the work today. Writes code and workflows, opens its own pull requests into `develop` and turns their auto-merge on. Uses a token with the narrowest scopes that work, whose reach is bounded by the account's organization membership. |
 | `agent-<role>` | agent | Reserved for future agent roles (for example `agent-audit`), each with its own rights. |
 
 **Rights mirror production Vergil on GitHub** (the identity and permission guides in
@@ -362,19 +363,23 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   expected to stay human for good: creating repositories, and the other architectural decisions
   that expand the fleet, belong to the human, so `agent-user` does not create repositories.
 - **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
-  server-side admin command, which needs no account.
+  server-side admin command, which needs no account. Where that command cannot make a change,
+  setup uses a one-run token that it deletes before it exits, never a stored one.
 - **Each agent identity's forge token is handled as its GitHub App key is today.** On GitHub an
   agent's only stored secret is its App's private key, which `vrg-vm` injects only into that
   identity's VMs, and which mints a short-lived token per operation. Forgejo has no Apps: the
   agent is an account, and its credential is a static access token that is itself used. This
   epic keeps that token on the same rails. It is delivered only to the VMs of its own identity
-  (`agent-user`'s only to the `user` identity's), by the same provisioning stage that injects the
-  App key; stored on the Mac beside the identity's existing credentials, mode `0600`, outside
-  every projects mount and outside the host directory; scoped to the organization, so it covers
-  every repository the human adds, with the least permissions that work; and given an expiry if
-  Forgejo v17 allows
-  one, or otherwise a documented rotation and revocation command, using the server-side admin
-  command. The gap from today's short-lived credentials is accepted for the bootstrap; Forgejo's
+  (`agent-user`'s only to the `user` identity's), on the Lima agent VMs only, when a VM is
+  provisioned and again at each session launch, so a rotated token reaches running VMs;
+  stored on the Mac beside the identity's existing credentials, mode `0600`, outside
+  every projects mount and outside the host directory; given the narrowest scopes v17 offers,
+  so it covers every repository the human adds to the organization with the least permissions
+  that work. Forgejo's token scopes are by kind of access, not by organization, so the token's
+  reach is bounded by `agent-user`'s membership: it belongs only to the organization's teams
+  and owns no repositories. The token is given an expiry if Forgejo v17 allows one, with a
+  warning before it lapses and renewal by rotation; and it has a documented rotation command
+  and a revoke-only command, using the server-side admin command. The gap from today's short-lived credentials is accepted for the bootstrap; Forgejo's
   Authorized Integrations (§5.2) are the roadmap's way to close it.
 - Forgejo usernames start with a letter or digit, use letters, digits, `-` and `_`, and have no
   repeated or trailing special character
@@ -398,7 +403,10 @@ ordinary repository of setup code, not an adapter.
 - No repository makes the forge its canonical home in this epic.
 - **The agent's forge client.** On the forge, the agent uses raw `git` and `forgejo-cli`
   (`fj`), Forgejo's own command-line client, in forge repositories that carry no
-  `vergil.toml`, which the hook guard leaves alone. A git credential helper scoped to
+  `vergil.toml`. The hook guard decides whether it applies from the working directory of each
+  command, not from the repository a command targets: it applies when a `vergil.toml` lies in
+  that directory's ancestry. So forge work runs from a working directory with no `vergil.toml`
+  above it, outside every Vergil-managed tree. A git credential helper scoped to
   `http://forge.home.arpa/` supplies the token. No `vrg-*` tool changes. Gitea's `tea` is not
   used: the forge is Forgejo-native, with no Gitea compatibility to keep. A feature `fj` lacks is
   reported to the human, and is a chance to contribute it upstream.
@@ -419,13 +427,19 @@ ordinary repository of setup code, not an adapter.
 - **The runner keeps its identity across a rebuild.** It is registered from a fixed secret,
   generated once and kept with the instance secrets, and injected when the VM starts, using
   Forgejo's server-side runner registration, so a rebuild reuses the same runner rather than
-  registering a new one. The builder confirms v17 supports this; if it does not, a rebuild
-  removes the old runner's registration instead.
+  registering a new one. The builder confirms v17 supports this; if it does not, the gap is
+  reported to the human, not worked around.
 - **Snapshot and restore**: a snapshot of the Forgejo data and a `pg_dump`, written to the
   host, proven by restoring it into a rebuilt instance. The snapshot is service-aware: it is
   taken with the services stopped or quiesced, and written as static files. A copy of a live
   data directory is not a usable backup, so the host's own backup (Time Machine) protects the
   snapshot files, and a restore always starts from a snapshot, never from a live directory.
+- **Upgrades go through the CLI's `upgrade` command.** Every image is pinned to an exact
+  version, so a rebuild is reproducible; staying current within a major version (17.0.2 to
+  17.0.3, say) is a change to the pin followed by `upgrade`, which takes a snapshot first, stops
+  the services cleanly, starts them on the new pins and checks that the running version matches
+  the pin. Patch releases carry the security fixes, so they are applied as they ship. Detecting
+  a new point release automatically is a roadmap item.
 - **The v17 → v18 upgrade**, once v18 ships (due 2027-01-14) and before v17's support ends
   (2027-01-28), with a snapshot taken first. Like the snapshot, it rehearses the move between
   the Macs. It is a task of its own, gated on v18's release, and nothing else in the epic waits
@@ -460,6 +474,8 @@ epic's directory, and files several planning issues, each to be planned with `ep
 - The identity for mechanized, non-AI jobs, today each org's automation App, and whether
   Forgejo's own Actions token or another account takes that role.
 - How the tooling becomes Forgejo-native, with no compatibility layer.
+- How the services host learns of new releases of its pinned images, the job Dependabot does on
+  GitHub, so that patch releases are applied as they ship (§5.6).
 - The agent's client tooling and its guards. `vrg-git` and `vrg-gh` are tightly coupled to
   GitHub, have grown large, and date from the fleet's earliest use of AI, so some of what they
   do may be legacy. Each wrapper and each guard is re-evaluated from first principles: whether it
