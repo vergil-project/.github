@@ -2,7 +2,8 @@
 
 - **Epic:** vergil-project/.github#1996
 - **Planning issue:** vergil-project/.github#1995 (review history is in its comments)
-- **Status:** Design approved 2026-12-02
+- **Rebase task:** vergil-project/.github#2048 (review history is in its comments)
+- **Status:** in design review
 - **Repos:** a new `vergil-project/vergil-services` (the services host); `vergil-project/vergil-tooling`
   and `vergil-project/vergil-vm` (the agent VMs' access to the forge, §3.3); the epic, spec, plan,
   roadmap and retrospective in `vergil-project/.github`
@@ -129,9 +130,11 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
 - One Forgejo runner running one workflow on a repository, its jobs isolated from the services
   as §5.1 requires, proven by the check there.
 - Tear-down and rebuild of the VM from nothing with one command, reliably, keeping the data
-  (§5.6).
-- A local snapshot and restore, proven by restoring, and the v17 → v18 upgrade done with it,
-  or moved to a follow-on item under §5.6's slip rule.
+  disk and everything on it (§5.6).
+- Automated, verified snapshots of the data disk on the Mac, with retention, a checksum
+  verification and an automated restore test, and a restore proven by restoring (§5.6); the
+  v17 → v18 upgrade done with them, or moved to a follow-on item under §5.6's slip rule.
+- The data disk excluded from Time Machine, and kept excluded (§5.6).
 - The architecture roadmap and the planning issues it calls for.
 
 ### 3.3 Non-goals
@@ -187,7 +190,7 @@ reference.
 
 | Approach | Trade-offs | Outcome |
 |---|---|---|
-| **A. Dedicated Lima VM**, Forgejo and Postgres as containers, data on a host directory | Same tooling as the agent VMs (Lima, Ubuntu, `nerdctl`); reproducible from one definition; disposable; runs identically on the Mac Studio. Costs one more VM's resources and VM-to-VM networking. | **Chosen** |
+| **A. Dedicated Lima VM**, Forgejo and Postgres as containers, data on a dedicated data disk | Same tooling as the agent VMs (Lima, Ubuntu, `nerdctl`); reproducible from one definition; disposable; runs identically on the Mac Studio. Costs one more VM's resources and VM-to-VM networking. | **Chosen** |
 | B. Native on macOS (Homebrew Forgejo and Postgres under `launchd`) | Lightest and fastest, but hard to rebuild cleanly, not a platform Forgejo targets first, and CI jobs still need a container runtime, so a VM appears anyway. | Rejected |
 | C. Containers directly on macOS (Docker Desktop, Colima, Apple's `container`) | Each hides a VM underneath: A's costs with less control, on a runtime the fleet does not use. | Rejected |
 
@@ -201,6 +204,16 @@ services host. The forge is not the only service the home enterprise needs (DNS 
 next), and a forge-specific VM and repository would likely be renamed and restructured within
 months.
 
+Where the durable data lives had two options. The first design put it in a host directory on
+the Mac, mounted into the VM. The spike's first host round showed that this mount cannot
+meet the design: on a Lima `vz` VM, the virtiofs host mount does not hold a file's owner,
+group or mode inside the VM (`chown` succeeds and changes nothing), so no per-path ownership
+can be set or relied on, and the Mac's APFS volume is case-insensitive where the forge
+expects Linux file names. The choice is a **dedicated Lima data disk**: a raw disk image the
+Mac stores, attached to the VM as a second disk and formatted ext4 inside it, so owners,
+modes and case-sensitive names hold as they do on any Linux host (human ruling on
+vergil-project/vergil-services#1, 2026-12-04).
+
 ## 5. Design
 
 ### 5.1 The services host
@@ -208,11 +221,15 @@ months.
 ```text
 macOS host (the MacBook Pro now; HenoclesOne at home later)
 │
-├─ ~/dev/services/  (the host directory)  all durable state, per service; owner-only
-│    forgejo/   (repositories, app.ini, attachments)
+├─ Lima disk: services-data  (a sparse raw image; ext4 inside the VM; excluded from
+│    Time Machine)  all durable state and the instance secrets, per service
+│    forgejo/   (repositories, app.ini, attachments, secrets/)
 │    postgres/
 │
-├─ Lima VM: services (long-lived, rebuildable, travels between the Macs)
+├─ ~/dev/services-snapshots/  verified snapshots of the data disk; owner-only
+│
+├─ Lima VM: services (disposable, rebuildable, travels between the Macs)
+│    ├─ mounts nothing of the Mac; attaches services-data
 │    └─ containers
 │         ├─ forgejo          (v17)       reached as forge.home.arpa
 │         ├─ postgres         (Forgejo's database)
@@ -228,21 +245,24 @@ macOS host (the MacBook Pro now; HenoclesOne at home later)
   service, not redesigning the host. The observability stack may get its own VM, as the
   watcher outside what it observes; the roadmap decides.
 - **Lima**, matching the agent VMs (Ubuntu 24.04, arm64, `nerdctl`).
-- **The VM holds no state,** as the agent VMs hold none. Everything in it is rebuilt from its
-  definition, injected when it starts, or mounted from a fixed directory on the Mac. The Forgejo
-  and Postgres data directories are both host mounts, at fixed paths under the host directory;
-  neither lives on the VM disk. Erasing the VM loses nothing, and rebuilding it re-attaches the
-  host data.
-- **The host directory is the services' alone.** It is `~/dev/services/` by default, beside
-  `~/dev/projects/` and never inside it, and its path is a configuration value. It holds only
-  the file-system data of Forgejo and Postgres that cannot live in the VM and must be kept apart
-  from the VM's other processes; everything else the VM needs follows the `vrg-vm` pattern
-  (rebuilt, or injected at start). Whether it is one mount with a directory per service, or a
-  separate mount per service, is the builder's call. `~/dev/projects/` holds the git
-  repositories the agent VMs mount; the services' raw data never lives there. The
-  host directory is readable and writable only by the owner, and only two places reach it: the
-  Mac itself and the `services` VM, which mounts it and nothing else of the Mac. No agent VM
-  mounts it.
+- **The VM is disposable; the data disk holds the state.** The VM's own disk holds nothing
+  that must survive: everything on it is rebuilt from its definition or injected when it
+  starts. All durable state, Forgejo's and Postgres's data and the instance secrets (§5.6),
+  lives on one dedicated Lima data disk, `services-data` by default (its name is a
+  configuration value). It is a raw disk image that Lima stores on the Mac, attached to the
+  `services` VM as a second disk and formatted ext4 inside it, one directory per service.
+  Deleting the VM leaves the disk in place, so erasing the VM loses nothing, and a rebuild
+  recreates the VM and re-attaches the disk as it is.
+- **The data disk is the services' alone.** Only the `services` VM attaches it, and Lima
+  attaches a disk to one VM at a time. ext4 inside the VM enforces each path's owner, group
+  and mode (Postgres's uid, Forgejo's `git` user, owner-only secret files) and keeps names
+  case-sensitive, as the forge expects. No agent VM can reach it: it is not in any directory
+  the agent VMs mount, and the `services` VM mounts nothing of the Mac at all. While the VM is
+  stopped, the image is one quiet file, which is what snapshots and moves copy.
+- **The disk is sized generously and grows.** The image is sparse, so a generous initial size
+  (a configuration value, 256 GiB by default) costs only the space the data uses. ext4 can
+  grow but not shrink, so growing is a documented, deliberate step: the disk is resized while
+  the VM is stopped, and the file system is grown inside the VM on the next start.
 - **Runner jobs are isolated from the services, in the same VM.** The runner lives on the
   services host, with no VM of its own. Its jobs run in containers on a container runtime of
   their own, separate from the one that runs Forgejo and Postgres. A job never receives a
@@ -257,9 +277,9 @@ macOS host (the MacBook Pro now; HenoclesOne at home later)
 - **It travels.** At home the services host runs on HenoclesOne, using that machine's
   resources. When the owner travels, it moves to the MacBook Pro, accepting less performance,
   and moves back on return. It is never tied to one Mac. The move is planned downtime, not an
-  atomic switch: a clean stop of every service, a copy of the host data made by the services
-  host's own snapshot (`backup` on one Mac, the snapshot copied across, `restore` on the other,
-  §5.6), and a start on the other machine.
+  atomic switch: a clean stop of every service, a copy of the data disk made by the services
+  host's own snapshot (`backup` on one Mac, the snapshot copied across and its checksum
+  verified on the other, `restore` there, §5.6), and a start on the other machine.
 
 **Networking: built now so that it never needs redesigning.** This epic does not design the
 network between the two Macs, but it follows the rules that keep that design open:
@@ -285,7 +305,7 @@ network between the two Macs, but it follows the rules that keep that design ope
 - **Only a service's front door is on the shared VM network.** Of the forge, only Forgejo's
   HTTP endpoint is reachable there; Postgres stays on a container network internal to the
   services VM. A check run from an agent VM proves it cannot reach Postgres, the services VM's
-  SSH, the runner or the host directory.
+  SSH, the runner or the data disk.
 - **Plain HTTP, for the bootstrap only.** The host holds no real data and is rebuilt often.
   Because clients use names, adding TLS later changes the transport and nothing else: the
   certificate is issued for the name every client already uses.
@@ -375,7 +395,7 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   (`agent-user`'s only to the `user` identity's), on the Lima agent VMs only, when a VM is
   provisioned and again at each session launch, so a rotated token reaches running VMs;
   stored on the Mac beside the identity's existing credentials, mode `0600`, outside
-  every projects mount and outside the host directory; given the narrowest scopes v17 offers,
+  every projects mount and off the data disk; given the narrowest scopes v17 offers,
   so it covers every repository the human adds to the organization with the least permissions
   that work. Forgejo's token scopes are by kind of access, not by organization, so the token's
   reach is bounded by `agent-user`'s membership: it belongs only to the organization's teams
@@ -392,8 +412,8 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
 
 A new repository, `vergil-project/vergil-services`, managed by Vergil on GitHub for now, holds
 the services host: the VM definition, each service's container stack and configuration
-(Forgejo first), and a small lifecycle CLI (bootstrap, up, down, status, backup, restore,
-upgrade, rebuild). Its layout keeps each service separate, so a later service is added beside
+(Forgejo first), and a small lifecycle CLI (bootstrap, up, down, status, backup, verify,
+restore, restore-test, upgrade, rebuild, and the backup schedule's install). Its layout keeps each service separate, so a later service is added beside
 Forgejo, not woven into it. It moves onto the forge once the forge can host it. It is an
 ordinary repository of setup code, not an adapter.
 
@@ -416,26 +436,72 @@ ordinary repository of setup code, not an adapter.
 ### 5.6 Rebuild, snapshot and upgrade
 
 - **Rebuild the VM from nothing** with one command is the primary property: the VM will be torn
-  down and recreated many times before it is used for real. A rebuild never touches the host
-  directory; it recreates the VM and re-attaches the data as it is.
+  down and recreated many times before it is used for real. A rebuild never touches the data
+  disk; it recreates the VM and re-attaches the disk as it is.
 - **No tool erases the data.** Starting the data over is needed only while the design is being
   worked out, and once the forge is in use its data is the enterprise's golden data, never wiped.
-  So erasing it stays a deliberate manual step (deleting the host directory's contents by hand),
-  and the CLI has no reset or erase command. Its `restore` writes a snapshot only into an empty
-  host directory, and refuses otherwise, so it never erases data either.
-- **Instance secrets live with the data.** The secrets in `app.ini` (such as `SECRET_KEY` and
-  `INTERNAL_TOKEN`) are generated once, when the data is first created, and kept with it in the
-  host directory. A rebuild never regenerates them, so the data it re-attaches stays readable.
+  So erasing it stays a deliberate manual step (deleting the data disk by hand with Lima's own
+  command), and the CLI has no reset, erase or disk-delete command. The VM definition never
+  lets Lima format the disk; the CLI's first bootstrap formats a disk only when it carries no
+  file system at all, and refuses otherwise. Its `restore` writes a snapshot only into a new
+  data disk that does not yet exist, never over an existing one, so it never erases data
+  either.
+- **Instance secrets live with the data, on the data disk.** The secrets in `app.ini` (such as
+  `SECRET_KEY` and `INTERNAL_TOKEN`), the database password and the runner secret are
+  generated once, inside the VM, when the data is first created, and kept on the data disk,
+  readable only by the service that needs each. A rebuild never regenerates them, so the data
+  it re-attaches stays readable, and everything that must move between the Macs travels as
+  one unit.
 - **The runner keeps its identity across a rebuild.** It is registered from a fixed secret,
   generated once and kept with the instance secrets, and injected when the VM starts, using
   Forgejo's server-side runner registration, so a rebuild reuses the same runner rather than
   registering a new one. The builder confirms v17 supports this; if it does not, the gap is
   reported to the human, not worked around.
-- **Snapshot and restore**: a snapshot of the Forgejo data and a `pg_dump`, written to the
-  host, proven by restoring it into a rebuilt instance. The snapshot is service-aware: it is
-  taken with the services stopped or quiesced, and written as static files. A copy of a live
-  data directory is not a usable backup, so the host's own backup (Time Machine) protects the
-  snapshot files, and a restore always starts from a snapshot, never from a live directory.
+
+**Backups are a requirement of this epic, not a later item.** The data disk is the
+enterprise's golden data, so it is backed up automatically, and every backup is verified and
+its restore tested:
+
+- **Consistency.** A snapshot is a copy of the whole data disk, taken with the stack stopped
+  cleanly and the VM stopped, so the image is quiet and the copy is exact: the files, their
+  owners and modes, and the instance secrets, as one unit. A copy of a live image is never a
+  snapshot. A logical dump taken from a running stack is not this epic's backup; it is the
+  roadmap's, with off-box backup.
+- **Sparse-safe copy.** The image is sparse, and a snapshot must occupy about the space the
+  data uses, never the disk's full size. The copy method (an APFS clone, a sparse-aware copy,
+  or a compressed stream) is the spike's measured choice; a copy that fills out to full size
+  is a failure, not a slow success. The same method copies a snapshot to the other Mac.
+- **Verification.** Each snapshot records the SHA-256 of the image it holds, with the Forgejo
+  version and the time, in a manifest. A verify step recomputes it; a restore, a move and the
+  restore test refuse a snapshot whose checksum does not match.
+- **The restore test.** An automated test restores a snapshot into a throwaway VM with no
+  shared network, starts the stack there, checks that Forgejo answers and that Postgres opens
+  its database, and then deletes the throwaway VM and its copy of the disk. It never touches
+  the live VM or the live disk. A snapshot that passes is recorded as restore-tested.
+- **Schedule.** A per-user launchd job on the Mac, installed by the CLI with no root, runs a
+  backup and its verification daily at a configured time, and the restore test weekly. A run
+  stops the VM only for the copy, and starts it again if it was running. A run missed while
+  the Mac slept runs at the next wake. Every run's outcome is logged, and the CLI's `status`
+  shows the newest snapshot's age, whether it verified and when a restore test last passed,
+  and warns when the newest verified snapshot is older than two days.
+- **Retention.** The newest seven verified snapshots are kept, together with the newest one
+  that passed a restore test and the one taken before each upgrade, until the next upgrade
+  succeeds. After a new snapshot verifies, the backup deletes the snapshots outside that set,
+  and only snapshots it made itself. Each snapshot holds the instance secrets, which is why
+  the set is bounded.
+- **Location.** Snapshots live on the Mac in a snapshot directory, `~/dev/services-snapshots/`
+  by default (a configuration value), readable only by the owner and outside every directory
+  the agent VMs mount. Time Machine backs the snapshot directory up: snapshots are quiet,
+  static files.
+- **Time Machine excludes the data disk.** A live image changing under Time Machine would be
+  backed up inconsistently and in full. The exclusion is set on the disk's directory when the
+  disk is created, without root, as an exclusion that follows the item; the CLI checks it at
+  every `up`, `backup` and `status`, and `up` refuses to start the VM while the disk is not
+  excluded, naming the command that fixes it. `status` also warns if the snapshot directory
+  is excluded.
+- **Restore** is from a verified snapshot only, into a new data disk, with the VM stopped. The
+  configuration then names the restored disk, and the earlier disk stays until the owner
+  deletes it by hand.
 - **Upgrades go through the CLI's `upgrade` command.** Every image is pinned to an exact
   version, so a rebuild is reproducible; staying current within a major version (17.0.2 to
   17.0.3, say) is a change to the pin followed by `upgrade`, which takes a snapshot first, stops
@@ -528,13 +594,16 @@ it travels.
   step if so).
 - **How `forge.home.arpa` resolves in this epic,** on the Mac and in every agent VM, before a
   DNS service exists.
-- How Postgres runs with its data on the host mount: the data directory's ownership and
-  permissions, and the shared filesystem's `fsync` behaviour. Settle this in the early spike; if
-  it cannot be made to work, report it to the human rather than moving the data onto the VM
-  disk.
+- **The data disk's mechanics,** settled in the early spike: how Lima creates, attaches and
+  mounts it (with Lima never formatting it), its mount point and options in the VM, the owner,
+  group and mode of every path on it, that a non-owner uid cannot read or write what it should
+  not, Postgres's `fsync` behaviour on it (with a clean restart after a forced stop), that a
+  deleted and recreated VM re-attaches it intact, how the Time Machine exclusion is set and
+  checked, and how the disk grows. A gap is reported to the human, not worked around.
+- **The snapshot copy method,** within §5.6's sparse-safe rule, measured in the spike for the
+  space a snapshot takes and the time the VM is stopped.
 - How `app.ini` is set: a template, the admin command, or both, within §5.6's rule that its
   instance secrets are generated once and kept with the data.
-- Snapshot retention.
 - The playground workflow's content.
 - The CLI's language and shape, within the fleet's conventions.
 - How Forgejo expresses the production merge model: its branch protection (required checks, a
@@ -546,7 +615,11 @@ it travels.
 | Risk | Mitigation |
 |---|---|
 | The runner cannot use the VM's container runtime | An early spike; fall back to a Docker-compatible runtime inside the services VM, under the same isolation rules (§5.1) |
-| Postgres on a shared host mount misbehaves | An early spike; a failure is reported to the human, never worked around by moving the data onto the VM disk |
+| The data disk is lost, corrupted or wrongly formatted | Daily verified snapshots on the Mac, a weekly automated restore test, Time Machine over the snapshots; Lima never formats the disk and bootstrap formats only a disk with no file system |
+| Time Machine backs up the live image | The exclusion is set at disk creation and checked at every `up`, `backup` and `status`; `up` refuses while it is missing |
+| A snapshot fills out to the disk's full size | The spike measures the copy method; a full-size copy is a failure; snapshots are bounded by retention |
+| The data disk fills | A generous sparse size, its use shown by `status`, and a documented grow step |
+| Postgres on the data disk misbehaves (`fsync`) | The spike's `pg_test_fsync` run and forced-stop restart; a failure is reported to the human |
 | A v18 breaking change | Snapshot first; read the release notes; the instance holds no real data |
 | The laptop runs short of resources | Size the services VM small; stop it when not in use |
 | A networking choice that works on one Mac blocks the two-Mac design | §5.1's rules: names, not addresses; a VM network with a path to another Mac |
