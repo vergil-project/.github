@@ -451,3 +451,31 @@ changes language support, images, shared CI or release tooling.
 2. **Task 8: the follow-on brainstorm.** The human starts the
    `epic-create` run themselves; the epic waits there until its planning
    issue exists.
+
+## Evolution during execution
+
+Written at the retrospective from the epic issue's record; no entry was
+added while the tasks ran.
+
+- **2026-12-04, Task 7a (vergil-project/vergil-claude-plugin#1682):** the
+  move and link checks are Python, in a new `tools/` directory, because the
+  gate runs ShellCheck over everything under `scripts/`. The human accepted
+  the location as merged; the writer-escalation rule stays strict.
+  `issue-implement` ended at 1,088 lines, over the 500-line target; the
+  human ruled no follow-up (F1, on the epic issue).
+- **2026-12-04, Task 7d (vergil-project/vergil-claude-plugin#1685):** also
+  moved the `adhoc` mode, beyond the seams named here, since only adhoc
+  runs need it.
+- **2026-12-04, Task 7g (vergil-project/vergil-claude-plugin#1688):**
+  step 7's re-measure filed no task: every skill still over 500 lines
+  (`issue-implement`, `epic-create`, `merge-review`, `epic-implement`)
+  already had one, and `epic-rebase` stayed at 488.
+- **2026-12-04, Task 8 (vergil-project/.github#2038):** on the human's
+  decision, the follow-on brainstorm is not run within this epic. It moved
+  to the planning queue (vergil-project/.github#439), and its
+  `Blocked-by` line and native link were removed from the documentation
+  review (vergil-project/vergil-claude-plugin#1689), so the review no
+  longer waited on it.
+- **2026-12-04, documentation review:** filed one sibling,
+  vergil-project/vergil-tooling#5733, for a dead `epic-implement` anchor
+  that predates this epic.
