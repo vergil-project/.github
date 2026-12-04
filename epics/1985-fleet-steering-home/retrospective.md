@@ -15,7 +15,7 @@
 | Implementation | Wed 2 Dec 2026, 19:43 UTC | Fri 4 Dec 2026, 14:58 UTC | 1 d 19 h 14 min |
 
 The implementation window runs from the spec-and-plan PR to the last docs
-PR. The seven code and docs PRs of the build itself all merged on
+PR. The eight code and docs PRs of the build itself all merged on
 Fri 4 Dec 2026 between 12:30 and 14:58 UTC (2 h 28 min).
 
 ## 0. At a glance
