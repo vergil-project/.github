@@ -291,6 +291,12 @@ network between the two Macs, but it follows the rules that keep that design ope
   `forge.home.arpa`. A client uses the service's name, never the VM's, so a service can move
   between VMs or Macs without any client changing. In this epic the name resolves by a simple
   local mechanism; later the DNS service resolves it.
+- **The human reaches the forge from the Mac over the Mac's own loopback.** On the Mac,
+  `forge.home.arpa` resolves to the loopback address, and a Lima port forward carries it to
+  Forgejo's HTTP port in the `services` VM. So the human's sessions and credentials never
+  cross the shared VM network the agent VMs are on, while the Mac still uses the service's
+  name. This is the one forwarded port in the design, for the Mac alone; every other client
+  uses the shared VM network. It holds until TLS is in place.
 - **The agent VMs and the services host share a VM network,** rather than reaching each other
   through ports forwarded by the Mac. Lima supports VM-to-VM networks: `user-v2` connects the
   VMs of one host by name, and managed networks give VMs addresses the host can reach, with a
@@ -306,8 +312,11 @@ network between the two Macs, but it follows the rules that keep that design ope
   HTTP endpoint is reachable there; Postgres stays on a container network internal to the
   services VM. A check run from an agent VM proves it cannot reach Postgres, the services VM's
   SSH, the runner or the data disk.
-- **Plain HTTP, for the bootstrap only.** The host holds no real data and is rebuilt often.
-  Because clients use names, adding TLS later changes the transport and nothing else: the
+- **Plain HTTP, for the bootstrap only.** The forge is reachable only from the owner's own
+  machines, and the human's sessions reach it over the Mac's loopback, never across the
+  shared VM network (above). The data is treated as golden from the first day (§5.6), so
+  this reason does not rest on the data being throwaway. Because clients use names, adding
+  TLS later changes the transport and nothing else: the
   certificate is issued for the name every client already uses.
 - **Prior art:** the MQ resiliency lab (`logical-minds-foundry/mq-resiliency-lab-for-linux`)
   separates network planes, generates DNS from one topology file, and runs TLS everywhere from
@@ -425,10 +434,14 @@ ordinary repository of setup code, not an adapter.
 - No repository makes the forge its canonical home in this epic.
 - **The agent's forge client.** On the forge, the agent uses raw `git` and `forgejo-cli`
   (`fj`), Forgejo's own command-line client, in forge repositories that carry no
-  `vergil.toml`. The hook guard decides whether it applies from the working directory of each
-  command, not from the repository a command targets: it applies when a `vergil.toml` lies in
-  that directory's ancestry. So forge work runs from a working directory with no `vergil.toml`
-  above it, outside every Vergil-managed tree. A git credential helper scoped to
+  `vergil.toml`. The hook guard decides whether it applies from the session shell's working
+  directory when each command starts, not from a directory the command itself changes into,
+  nor from the repository it targets: it applies when a `vergil.toml` lies in that
+  directory's ancestry. So forge work enters a working directory with no `vergil.toml` above
+  it, outside every Vergil-managed tree, with a `cd` of its own before any forge command. A
+  session started in a forge checkout loads no repository hook guard at all; that is accepted
+  for this epic, since forge repositories hold no Vergil code and the agent token's reach is
+  bounded (§5.3), and the roadmap decides how forge repositories are guarded (§5.7). A git credential helper scoped to
   `http://forge.home.arpa/` supplies the token. No `vrg-*` tool changes. Gitea's `tea` is not
   used: the forge is Forgejo-native, with no Gitea compatibility to keep. A feature `fj` lacks is
   reported to the human, and is a chance to contribute it upstream.
@@ -488,7 +501,9 @@ its restore tested:
   that passed a restore test and the one taken before each upgrade, until the next upgrade
   succeeds. After a new snapshot verifies, the backup deletes the snapshots outside that set,
   and only snapshots it made itself. Each snapshot holds the instance secrets, which is why
-  the set is bounded.
+  the set is bounded. The bound covers the copies on the Mac only: Time Machine keeps its
+  own history of the snapshot directory. So the Time Machine destination must be encrypted,
+  and rotating the instance secrets is the control for older copies.
 - **Location.** Snapshots live on the Mac in a snapshot directory, `~/dev/services-snapshots/`
   by default (a configuration value), readable only by the owner and outside every directory
   the agent VMs mount. Time Machine backs the snapshot directory up: snapshots are quiet,
@@ -514,7 +529,9 @@ its restore tested:
   for it: the roadmap stage runs without it. If v18 has not shipped by 2027-01-21, or ships
   with a change that blocks the upgrade, the instance stays on v17's latest point release and
   the upgrade leaves this epic as a follow-on item, so the epic does not wait on Forgejo's
-  schedule.
+  schedule. From v17's end of support (2027-01-28) until the upgrade is done, the forge runs
+  a release that no longer gets security fixes, so it holds nothing but the playground
+  repository.
 - Off-box backup is a roadmap item.
 
 ### 5.7 The roadmap
@@ -620,7 +637,7 @@ it travels.
 | A snapshot fills out to the disk's full size | The spike measures the copy method; a full-size copy is a failure; snapshots are bounded by retention |
 | The data disk fills | A generous sparse size, its use shown by `status`, and a documented grow step |
 | Postgres on the data disk misbehaves (`fsync`) | The spike's `pg_test_fsync` run and forced-stop restart; a failure is reported to the human |
-| A v18 breaking change | Snapshot first; read the release notes; the instance holds no real data |
+| A v18 breaking change | A verified snapshot first, and a restore test; read the release notes; on a slip, the forge holds only the playground once v17's support ends |
 | The laptop runs short of resources | Size the services VM small; stop it when not in use |
 | A networking choice that works on one Mac blocks the two-Mac design | §5.1's rules: names, not addresses; a VM network with a path to another Mac |
 | The roadmap drifts into building | The roadmap stage files planning issues only; building is later epics |
