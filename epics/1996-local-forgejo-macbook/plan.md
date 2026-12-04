@@ -44,7 +44,11 @@ below (§5.1, §5.3, …) are the spec's.
   `services/forgejo/versions.env` (`FORGEJO_IMAGE`, `RUNNER_IMAGE`, `POSTGRES_IMAGE`), each a
   full version tag, never `latest`.
 - Service names live under `home.arpa`. Forgejo is `forge.home.arpa`; clients never use an IP
-  address, a VM name or a forwarded host port for a service.
+  address, a VM name or a forwarded host port for a service, with one exception: the Mac.
+  The Mac's `/etc/hosts` maps `forge.home.arpa` to `127.0.0.1`, and the `services` template's
+  one `portForwards` entry carries the Mac's loopback port 80 to Forgejo's port 80 in the VM,
+  so the human's sessions never cross the shared VM network. The agent VMs, the `services`
+  VM, the runner and its jobs map the name to the stable shared-network address.
 - Data disk: a Lima disk named by `SERVICES_DATA_DISK` (default `services-data`), sized by
   `SERVICES_DATA_DISK_SIZE` (default `256GiB`), both in `~/.config/vergil-services/config.env`.
   It is a sparse raw image, attached to the `services` VM only, through the template's
@@ -137,13 +141,17 @@ below (§5.1, §5.3, …) are the spec's.
   test rather than D1.
 - No Vergil repository moves to the forge; no `vrg-*` tool learns about Forgejo except
   `vrg-vm`'s injection in task 7.
-- The forge work directory: vergil-tooling's hook guard decides whether it applies from each
-  Bash call's working directory (`_scope_dir` in `vrg_hook_guard.py`), walking up for a
-  `vergil.toml`, not from the repository a command targets. Every agent step that runs raw
-  `git` or `fj` against the forge (D2, V1, V2, V3, U1) runs from `~/forge-work/` in the agent
-  VM, a directory outside `projects_dir` with no `vergil.toml` in its ancestry, entered with
-  its own `cd` before any raw `git`. A session for a `vergil-services` task otherwise works in
-  that repository's clone, where the guard applies and raw `git` is refused.
+- The forge work directory: vergil-tooling's hook guard decides whether it applies from the
+  session shell's working directory as each Bash call starts (the hook payload's `cwd`, read
+  by `_scope_dir` in `vrg_hook_guard.py`), walking up for a `vergil.toml`; not from a
+  directory the call itself `cd`s into, and not from the repository a command targets. Every
+  agent step that runs raw `git` or `fj` against the forge (D2, V1, V2, V3, U1) runs from
+  `~/forge-work/` in the agent VM, a directory outside `projects_dir` with no `vergil.toml`
+  in its ancestry, entered with a `cd` in a Bash call of its own before any raw `git`, so the
+  shell's working directory is the forge work directory when the guard reads it. A session
+  for a `vergil-services` task otherwise works in that repository's clone, where the guard
+  applies and raw `git` is refused. A session started in a forge checkout loads no
+  repository hook guard; the README records that as accepted for this epic (spec §5.5).
 - Validation is `vrg-container-run -- vrg-validate` only. In `vergil-services`, which has no
   primary language, `vrg-validate` runs the repository's checks only through
   `scripts/bin/validate-custom`, so every `tests/check-*.sh` is listed there, and a parity
@@ -153,8 +161,9 @@ below (§5.1, §5.3, …) are the spec's.
 
 1. **The forge's address changes after a VM rebuild or a Mac reboot.** Expected: the name
    still resolves to the forge everywhere, because the address is stable (task 1 decides how)
-   and `services up` fails loudly if the VM's address differs from `SERVICES_ADDRESS` or from
-   the one the Mac's `/etc/hosts` holds. Task 2 step 1 pins both mismatch failures.
+   and `services up` fails loudly if the VM's address differs from `SERVICES_ADDRESS`, or if
+   the Mac's `/etc/hosts` maps the name to anything but `127.0.0.1`. Task 2 step 1 pins both
+   failures.
 2. **`bootstrap` run a second time against existing data.** Expected: it refuses, naming the
    existing `secrets/` directory, and generates nothing. Task 3 step 1 pins it.
 3. **A snapshot directory, or a data disk whose directory on the Mac lies, inside, equal to
@@ -309,8 +318,9 @@ workflow or release tooling.
 **Slip rule (§5.6).** Tasks 9 and U1 wait for Forgejo v18. If v18 has not shipped by
 2027-01-21, or ships with a change that blocks the upgrade, the human closes 9 and U1 as not
 planned, and the run files an intake item for the upgrade with `intake-capture`, naming
-v17's latest point release as the running version. The retrospective is then blocked by
-nothing but doc-review.
+v17's latest point release as the running version, and that from 2027-01-28 until the
+upgrade the forge holds nothing but the playground repository (spec §5.6). The
+retrospective is then blocked by nothing but doc-review.
 
 ## Reset points
 
@@ -388,9 +398,13 @@ around (§7, §8).
     Mac (then a human-run step in D1 and D2, installed before any vergil-vm release that
     carries task 8). It records that stable address as the default of `SERVICES_ADDRESS`,
     and whether the address depends on the Mac (and so must be set again after a move).
-  - `RESOLUTION`: how `forge.home.arpa` resolves before a DNS service exists: an
-    `/etc/hosts` line on the Mac and in each agent VM, giving the stable address. (If the
-    spike finds the address cannot be stable, it stops for the human.)
+  - `RESOLUTION`: how `forge.home.arpa` resolves before a DNS service exists: in each agent
+    VM, an `/etc/hosts` line giving the stable address; on the Mac, the line
+    `127.0.0.1 forge.home.arpa` and the template's `portForwards` entry from the Mac's
+    loopback port 80 to Forgejo's port 80. The trial shows a `curl` from the Mac by name
+    answering through the forward, without root on the Mac, and a capture on the scratch
+    VM's shared interface seeing none of that request. (If the spike finds the address
+    cannot be stable, or the Mac cannot be served on its loopback, it stops for the human.)
   - `RUNNER_RUNTIME`: the container runtime the runner's jobs use, separate from the one
     running Forgejo and Postgres, and how each §5.1 isolation rule is met (no control socket
     in a job, no privileged job, no host or service mounts, the forge reached only by name).
@@ -468,8 +482,7 @@ around (§7, §8).
     restore. If the chosen method makes a clone that shares blocks with the live image, the
     record says what that means for a snapshot as a backup (it is not independent of the
     live image until Time Machine has copied it).
-  - The address `RESOLUTION` maps, written in the record, so D1 can add the Mac's
-    `/etc/hosts` line before the first `up`.
+  - The stable address `RESOLUTION` maps for the agent VMs, written in the record.
 
 - [ ] **Step 1: Try each question on a scratch Lima VM.** The trials run in the host session
   (Evolution, 2026-12-04), on scratch VMs and a scratch data disk named `spike-*`, and come
@@ -534,8 +547,8 @@ around (§7, §8).
     fields.
   - `hosts_write <address>` (in `lib/hosts.sh`): writes
     `~/.config/vergil/services-hosts`, mode `0644`, one line `<address> forge.home.arpa`;
-    `hosts_check <address>`: exits 1 naming both addresses if the Mac's `/etc/hosts` maps
-    `forge.home.arpa` elsewhere or not at all.
+    `hosts_check`: exits 1, naming what it found, unless the Mac's `/etc/hosts` maps
+    `forge.home.arpa` to `127.0.0.1` and nothing else.
   - `lima/services.yaml`: Ubuntu 24.04 arm64, explicit `cpus`, `memory` and `disk` from
     `FOOTPRINT` (never Lima's defaults), the system (rootful) containerd and `nerdctl`
     from `SERVICE_RUNTIME`, the `NETWORK_MODE` stanza, an empty `mounts:` list, the
@@ -570,8 +583,9 @@ around (§7, §8).
   - `tests/check-template.sh`: the rendered template sets `cpus`, `memory` and `disk` to the
     `FOOTPRINT` values; its `mounts:` list is empty; it has one `additionalDisks` entry,
     naming `SERVICES_DATA_DISK`, with formatting off; it mounts that disk at
-    `/srv/services`; no `networks:` entry has `mode: bridged`; no
-    `portForwards:` entry; the containerd is the system one; the VM's `/etc/hosts` gets the
+    `/srv/services`; no `networks:` entry has `mode: bridged`; exactly one
+    `portForwards:` entry, from `127.0.0.1` port 80 on the Mac to guest port 80; the
+    containerd is the system one; the VM's `/etc/hosts` gets the
     `services-hosts` line; the ruleset is loaded at boot, its inbound policy on the shared
     interface is drop with TCP 80 and the Lima management source as the only accepts, and it
     drops forwarding from the shared interface into the container subnets with exactly one
@@ -579,8 +593,9 @@ around (§7, §8).
     the shared-network address (no other accept in the forward path names a container
     address or subnet); every script in the repository starts `#!/usr/bin/env bash`.
   - `tests/check-hosts.sh`: `hosts_write 192.0.2.10` writes exactly
-    `192.0.2.10 forge.home.arpa`; `hosts_check 192.0.2.10` against a fake `/etc/hosts` mapping
-    `forge.home.arpa` to `192.0.2.11` exits 1 naming both addresses; `up`, with `limactl`
+    `192.0.2.10 forge.home.arpa`; `hosts_check` against a fake `/etc/hosts` mapping
+    `forge.home.arpa` to `192.0.2.11` exits 1 naming it, and against one mapping it to
+    `127.0.0.1` passes; `up`, with `limactl`
     stubbed to report the VM's address as `192.0.2.12` and `SERVICES_ADDRESS=192.0.2.10`,
     exits 1 naming both addresses and writes no `services-hosts` (Review focus 1).
   - `tests/check-validator-list.sh`: the checks listed in `scripts/bin/validate-custom` and
@@ -913,7 +928,9 @@ around (§7, §8).
     the Mac, any root-installed helper task 1 names, the backup schedule (task 6b) and the
     agent token), and that `rotate-agent-token` follows every move and every manual data
     reset; that erasing the data disk is a manual step only; how to grow the disk; the
-    retention rule; and the patch routine (below).
+    retention rule, and that it bounds only the copies on the Mac (Time Machine keeps older
+    ones on its encrypted destination, and rotating the instance secrets is the control for
+    them); and the patch routine (below).
   - `cmd_upgrade`: applies whatever `versions.env` now pins, for a patch release within a
     major version and for a major upgrade alike. It runs `cmd_backup --pre-upgrade` first and
     stops if the backup or its verify fails; starts the stack with `up` on the pinned images;
@@ -1136,11 +1153,12 @@ around (§7, §8).
   - Human-attested: the `identities.toml` migration of epic vergil-project/.github#1976 is
     done on the Mac, so `~/.config/vergil/identities.toml` has a top-level `projects_dir`;
     the human comments `identities.toml: top-level projects_dir present`.
+  - Human-attested: the Mac's Time Machine destination is encrypted; the human comments
+    `Time Machine destination: encrypted`.
 - **Human-run steps:**
   1. `cd ~/dev/projects/vergil-project/vergil-services && vrg-git pull`.
   2. Any root-installed helper task 1's record names.
-  3. Add the line `<address> forge.home.arpa` to the Mac's `/etc/hosts` (`sudo`), with the
-     stable address task 1's record gives.
+  3. Add the line `127.0.0.1 forge.home.arpa` to the Mac's `/etc/hosts` (`sudo`).
   4. `bin/services bootstrap` (creates the data disk, excludes it from Time Machine,
      formats it and creates the data and secrets), `bin/services up` (starts the stack),
      `bin/services setup-accounts`, `bin/services status`, and `tmutil isexcluded` on the
@@ -1421,6 +1439,18 @@ this epic; and that Time Machine must exclude the disk.
   exclusion).
 - New task 6b: the restore test and the backup schedule, blocked by Task 6. V3 is now
   blocked by 6b instead of 6.
+- The data is golden from the first day: the reasons given for plain HTTP and for the v18
+  risk no longer rest on the forge holding no real data, and from v17's end of support
+  until the upgrade the forge holds nothing but the playground (spec §5.1, §5.6, §8; the
+  slip rule).
+- The Mac reaches the forge over its own loopback, through the `services` template's one
+  port forward, so the human's sessions never cross the shared VM network (spec §5.1; the
+  global constraints; Task 1's `RESOLUTION`; Task 2's `hosts_check` and template; D1).
+- Retention bounds the snapshot copies on the Mac only; the Time Machine destination must be
+  encrypted, attested in D1 (spec §5.6; Task 6's `docs/operating.md`).
+- The hook guard's scope is described as the session shell's working directory, and a
+  session started in a forge checkout loading no repository guard is recorded as accepted
+  (spec §5.5; the global constraints).
 - Task 1 has not been built: its first host round stopped for this change, and its trials
   resume from a new host prompt once this rebase's docs PR merges. No other task had
   started.
