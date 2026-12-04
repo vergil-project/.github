@@ -248,11 +248,14 @@ it. The fix rebuilds that check; it adds no second one elsewhere.
   missing `name` or `description`; on a `name` that does not match its
   skill's directory (as the current check does) or its agent file's
   basename; on a `description` over 1024
-  characters; and on a `description` the parse truncated (a `#` comment
-  cut it), detected however the builder chooses.
+  characters; on a block with any duplicated top-level key, which keeps
+  the rejection of a second `tools:` or `model:` line the agent checks
+  make today (a YAML parser keeps the last value silently); and on a
+  `description` written as a plain scalar. A `#` comment can cut only a
+  plain scalar, so that rule is the truncation check.
 - It is tested with the inputs that broke: each of the five truncated
-  descriptions and the three unparseable ones, plus ordinary frontmatter
-  that must pass.
+  descriptions and the three unparseable ones, failing as they are and
+  passing once quoted, plus ordinary frontmatter that must pass.
 - The "Validation in this repo" section of the plugin's CLAUDE.md is
   updated in the same PR to describe the rebuilt check.
 - The agent tools and model checks (`check_agent_tools`,
@@ -261,10 +264,16 @@ it. The fix rebuilds that check; it adds no second one elsewhere.
   so the first PR stays small and the script ends with one parser.
 
 **It ships first, on its own.** The check lands in the same PR as the
-YAML fixes to the eight broken descriptions (quoting them, not yet
-rewriting them), as the epic's first task, so the live bug is fixed
-without waiting for anything else. Both are in the plugin repo, so there
-is no cross-repo release order.
+YAML fixes, as the epic's first task, so the live bug is fixed without
+waiting for anything else. Since the check rejects plain scalars, that PR
+quotes all 17 skill descriptions without changing a word, the eight
+broken ones among them; it rewrites none. Both are in the plugin repo, so
+there is no cross-repo release order.
+
+**The fix is confirmed in Claude Code itself.** The strict parse proves
+the YAML, not what Claude Code's more lenient loader shows. Once a plugin
+release carries the fix, a validation checks that Claude Code's live skill
+listing shows each of the eight fixed descriptions in full.
 
 The same PR shortens every description then over 1024 characters (once
 quoted, a truncated description loads in full, and some that parse today
@@ -305,8 +314,12 @@ every run takes.
   keeps links that only resolve from SKILL.md (relative paths such as
   `../../docs/…`, and same-file `#anchor` links), and text left behind
   links to sections that moved out. Each such target is rewritten to
-  resolve from where the text now is. The PR's review checks that the
-  prose is unchanged with link targets ignored, and that every link in
+  resolve from where the text now is. Besides rewritten link targets, a
+  restructure adds only two kinds of line: one link line in SKILL.md where
+  each moved section left, pointing to its reference file, and the stub
+  heading and its one pointer line below. The PR's review checks that the
+  prose, with link targets ignored and exactly those added lines excluded,
+  is unchanged, and that every link in
   every markdown file in vergil-claude-plugin resolves, not only in the
   touched files, relative file paths included (markdownlint
   catches only broken anchors within a file). Whether that link check is
@@ -315,13 +328,14 @@ every run takes.
   into a moved section from any file in vergil-claude-plugin: other
   skills, the agent definitions in `agents/*.md` (task-runner follows
   links into issue-implement while it runs), docs and site docs.
-- **A stub heading stays for each section linked from another repo.**
+- **A stub heading stays for each section an absolute URL links to.**
   Some inbound links are absolute URLs into the plugin's `develop` branch,
   kept in the docs repo and vergil-tooling, which no plugin PR can change
-  and no lint resolves across repos. For each moved section such a link
-  targets, SKILL.md keeps its heading, unchanged, with one line pointing
-  to the reference file, so the old anchor still resolves. This is the
-  one addition a restructure PR makes besides links.
+  and no lint resolves across repos, and in the plugin's own site docs.
+  For each moved section such a link targets, from another repo or from
+  the plugin itself, SKILL.md keeps its heading, unchanged, with one line pointing
+  to the reference file, so the old anchor still resolves. The heading
+  then appears both there and in the reference file.
 - **One skill per PR, re-measured first.** Each PR re-counts its skill on
   current `develop` and re-finds its seams, since the skills keep
   changing. The starting order is by payoff: `issue-implement` first

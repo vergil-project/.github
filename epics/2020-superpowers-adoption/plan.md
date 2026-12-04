@@ -171,24 +171,26 @@ Repo: vergil-project/vergil-claude-plugin. Ships first, on its own
   `hooks/tests/skill-frontmatter.test.sh`, in the style of
   `agent-models.test.sh` (scratch roots, the check sourced from
   `validate-custom`, exit status and named file asserted). Cases:
-  - fails: no frontmatter; frontmatter that does not parse (an unquoted
-    `:` inside a plain scalar, as `epic-create`, `hoshin` and `pr-repair`
-    have today); missing `name`; missing `description`; skill `name` not
+  - fails: no frontmatter; frontmatter that does not parse (one case per
+    real unparseable description, `epic-create`, `hoshin` and `pr-repair`,
+    copied verbatim from `develop`: each has an unquoted `:` inside a plain
+    scalar, and `hoshin`'s also holds multibyte characters); missing `name`; missing `description`; skill `name` not
     its directory; agent `name` not its file's basename; any top-level key
     given twice (skill and agent); a description of 1025 parsed
     characters, once in ASCII and once containing multibyte characters
     such as `—` and `→`; a plain-scalar description that parses in full
     (no `#`, and no colon followed by a space); a plain-scalar description cut by `#` (one
-    case per real cut description: the five `TRUNC` rows above, copied
-    verbatim from `develop`);
-  - passes: each of those five quoted; a description of exactly 1024
+    case per real cut description: the five rows marked "cut by `#`" in
+    the table above, copied verbatim from `develop`);
+  - passes: each of those eight real descriptions quoted; a description of exactly 1024
     parsed characters, written double-quoted with escaped `"` so its raw
     text is longer; a description of exactly 1024 characters containing
     multibyte characters (more than 1024 bytes); a block-scalar agent
     description as in `agents/*.md`.
 - [ ] **Step 2: Run them to see them fail:**
   `vrg-container-run -- bash hooks/tests/skill-frontmatter.test.sh`.
-  Expected: the parse, agent-name, length and truncation cases fail.
+  Expected: the parse, agent-name, length, duplicated-key, plain-scalar
+  and truncation cases fail.
 - [ ] **Step 3: Rebuild `check_skill_frontmatter`** on the parser: extract
   the `---` delimited block at the top syntactically, parse it as YAML
   with `yq`, reject a block with any duplicated key in the parser function
@@ -295,8 +297,12 @@ Repo: vergil-project/vergil-claude-plugin. Blocked by Task 1.
   inherit the parser's own rejection of duplicated keys, so each rejects
   them when it runs alone, as `test_two_model_lines_fails` runs
   `check_agent_models`.
-- [ ] **Step 4: Run the tests to see them pass**, then validate and
-  **commit** (`vrg-commit --type refactor --scope validate`).
+- [ ] **Step 4: Run the tests to see them pass.**
+- [ ] **Step 5: Refactor:** remove the per-check awk counting of `tools:`
+  and `model:` lines that the parser's duplicate-key rejection now covers,
+  and any helper left unused; run the tests again to see them still pass.
+- [ ] **Step 6: Validate** and **commit** (`vrg-commit --type refactor
+  --scope validate`).
 
 ### Tasks 6a and 6b: rewrite the descriptions
 
@@ -363,8 +369,11 @@ Each task's steps:
   itself (specs, plans and `epics/` excluded; the table above is the
   starting list). For each moved section one targets, leave its heading in
   SKILL.md unchanged with one line pointing to its reference file.
-- [ ] **Step 5: Check the move:** the prose is unchanged with link targets
-  ignored (old SKILL.md against new SKILL.md plus reference files); every
+- [ ] **Step 5: Check the move:** the prose is unchanged (old SKILL.md
+  against new SKILL.md plus reference files), with link targets ignored
+  and exactly the allowed additions excluded: the one link line step 3
+  adds in SKILL.md where each moved section left, and each stub heading
+  step 4 keeps with its one pointer line (spec §7.4); every
   link in every markdown file in the plugin resolves, relative file paths
   and anchors included; and every absolute
   `vergil-claude-plugin/blob/develop/…#anchor` URL in the plugin resolves
