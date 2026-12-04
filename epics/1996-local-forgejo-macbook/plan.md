@@ -1149,3 +1149,45 @@ repo that needs work.
 
 Filed in `.github` with `--kind retrospective`, run with `epic-retrospective` once every other
 task is closed.
+
+## Evolution during execution
+
+### 2026-12-04: Host session for human-rights work
+
+The human made this decision in the epic-implement session on 2026-12-04. It is the
+authority for this entry, and the scope change is recorded in vergil-project/.github#2043.
+
+**Why.** The agent VMs cannot run Lima on the Mac. Task 1's trials (scratch VMs, `curl`
+from the Mac, a second scratch VM, forced stops) and the human-run steps of D1, D2, V1,
+V3 and U1 need the human's rights outside the sandbox. The issue skills refuse to run
+outside the `user` agent mode. Letting them run in an authorised human-rights session is
+captured as intake item vergil-project/.github#2041, which is out of this epic's scope.
+
+**The way of working.** This session is the coordinator: it drives `epic-implement`, and
+it and its sub-agents make every code change. Host work runs in a second Claude Code
+session on macOS, outside the sandbox, with the human's rights. The coordinator starts
+that session from a paste-ready host prompt in the task's body. The host prompt is added
+by the human's scope change, and it carries the host session's rules:
+
+- only the listed commands and resources;
+- the human approves anything else that changes state;
+- no git or GitHub writes;
+- it stops when anything is unexpected;
+- it never posts a secret.
+
+The host session prints one compact result block. The human posts it as their own comment
+on the task, and that trusted comment is the run's evidence. A security finding is only
+counted in the block, and its details go to the human in that session. Tasks keep their
+mixed scope; none is split.
+
+**Task 1.** Its trials (Step 1) run in the host session, per the human's scope change on
+vergil-project/vergil-services#1. The run writes the decision record only from the human's
+`Host trials: results` comment.
+
+**D1, D2, V1, V3 and U1.** Each gets a host-prompt scope change, drafted by the coordinator
+when the task is reached, before the task's run is dispatched. The step V1 has from another
+device on the physical network stays the human's own, with no host prompt.
+
+**New task X1 (vergil-project/vergil-tooling#5706).** The guide to this way of working, in
+vergil-tooling's site docs, written near the end of the epic from what it learned, with the
+human reviewing the draft. X1 is blocked by V3 and R1. doc-review is also blocked by X1.
