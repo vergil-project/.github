@@ -36,7 +36,8 @@ and load of a tool with no future in the fleet, ahead of the migration.
     vergil-claude-plugin, vergil-containers, .github, vergil-vm,
     vergil-services, and vergil-actions itself, which calls
     `ci-security.yml` by local path;
-  - `logical-minds-foundry/docs` and `mnemosys-project/docs`.
+  - `logical-minds-foundry/.github`, `logical-minds-foundry/docs`,
+    `mnemosys-project/.github` and `mnemosys-project/docs`.
 
   Every other fleet repo runs CodeQL, among them vergil-tooling, the six
   language fixtures, `mnemosys-project/melete` and the three
@@ -130,7 +131,7 @@ The removal runs in four steps, each released before the next starts:
    `CODEQL_LANGUAGES`, `_reusable_pr_contexts`' and
    `_PRODUCIBLE_GATE_CATALOG`'s CodeQL entries, `_EVIDENCE_GATE_LITERALS`'
    `CodeQL` entry and `vrg-sarif-evaluate` (its entry point, tests and
-   reference docs) are deleted. Each of the ten other fleet repos that pass
+   reference docs) are deleted. Each of the twelve other fleet repos that pass
    the line has it removed. This must follow step 2: with the old
    `ci-security.yml`, a repo that drops the line runs CodeQL by default and
    fails on a language CodeQL does not support.
@@ -189,9 +190,9 @@ spawns one doc task in vergil-tooling.
 
 ### 6.7 Tasks in other orgs
 
-The line removals in `logical-minds-foundry/docs` and
-`mnemosys-project/docs` are tasks in other orgs, filed under each org's
-proxy epic. The ruleset `update` commands for those orgs' repos run in the
+The line removals in the `.github` and `docs` repos of
+`logical-minds-foundry` and `mnemosys-project` are tasks in other orgs,
+filed under each org's proxy epic. The ruleset `update` commands for those orgs' repos run in the
 step 1 deployment, which is filed in `vergil-project`.
 
 ## 7. Approaches considered

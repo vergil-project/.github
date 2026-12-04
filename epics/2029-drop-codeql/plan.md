@@ -16,7 +16,7 @@ of CodeQL is left in vergil-actions or vergil-tooling except the
 **Architecture:** the spec's four steps (§6.1), each released before the
 next starts. Step 1 (Tasks 2–3) changes the rulesets; step 2 (Tasks 4–5)
 removes the job and the action under `v2.1`, leaving `run-codeql` as an
-input with no effect; step 3 (Tasks 7–8 and 9a–9j) removes and releases
+input with no effect; step 3 (Tasks 7–8 and 9a–9l) removes and releases
 the rest of the tooling and removes every caller's `run-codeql: false`
 line; step 4 (Tasks 10–11)
 deletes the input. Three fixture runs (Task 6) check the step 2 release
@@ -47,7 +47,7 @@ are to it.
   A deployment task re-lists each org with `vrg-gh repo list <org>
   --no-archived --json name` when it runs and adds any repo created since.
 - **The callers that pass `run-codeql: false`** (§3): vergil-actions
-  (Task 4) and the ten repos of Tasks 9a–9j.
+  (Task 4) and the twelve repos of Tasks 9a–9l.
 - **Order** (§6.1): a step's tasks start only once the step before it is
   released. The `Blocked by` column enforces it; never start a task early.
 - **Stays** (§5): `github/codeql-action/upload-sarif` in the Semgrep, Trivy
@@ -85,14 +85,14 @@ bite first. Each is pinned in the task that owns it.
 2. **A caller that drops its line too early.** With the step 1
    `ci-security.yml`, a repo that drops `run-codeql: false` runs CodeQL by
    default and fails on a language CodeQL does not support (§6.1 step 3).
-   Pinned by Tasks 9a–9j being blocked by Task 5, the step 2 release.
+   Pinned by Tasks 9a–9l being blocked by Task 5, the step 2 release.
 3. **The input deleted while a caller still passes it.** An unknown input
    makes the calling workflow invalid, so every PR in that repo fails.
    Callers include repos created after this plan by a `vrg-github-repo-init`
    that still renders the line. Pinned in Task 10's first step, which reads
    every fleet repo's `develop` `ci.yml`, and by Task 10 being blocked by
    Task 8 (the vergil-tooling release that carries Task 7's render change,
-   so a repo created afterwards gets no line) and Tasks 9a–9j.
+   so a repo created afterwards gets no line) and Tasks 9a–9l.
 4. **An evidence gate that passes with a scanner missing, or records a
    tool that did not run.** Pinned in Task 4's rewritten
    `security-gate.test.sh` (the gate needs exactly `trivy` and `semgrep`,
@@ -110,7 +110,7 @@ bite first. Each is pinned in the task that owns it.
 ## Delivery
 
 Every task is filed under the epic, vergil-project/.github#2029, in the
-repo its PR lands in, except Tasks 9i and 9j, which are filed under each
+repo its PR lands in, except Tasks 9i–9l, which are filed under each
 org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 `file-tasks` writes.
 
@@ -134,7 +134,9 @@ org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 | 9h | `vergil-project/vergil-services` | task | Remove `run-codeql: false` from `ci.yml` | - | 5 |
 | 9i | `logical-minds-foundry/docs` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
 | 9j | `mnemosys-project/docs` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
-| 10 | `vergil-project/vergil-actions` | task | Delete the `run-codeql` input (step 4) | - | 8, 9a–9j |
+| 9k | `mnemosys-project/.github` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9l | `logical-minds-foundry/.github` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 10 | `vergil-project/vergil-actions` | task | Delete the `run-codeql` input (step 4) | - | 8, 9a–9l |
 | 11 | `vergil-project/vergil-actions` | deployment | Release vergil-actions (step 4) | - | 10 |
 | doc-review | `vergil-project/vergil-actions` | task | Documentation review: drop-codeql | - | 7, 11 |
 | retrospective | `vergil-project/.github` | retrospective | Retrospective: drop-codeql | - | doc-review |
@@ -142,12 +144,13 @@ org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 - **No groups and no coordinated release.** Each step is one repo's
   change, released alone; the cross-repo order is carried by the
   deployment tasks.
-- **Tasks 9i and 9j are proxy tasks.** Their delivery-table entries name
+- **Tasks 9i–9l are proxy tasks.** Their delivery-table entries name
   the repo; `file-tasks` creates each org's proxy with `vrg-epic-create
   --proxy-for vergil-project/.github#2029 --repo <org>/docs`, files the
   task under it, and refers to it by its full ref in every `Blocked-by:`
-  (Task 10's included).
-- **Blocked-by refs in other orgs.** Tasks 9i and 9j are blocked by Task 5,
+  (Task 10's included). One proxy per org serves both of its tasks (9i and
+  9l in `logical-minds-foundry`, 9j and 9k in `mnemosys-project`).
+- **Blocked-by refs in other orgs.** Tasks 9i–9l are blocked by Task 5,
   a `vergil-project` task: written as its full ref.
 - **Task 11 is kept** although nothing after it needs the release
   installed: it is the gate that the step 4 removal shipped before the
@@ -172,7 +175,7 @@ org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
    with `vrg-release`, which moves `v2.1`.
 
 A change task whose PR GitHub refuses to push because it edits a workflow
-file (Tasks 4, 9a–9j and 10) is handed to the human as `issue-implement`
+file (Tasks 4, 9a–9l and 10) is handed to the human as `issue-implement`
 says; that is a stop the run makes only if it happens.
 
 ---
@@ -317,7 +320,7 @@ not allow it on the Forgejo forge; the release notes carry it from there.
 ### Task 5: Release vergil-actions, step 2 (deployment)
 
 - **Intro:** the step 2 removal reaches the fleet's callers only through
-  the `v2.1` tag, which the release moves. Tasks 6, 7 and 9a–9j need it
+  the `v2.1` tag, which the release moves. Tasks 6, 7 and 9a–9l need it
   released.
 - **Preconditions:** `vrg-release-record check
   vergil-project/vergil-actions#<Task 4>` exits 0.
@@ -407,7 +410,7 @@ uses it.
 - **Acceptance:** the check passes; the result records the release
   version.
 
-### Tasks 9a–9j: Remove `run-codeql: false` from a caller's `ci.yml`
+### Tasks 9a–9l: Remove `run-codeql: false` from a caller's `ci.yml`
 
 One task per repo (the delivery table), all alike. Each is blocked by
 Task 5: with the step 1 workflow, dropping the line would run CodeQL.
