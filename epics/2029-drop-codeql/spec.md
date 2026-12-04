@@ -114,8 +114,8 @@ The removal runs in four steps, each released before the next starts:
 
 1. **Rulesets first.** vergil-tooling stops requiring `security / codeql`
    and the `CodeQL` check, and drops `CodeQL` from the check-name map. The
-   human releases vergil-tooling and runs `vrg-github-repo-config update
-   --repo <owner>/<repo>` for every repo in the fleet. Until this is done,
+   human releases vergil-tooling, and every fleet repo's rulesets are
+   updated from it (section 6.4). Until this is done,
    removing the job would leave every PR in a CodeQL repo waiting on a
    required check that never reports. The producible-check structures stay
    for now: removing them here would mark live rulesets as unsatisfiable
@@ -165,8 +165,13 @@ the CodeQL branch.
 
 The ruleset change is applied to every repo in the fleet, not only those
 that ran CodeQL, so that every repo's configuration matches the released
-tooling. The human runs the `update` commands from one pasted block; it
-needs an identity with admin rights on the repos. Acceptance is that
+tooling. Every fleet repo's daily `ops.yml` runs `vrg-github-repo-config
+update` through the shared `ops-github-config.yml` with the newest
+released vergil-tooling, so the release converges the rulesets overnight.
+The deployment task then audits every fleet repo, and the human runs
+`vrg-github-repo-config update --repo <owner>/<repo>` (it needs an
+identity with admin rights) only for the repos the audit still flags,
+from one pasted block. Acceptance is that
 `vrg-github-repo-config audit` reports no CodeQL check in any fleet
 ruleset.
 
@@ -184,16 +189,21 @@ Current CodeQL documentation lives only in vergil-actions (its README and
 site docs) and vergil-tooling (its site docs, among them
 `ci-architecture.md`, `ci-evidence-convention.md`, `validation-matrix.md`,
 `reference/dev/release.md` and `standards/development/rust/overview.md`).
-The other repos mention CodeQL only in history and in the `ci.yml` line
-step 3 removes. The documentation review is filed in vergil-actions and
-spawns one doc task in vergil-tooling.
+Of the other repos, one current page describes CodeQL:
+`mnemosys-project/melete`'s `docs/repository-standards.md`, whose CI gates
+section lists `security / codeql` and `CodeQL` among the required checks
+and counts them. It is corrected once step 1 is applied. The rest mention
+CodeQL only in history and in the `ci.yml` line step 3 removes. The
+documentation review is filed in vergil-actions and spawns one doc task in
+vergil-tooling.
 
 ### 6.7 Tasks in other orgs
 
 The line removals in the `.github` and `docs` repos of
-`logical-minds-foundry` and `mnemosys-project` are tasks in other orgs,
-filed under each org's proxy epic. The ruleset `update` commands for those orgs' repos run in the
-step 1 deployment, which is filed in `vergil-project`.
+`logical-minds-foundry` and `mnemosys-project`, and the melete docs fix,
+are tasks in other orgs, filed under each org's proxy epic. The ruleset
+updates for those orgs' repos are covered by the step 1 deployment, which
+is filed in `vergil-project`.
 
 ## 7. Approaches considered
 
@@ -213,5 +223,5 @@ step 1 deployment, which is filed in `vergil-project`.
   stays tested.
 - The wording of the deprecated input's description and of the release
   notes.
-- The exact `update` command list, taken from the three orgs' repo lists
-  when the deployment task is filed.
+- The exact `update` command list: the repos the audit still flags, from
+  the three orgs' repo lists taken when the deployment task runs.

@@ -110,7 +110,7 @@ bite first. Each is pinned in the task that owns it.
 ## Delivery
 
 Every task is filed under the epic, vergil-project/.github#2029, in the
-repo its PR lands in, except Tasks 9i–9l, which are filed under each
+repo its PR lands in, except Tasks 9i–9m, which are filed under each
 org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 `file-tasks` writes.
 
@@ -136,6 +136,7 @@ org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 | 9j | `mnemosys-project/docs` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
 | 9k | `mnemosys-project/.github` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
 | 9l | `logical-minds-foundry/.github` | task (proxy) | Remove `run-codeql: false` from `ci.yml` | - | 5 |
+| 9m | `mnemosys-project/melete` | task (proxy) | Remove the CodeQL checks from `docs/repository-standards.md` | - | 3 |
 | 10 | `vergil-project/vergil-actions` | task | Delete the `run-codeql` input (step 4) | - | 8, 9a–9l |
 | 11 | `vergil-project/vergil-actions` | deployment | Release vergil-actions (step 4) | - | 10 |
 | doc-review | `vergil-project/vergil-actions` | task | Documentation review: drop-codeql | - | 7, 11 |
@@ -144,14 +145,15 @@ org's proxy epic (§6.7). The plan task ID is the `Plan task:` key
 - **No groups and no coordinated release.** Each step is one repo's
   change, released alone; the cross-repo order is carried by the
   deployment tasks.
-- **Tasks 9i–9l are proxy tasks.** Their delivery-table entries name
+- **Tasks 9i–9m are proxy tasks.** Their delivery-table entries name
   the repo; `file-tasks` creates each org's proxy with `vrg-epic-create
   --proxy-for vergil-project/.github#2029 --repo <org>/docs`, files the
   task under it, and refers to it by its full ref in every `Blocked-by:`
-  (Task 10's included). One proxy per org serves both of its tasks (9i and
-  9l in `logical-minds-foundry`, 9j and 9k in `mnemosys-project`).
+  (Task 10's included). One proxy per org serves all of its tasks (9i and
+  9l in `logical-minds-foundry`; 9j, 9k and 9m in `mnemosys-project`).
 - **Blocked-by refs in other orgs.** Tasks 9i–9l are blocked by Task 5,
-  a `vergil-project` task: written as its full ref.
+  and Task 9m by Task 3, `vergil-project` tasks: each written as its full
+  ref.
 - **Task 11 is kept** although nothing after it needs the release
   installed: it is the gate that the step 4 removal shipped before the
   documentation review and the retrospective.
@@ -202,8 +204,10 @@ removes them once the job is gone.
 - Test: `tests/vergil_tooling/test_repo_init.py`
   (`test_codeql_run_matches_ruleset_requirement`): it asserts that a
   language runs CodeQL exactly when its ruleset requires it, which fails
-  once no ruleset requires it. Weaken it to one direction: a language
-  whose ruleset requires CodeQL also runs it. Task 7 replaces it.
+  once no ruleset requires it. Replace its ruleset half with a render-only
+  assertion of the interim behaviour: the rendered `ci.yml` has
+  `run-codeql: false` exactly for the `primary-language` values (and no
+  language) not in `CODEQL_LANGUAGES`. Task 7 replaces it.
 
 - [ ] **Step 1: Write the failing tests**
   - `test_ci_gates_require_no_codeql_check`, parametrized over every
@@ -278,8 +282,11 @@ not allow it on the Forgejo forge; the release notes carry it from there.
   no effect and will be removed (§6.2); update the comments that describe
   the CodeQL branch.
 - Modify: `.github/workflows/ci.yml` (delete `run-codeql: false`)
-- Modify: `.github/workflows/smoke-setup-vergil.yml` (delete the
-  `resolve-language.sh` harness step and the comments on the CodeQL tests)
+- Modify: `.github/workflows/smoke-setup-vergil.yml`: delete the
+  `resolve-language.sh` harness step and its comment; rewrite the comments
+  on `security-gate.test.sh` and `security-tools.test.sh` to describe the
+  new gate (it needs exactly `trivy` and `semgrep`, and the tools list is
+  fixed), never delete them
 - Modify: `actions/ci/evidence/emit/action.yml` (the `tools` example names
   `trivy`, not `codeql`)
 - Modify: `actions/ci/evidence/tests/security-gate.test.sh`,
@@ -423,6 +430,21 @@ Task 5: with the step 1 workflow, dropping the line would run CodeQL.
 - [ ] **Step 4:** commit with `vrg-commit --type ci --scope ci`. The PR's
   own CI is the check: its `security` job runs with no `codeql` job.
 
+### Task 9m: Remove the CodeQL checks from melete's standards page
+
+A proxy task in `mnemosys-project/melete` (§6.6), blocked by Task 3: the
+page describes the rulesets, which stop requiring CodeQL once Task 3 has
+updated them.
+
+- [ ] **Step 1:** in `docs/repository-standards.md`'s CI gates section,
+  delete the `security / codeql` and `CodeQL` entries from the required
+  checks, and correct the count that follows them ("All twelve") to the
+  number of entries left.
+- [ ] **Step 2:** the completeness check (Global Constraints) in the
+  task's worktree prints only lines that name `codeql-action/upload-sarif`.
+- [ ] **Step 3:** `vrg-container-run -- vrg-validate` passes.
+- [ ] **Step 4:** commit with `vrg-commit --type docs --scope standards`.
+
 ### Task 10: Delete the `run-codeql` input (vergil-actions)
 
 Step 4 of §6.1.
@@ -471,7 +493,9 @@ Step 4 of §6.1.
   `reference/dev/release.md` and `standards/development/rust/overview.md`,
   so none describes CodeQL as part of the fleet's security tooling. Check
   the other fleet repos' current docs with the same grep; the spec found
-  none there (§6.6), and any it finds gets its own same-repo doc task.
+  only melete's, which Task 9m fixes (§6.6). Any other hit gets its own
+  same-repo doc task, filed under that org's proxy epic when the repo is
+  in another org.
 - **Retrospective** (`Plan task: retrospective`, `.github`, `--kind
   retrospective`, title `Retrospective: drop-codeql`), blocked by the
   documentation review. Authored with `epic-retrospective`; its merge
