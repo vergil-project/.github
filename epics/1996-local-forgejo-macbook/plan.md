@@ -47,14 +47,15 @@ below (§5.1, §5.3, …) are the spec's.
   `latest` and never a tag alone.
 - One lifecycle at a time: every `bin/services` command that starts, stops or changes the
   VM, the data disk or the forge's accounts, rights and tokens (`up`, `down`, `rebuild`,
-  `bootstrap`, `exclude-disk`, `backup`, `restore`, `restore-test`, `upgrade`,
+  `bootstrap`, `exclude-disk`, `backup`, `verify`, `restore`, `restore-test`, `upgrade`,
   `setup-accounts`, `protect-repo`, `rotate-agent-token`, `revoke-agent-token`) takes one
   host-wide lock (`lifecycle_lock`, task 2) for its whole run, and refuses at once, naming
   the holder, if it is held. The scheduled job skips and logs instead of refusing. The lock
   is taken once, by `bin/services`'s dispatcher, for the command the human or the schedule
   ran; the `cmd_*` functions and helpers never take it, so a command built from others
-  (`rebuild` from `down` and `up`, `restore` with `rebuild`'s delete-and-create step,
-  `upgrade` from `backup` and `up`) runs under the one lock.
+  (`rebuild` from `down`, `vm_recreate` and `up`, `restore` with `verify` and
+  `vm_recreate`, `backup` with `verify`, `upgrade` from `backup` and `up`) runs under the
+  one lock.
 - The services host runs only on the MacBook Pro in this epic. Moving it between the Macs,
   with a fence against running on two Macs at once and a way back from a failed move, is a
   follow-on item gated on HenoclesOne's arrival (vergil-project/.github#2060; spec §5.1). No
@@ -681,6 +682,11 @@ around (§7, §8).
     never taken over, and `status` shows it. Only the dispatcher in `bin/services` calls it, once,
     for the dispatched command when that command is in the global constraints' list; no
     `cmd_*` function or helper calls it.
+  - `vm_recreate` (in `lib/vm.sh`): exits 1, changing nothing, unless the `services`
+    instance is stopped or absent; deletes the instance with `limactl delete` when it
+    exists, renders `lima/services.yaml` with the active disk attached, and creates the
+    instance from it with `limactl create`, never starting it. It never changes a disk's
+    contents. `rebuild` (here) and `restore` (task 6) call it.
   - `disk_dir [<disk name>]` (in `lib/disk.sh`): a data disk's directory on the Mac, read
     from `limactl disk list --json` (empty when the disk does not exist); `disk_exists
     [<disk name>]`; `disk_check [<disk name>]`: exits 1 on a disk directory that
@@ -723,7 +729,7 @@ around (§7, §8).
     `FOOTPRINT` (never Lima's defaults), the system (rootful) containerd and `nerdctl`
     from `SERVICE_RUNTIME`, the `NETWORK_MODE` stanza, an empty `mounts:` list, the
     `DATA_DISK` `additionalDisks` stanza naming the active disk (rendered when the instance
-    is created, so a change of active disk takes effect through `rebuild`) with Lima's
+    is created, so a change of active disk takes effect through `vm_recreate`) with Lima's
     formatting off, its mount at `/srv/services` at every boot (a VM whose disk has no file system yet
     boots without the mount, for `bootstrap`), the `services-hosts` line in the VM's own `/etc/hosts`, and
     the `FIREWALL` ruleset, loaded at boot before containerd starts (task 5 adds the job
@@ -755,7 +761,10 @@ around (§7, §8).
     exit 1 naming both disks and `bin/services rebuild`, and `up` starts no stack; `active_disk`
     exits 1 naming `bootstrap` when its file does not exist; no file but `lib/disk.sh` writes
     the active-disk file, and only `bootstrap` and `restore` call `active_disk_set`
-    (Review focus 21).
+    (Review focus 21); `vm_recreate`, with `limactl` stubbed to report the instance
+    stopped, runs `limactl delete` and then `limactl create` with a template naming the
+    active disk, and never `limactl start`, and with the instance reported running exits 1
+    and deletes nothing; `rebuild` runs `down`, `vm_recreate` and `up` in that order.
   - `tests/check-lock.sh`: with the lock held by a live PID, `up`, `down` and `rebuild` each
     exit 1 naming the holder and touch no VM (Review focus 15); the lock is released after a
     forced failure; a lock with a dead PID from the current boot (the stubbed `sysctl`
@@ -766,7 +775,8 @@ around (§7, §8).
     with `lifecycle_lock` stubbed to count its calls, `rebuild` runs `down` and `up` to the
     end with the lock taken exactly once, and no file under `lib/` calls `lifecycle_lock`
     (tasks 3, 4 and 6 extend this check to `bootstrap`, `setup-accounts`, `protect-repo`,
-    `rotate-agent-token`, `revoke-agent-token`, `restore`, `backup` and `upgrade`).
+    `rotate-agent-token`, `revoke-agent-token`, `restore`, `backup`, `verify` and
+    `upgrade`).
   - `tests/check-config.sh` also: `FORGE_PORT` defaults to `3300`, and `config_load` exits 1
     for `80`, `0` and a non-integer.
   - `tests/check-template.sh`: the rendered template sets `cpus`, `memory` and `disk` to the
@@ -810,8 +820,8 @@ around (§7, §8).
   (`disk_check`, `attached_check` when the instance exists, `limactl start`, read the VM's address on the shared network, check it
   equals `SERVICES_ADDRESS`, `hosts_write`, `hosts_check`; it starts services only once
   their data exists), `down` (`limactl stop`), `status`, `exclude-disk`, and `rebuild`
-  (`down`, `limactl delete`, `up`, which creates the instance with the active disk attached;
-  it never changes a disk's contents). The README documents the
+  (`down`, `vm_recreate`, which creates the instance with the active disk attached, then
+  `up`; it never changes a disk's contents). The README documents the
   commands, the forge's one origin and `FORGE_PORT` (a change to it needs every Lima VM on
   the Mac rebuilt, the global constraints), the active disk, the first-run order (the Mac's
   `/etc/hosts` line, `bootstrap`, `up`), the data
@@ -1133,12 +1143,14 @@ around (§7, §8).
 
 **Interfaces:**
 
-- Consumes: `cmd_down`, `cmd_up`, `cmd_rebuild`'s delete-and-create step, `config_load`,
+- Consumes: `cmd_down`, `cmd_up`, `vm_recreate`, `config_load`,
   `contained_check`, `disk_dir`, `disk_check`, `exclude-disk`, `active_disk`,
   `active_disk_set`, `lifecycle_lock` (task 2); `SNAPSHOT_COPY` and `DATA_DISK` (task 1).
 - Produces:
-  - Every command below runs under `lifecycle_lock`; `verify` and `prune` run inside the
-    `backup` or `restore` that calls them.
+  - `backup`, `verify` and `restore` are on the global constraints' lock list, so each,
+    run on its own, runs under `lifecycle_lock`, and a standalone `verify` never races a
+    backup's `prune` or a restore test's `status` write; when `backup` or `restore` calls
+    `verify`, and when `backup` calls `prune`, they run under the caller's lock.
   - `cmd_backup [--pre-upgrade]`: refuses, before stopping anything, if `contained_check`
     refuses `SERVICES_SNAPSHOT_DIR` (mode `0700`) or `disk_check` fails (Review focus 3).
     It records whether the VM was running, stops the stack cleanly and then the VM, computes
@@ -1173,7 +1185,7 @@ around (§7, §8).
     name with `SNAPSHOT_COPY`'s method (as `DATA_DISK` records Lima importing an image); runs
     `exclude-disk <new disk name>`, so the new disk is excluded before it becomes active;
     records it as the active disk with `active_disk_set`; and recreates the `services`
-    instance with the new disk attached, by `rebuild`'s delete-and-create step, leaving the
+    instance with the new disk attached, by `vm_recreate`, leaving the
     VM stopped. It prints the new and the earlier disk's names and that `bin/services up`
     comes next. The switch needs no edit by the human (Review focus 21). It never deletes or
     changes the earlier disk.
@@ -2008,6 +2020,11 @@ this epic; and that Time Machine must exclude the disk.
   traces to a spec goal (spec §3.2).
 - Moving `vergil-services` onto the forge is a follow-on item under the gate before real
   data, not this epic's work (spec §5.4, §5.7).
+- Task 2 produces `vm_recreate`, which recreates the stopped instance with the active disk
+  attached and never starts it; `rebuild` and `restore` share it, so `restore` leaves the
+  VM stopped (Task 2; Task 6).
+- `verify` is on the lock list, so a standalone `verify` never races a backup's `prune` or
+  a restore test's status write (the global constraints; Task 2's lock check; Task 6).
 - `config_load`'s message for the per-identity `identities.toml` layout and D1's migration
   attestation are gone: vergil-tooling refuses that layout itself since
   vergil-project/vergil-tooling#5712 (Task 2; D1).
