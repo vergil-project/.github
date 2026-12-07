@@ -47,21 +47,35 @@ below (§5.1, §5.3, …) are the spec's.
   `latest` and never a tag alone.
 - One lifecycle at a time: every `bin/services` command that starts, stops or changes the
   VM or the data disk (`up`, `down`, `rebuild`, `bootstrap`, `exclude-disk`, `backup`,
-  `restore`, `restore-test`, `upgrade`, `move`) takes one host-wide lock
+  `restore`, `restore-test`, `upgrade`) takes one host-wide lock
   (`lifecycle_lock`, task 2) for its whole run, and refuses at once, naming the holder, if
   it is held. The scheduled job skips and logs instead of refusing.
-- The home Mac: each Mac is identified by its hardware UUID (`IOPlatformUUID`, read without
-  root), and `SERVICES_MACS` in `config.env` names the known Macs (`<name>=<uuid>` pairs).
-  The data disk records its home Mac's UUID in `/srv/services/.home-mac`, written by the
-  first `bootstrap`. `up` reads it once the VM has started and before any service starts,
-  and, if it names another Mac, stops the VM and exits 1 naming the home Mac. Only `move`
-  changes it (task 6).
+- The services host runs only on the MacBook Pro in this epic. Moving it between the Macs,
+  with a fence against running on two Macs at once and a way back from a failed move, is a
+  follow-on item gated on HenoclesOne's arrival (vergil-project/.github#2060; spec §5.1). No
+  command here moves the data disk to another Mac.
 - Service names live under `home.arpa`. Forgejo is `forge.home.arpa`; clients never use an IP
   address, a VM name or a forwarded host port for a service, with one exception: the Mac.
   The Mac's `/etc/hosts` maps `forge.home.arpa` to `127.0.0.1`, and the `services` template's
-  one `portForwards` entry carries the Mac's loopback port 80 to Forgejo's port 80 in the VM,
-  so the human's sessions never cross the shared VM network. The agent VMs, the `services`
-  VM, the runner and its jobs map the name to the stable shared-network address.
+  one `portForwards` entry carries the Mac's loopback port `FORGE_PORT` to Forgejo's port
+  `FORGE_PORT` in the VM, so the human's sessions never cross the shared VM network. The
+  agent VMs, the `services` VM, the runner and its jobs map the name to the stable
+  shared-network address.
+- The forge has one origin, `http://forge.home.arpa:<FORGE_PORT>/` (spec §5.1). `FORGE_PORT`
+  is a configuration value in `config.env`, default `3000`, an unprivileged port: Forgejo
+  listens and is published on it, `ROOT_URL` names it, the Mac's loopback forward, the
+  firewall's accepts, the runner, the agent's credential helper and `fj` all use it, and no
+  path uses port 80, so nothing needs a privileged port or root on the Mac. `up` writes the
+  origin, one line, to `~/.config/vergil/services-forge-origin` (mode `0644`), which
+  `vrg-vm` reads (task 7).
+- Nothing on the forge is visible without signing in (spec §5.1): `app.ini` sets
+  `[service] REQUIRE_SIGNIN_VIEW = true` and `[repository] FORCE_PRIVATE = true`, and the
+  organization is created private. An unauthenticated request reads no user, organization
+  or repository content.
+- A job runs with the least access it needs (spec §5.3): the Actions job token's default
+  permissions are the minimum v17 allows, set where task 1's `FORGE_CAPABILITIES` records,
+  and widened per workflow only as far as that workflow needs. The release gate holds
+  against the job token as it does against every account outside `release`.
 - Data disk: a Lima disk named by `SERVICES_DATA_DISK` (default `services-data`), sized by
   `SERVICES_DATA_DISK_SIZE` (default `256GiB`), both in `~/.config/vergil-services/config.env`.
   It is a sparse raw image, attached to the `services` VM only, through the template's
@@ -83,8 +97,8 @@ below (§5.1, §5.3, …) are the spec's.
   `bin/services exclude-disk`. The snapshot directory is never excluded; `status` warns if
   it is.
 - Container runtimes in the `services` VM: Forgejo and Postgres run on **rootful**
-  containerd, a system service, so Forgejo publishes port 80 directly and file ownership on
-  the data disk is not shifted by a user namespace; the VM is the boundary around this
+  containerd, a system service, so file ownership on the data disk is not shifted by a user
+  namespace; the VM is the boundary around this
   trusted software. The runner's jobs run on the second, separate runtime task 1 chooses
   (`RUNNER_RUNTIME`), because jobs run code the agent can write. From a job, only Forgejo's
   published HTTP port is reachable: no service container subnet and no other port of the VM.
@@ -103,11 +117,12 @@ below (§5.1, §5.3, …) are the spec's.
 - Cloud VMs are out of scope for this epic: they receive no forge token, credential helper or
   hosts lines, and cannot reach the forge. Only the Lima backend changes.
 - On the shared VM network, only Forgejo's HTTP port is reachable: inbound on the shared
-  interface, the ruleset accepts TCP 80 and only the traffic Lima's own management path needs
-  (keyed by its source, so `limactl shell` keeps working), and it forwards nothing from the
-  shared interface into a container subnet except connections DNATed to Forgejo's published
-  port: forwarded traffic into a container subnet is dropped unless its conntrack status is
-  `dnat` and its original destination is TCP 80 on the VM's shared-network address. The same
+  interface, the ruleset accepts TCP `FORGE_PORT` and only the traffic Lima's own management
+  path needs (keyed by its source, so `limactl shell` keeps working), and it forwards nothing
+  from the shared interface into a container subnet except connections DNATed to Forgejo's
+  published port: forwarded traffic into a container subnet is dropped unless its conntrack
+  status is `dnat` and its original destination is TCP `FORGE_PORT` on the VM's
+  shared-network address. The same
   single exception, and no other, applies to traffic from the job runtime. A routed
   connection to a container's own address is always dropped. Postgres and the runner sit on container networks
   internal to the VM. No Lima bridged mode. Forgejo's open registration is off
@@ -145,7 +160,8 @@ below (§5.1, §5.3, …) are the spec's.
   and root there can already read the data directory and `db_password`.
 - Every `bin/services` command runs on the Mac, by the human: the agent VMs cannot reach the
   services VM's SSH by design (§5.1). Agents develop and test `vergil-services` with static
-  checks in the container, and check the live forge only over `http://forge.home.arpa/`.
+  checks in the container, and check the live forge only over its origin,
+  `http://forge.home.arpa:<FORGE_PORT>/`.
 - So the CLI is written for macOS and tested as if on it: every script starts
   `#!/usr/bin/env bash` and `bin/services` exits 1 under a Bash older than 5 (the Mac's
   Bash 5 is Homebrew's); it uses the macOS (BSD) forms of `stat` (`stat -f %Lp`), `shasum -a
@@ -160,10 +176,10 @@ below (§5.1, §5.3, …) are the spec's.
   payload's `cwd`, read by `_scope_dir` in `vrg_hook_guard.py`), and Claude Code resets a
   `cd` that leaves the session's directories, so a session started in a Vergil repository
   can run no raw `git` at all. Task 7b makes the guard decide from the repository each `git`
-  command acts on (spec §5.5). Every agent step that runs raw `git` against the forge (D2,
-  V1, V2, V3, U1) then names its target in the same command, as `git -C
-  ~/forge-work/<repo> …` or `cd ~/forge-work/<repo> && git …`, from whatever session the
-  task run is in; `fj` is not a `git` command and needs no such form. A session for a
+  command acts on, accepting only the three shapes of spec §5.5 and refusing every other.
+  Every agent step that runs raw `git` against the forge (D2, V1, V2, V3, U1) then names
+  its target in the same command, in one of those shapes, as `git -C ~/forge-work/<repo> …`
+  or `cd ~/forge-work/<repo> && git …`, from whatever session the task run is in; `fj` is not a `git` command and needs no such form. A session for a
   `vergil-services` task otherwise works in that repository's clone, where raw `git` stays
   refused.
 - Validation is `vrg-container-run -- vrg-validate` only. In `vergil-services`, which has no
@@ -202,10 +218,10 @@ below (§5.1, §5.3, …) are the spec's.
    step 1 pins it.
 8. **An agent VM routes to a container subnet through the services VM, or a job connects to
    a service container's address.** Expected: the ruleset drops both, while
-   `forge.home.arpa:80`, DNATed to Forgejo, still answers from both. Tasks 2 and 5 pin the
+   `forge.home.arpa:<FORGE_PORT>`, DNATed to Forgejo, still answers from both. Tasks 2 and 5 pin the
    rules and their one exception; V1 step 6 and V2 step 2 prove them live.
 9. **`setup-accounts` with a token file the forge does not know, or with no token file while
-   the forge holds one** (after a manual data reset or a move). Expected: it refuses, naming
+   the forge holds one** (after a manual data reset or a restore). Expected: it refuses, naming
    `bin/services rotate-agent-token`. Task 4 step 1 pins it.
 10. **`upgrade` starts a version other than the one pinned** (a stale image, a wrong tag).
     Expected: it exits 1 naming both versions and the snapshot it took first. Task 6 step 1
@@ -220,16 +236,23 @@ below (§5.1, §5.3, …) are the spec's.
     verifies; it never deletes the newest restore-tested snapshot, a pre-upgrade snapshot
     before the next upgrade succeeds, or any directory `backup` did not make; a failed verify
     deletes nothing. Task 6 step 1 pins it.
-14. **A snapshot whose checksum does not match.** Expected: `verify`, `restore`,
-    `restore-test` and a move each refuse it, naming the snapshot. Task 6 and task 6b pin it.
+14. **A snapshot whose checksum does not match.** Expected: `verify`, `restore` and
+    `restore-test` each refuse it, naming the snapshot. Task 6 and task 6b pin it.
 15. **The scheduled backup fires while `up`, `rebuild` or `upgrade` runs, or the VM is
     started during a backup's copy.** Expected: the scheduled run finds the lock held, skips
     and logs it; a manual command refuses naming the holder; a backup whose VM did not stay
     stopped throughout discards its snapshot. Task 2, task 6 and task 6b pin it.
-16. **`up` on a Mac that is not the data disk's home** (after a move, or a disk copied by
-    hand). Expected: the VM stops again before any service starts, and `up` exits 1 naming
-    the home Mac. `restore` refuses a snapshot whose home is another Mac. Task 3 and task 6
-    pin it.
+16. **The restore test runs while the live VM is stopped.** Expected: the throwaway VM has
+    no port forwarded to the Mac, so it never answers as `forge.home.arpa` there; the test
+    refuses to start its stack if it finds any host port forward. Task 6b pins it.
+17. **An unauthenticated request to the forge, or a job pushing to `main`.** Expected: the
+    request reads no user, organization or repository content; a job's push to `main`,
+    merge into it and tag creation are each refused. Tasks 3 and 4 pin the settings; V1 and
+    V2 prove them live.
+18. **A raw `git` command that picks its repository by any shape but the three of spec
+    §5.5** (a second `cd`, `pushd`, a relative or repeated `-C`, `--git-dir`, `--work-tree`, a
+    `GIT_*` prefix). Expected: the guard refuses it, whatever the session's directory. Task
+    7b pins each shape.
 
 ## Files
 
@@ -244,14 +267,14 @@ below (§5.1, §5.3, …) are the spec's.
 | vergil-services | `services/forgejo/runner/` (`compose.yaml`, `config.yaml`), `lib/runner.sh` | create: the runner and its job runtime | 5 |
 | vergil-services | `lib/snapshot.sh`, `lib/upgrade.sh` | create: backup, verify, retention, restore and upgrade | 6 |
 | vergil-services | `lib/restore_test.sh`, `lib/schedule.sh`, `launchd/services-backup.plist.tmpl` | create: the restore test and the backup schedule | 6b |
-| vergil-services | `README.md`, `docs/operating.md` | per task: commands, the move between Macs, the slip rule | 2–6, 9 |
+| vergil-services | `README.md`, `docs/operating.md` | per task: commands, operations, the slip rule | 2–6, 9 |
 | vergil-services | `tests/check-*.sh`, `tests/lib/macos-stubs.sh` | per task; the BSD-only tool stubs | 2–6 |
 | vergil-tooling | `src/vergil_tooling/lib/identity.py` | `forge_token_path`, `forge_username` | 7 |
 | vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` | `inject_forge_access` | 7 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_vm.py` | call it wherever `_inject_shared_paths` is called on the Lima backend, session launch included | 7 |
 | vergil-tooling | `tests/vergil_tooling/test_identity.py`, `tests/vergil_tooling/test_vm_guest.py`, `tests/vergil_tooling/test_vrg_vm.py` | per task | 7 |
 | vergil-tooling | `docs/site/docs/guides/account-setup.md`, `docs/site/docs/guides/credential-management.md` | the two settings; the forge token | 7 |
-| vergil-tooling | `src/vergil_tooling/bin/vrg_hook_guard.py`, `tests/vergil_tooling/test_vrg_hook_guard.py` | decide raw `git`'s scope from the command's target | 7b |
+| vergil-tooling | `src/vergil_tooling/bin/vrg_hook_guard.py`, `tests/vergil_tooling/test_vrg_hook_guard.py` | decide raw `git`'s scope from the command's target, in three shapes only | 7b |
 | vergil-tooling | `docs/site/docs/guides/security-boundaries.md`, `docs/site/docs/guides/git-workflow.md` | the guard's target-based rule | 7b |
 | vergil-vm | `templates/agent.yaml.skel`, and the Lima-only `fj` install task 8 places | `fj` | 8 |
 | vergil-tooling | `src/vergil_tooling/lib/lima.py`, `tests/vergil_tooling/test_lima.py` | the shared network for a forge identity only | 7 |
@@ -413,41 +436,46 @@ around (§7, §8).
 
 - Produces, as named decisions in the record, which tasks 2 to 8 consume:
   - `SERVICE_RUNTIME`: confirms rootful containerd (a system service) for Forgejo and
-    Postgres, as the global constraints set it: Forgejo publishes port 80 on the shared-network
-    address, and the exact provisioning lines the `services` VM template uses to enable the
+    Postgres, as the global constraints set it: Forgejo publishes `FORGE_PORT` on the
+    shared-network address, and the exact provisioning lines the `services` VM template uses to enable the
     system containerd. If rootful cannot meet a spec rule, the spike stops for the human.
   - `NETWORK_MODE`: the Lima network mode the `services` VM and the agent VMs share, and the
     exact `networks:` stanza for each template. It must give a path to another Mac, must not
     be `bridged`, must give the `services` VM an address that is stable across a VM
     rebuild and a Mac reboot, and must let the Mac itself reach the `services` VM at that
     address, shown in the trial by a `curl` from the Mac to a port published in the scratch
-    VM (Forgejo's port 80 once it runs there). It states whether a root-installed helper is needed on the
-    Mac (then a human-run step in D1 and D2, installed before the forge settings are added
-    in D2). It records that stable address as the default of `SERVICES_ADDRESS`,
-    and whether the address depends on the Mac (and so must be set again after a move).
+    VM (Forgejo's `FORGE_PORT` once it runs there). It states whether a root-installed helper
+    is needed on the Mac (then a human-run step in D1 and D2, installed before the forge
+    settings are added in D2). It records that stable address as the default of
+    `SERVICES_ADDRESS`, and whether the address depends on the Mac (for the follow-on move,
+    vergil-project/.github#2060).
   - `RESOLUTION`: how `forge.home.arpa` resolves before a DNS service exists: in each agent
     VM, an `/etc/hosts` line giving the stable address; on the Mac, the line
     `127.0.0.1 forge.home.arpa` and the template's `portForwards` entry from the Mac's
-    loopback port 80 to Forgejo's port 80. The trial shows a `curl` from the Mac by name
-    answering through the forward, without root on the Mac, and a capture on the scratch
-    VM's shared interface seeing none of that request. (If the spike finds the address
+    loopback `127.0.0.1:<FORGE_PORT>` to Forgejo's `FORGE_PORT`. The trial shows the
+    forward binding without root on the Mac, a `curl` from the Mac to the forge's origin by
+    name answering through it, the same origin answering from a second scratch VM on the
+    shared network, and a capture on the scratch VM's shared interface seeing none of the
+    Mac's request. (If the spike finds the address
     cannot be stable, or the Mac cannot be served on its loopback, it stops for the human.)
   - `RUNNER_RUNTIME`: the container runtime the runner's jobs use, separate from the one
     running Forgejo and Postgres, and how each §5.1 isolation rule is met (no control socket
     in a job, no privileged job, no host or service mounts, the forge reached only by name).
     It names the nftables rules, in the `FIREWALL` ruleset, that drop job-runtime traffic to
-    every service container subnet and to every port of the VM except Forgejo's 80, with the
-    one exception the global constraints give (conntrack status `dnat`, original
-    destination TCP 80 on the shared-network address), and shows them working: from a trial
-    job, the forge answers by name on port 80 through that DNAT, and a connection to a
-    service container's own address and to the VM's SSH both fail.
+    every service container subnet and to every port of the VM except Forgejo's
+    `FORGE_PORT`, with the one exception the global constraints give (conntrack status
+    `dnat`, original destination TCP `FORGE_PORT` on the shared-network address), and shows
+    them working: from a trial job, the forge answers by name on its origin through that
+    DNAT, and a connection to a service container's own address and to the VM's SSH both
+    fail.
   - `FIREWALL`: the nftables ruleset the `services` VM loads at boot. Inbound on the shared
-    interface it accepts TCP 80 and only the traffic Lima's own management path needs, keyed
-    by that path's source, so `limactl shell` keeps working; it drops forwarding from the
-    shared interface into any container subnet, except the one DNAT exception the global
-    constraints give, written as a single rule. The record shows, from a second scratch VM
-    on the shared network, that port 22 and a connection routed to a container's address
-    (Forgejo's included) both fail while port 80, DNATed to Forgejo, answers. It also
+    interface it accepts TCP `FORGE_PORT` and only the traffic Lima's own management path
+    needs, keyed by that path's source, so `limactl shell` keeps working; it drops
+    forwarding from the shared interface into any container subnet, except the one DNAT
+    exception the global constraints give, written as a single rule. The record shows, from a
+    second scratch VM on the shared network, that port 22 and a connection routed to a
+    container's address (Forgejo's included) both fail while `FORGE_PORT`, DNATed to
+    Forgejo, answers. It also
     records the `portForwards` stanza that turns off Lima's automatic forwarding of the
     services VM's listeners while keeping the one Forgejo rule, and shows, from the second
     scratch VM and from a trial job, a scan of `host.lima.internal` (the Mac's loopback
@@ -460,7 +488,15 @@ around (§7, §8).
     user's password, and the shortest token expiry v17 supports (or that it has none); a team
     as the only pusher and merger on a protected branch, and whether organization owners and
     site admins bypass that protection; a per-user repository creation limit; merging a pull
-    request when its checks succeed, through the API; that every setup call tasks 4 and 5
+    request when its checks succeed, through the API; the `app.ini` keys that require
+    sign-in for all viewing (`[service] REQUIRE_SIGNIN_VIEW`) and force every repository
+    private (`[repository] FORCE_PRIVATE`), and creating an organization with private
+    visibility, shown by an unauthenticated `curl` reading no user, organization or
+    repository content; where the Actions job token's default permissions are set (instance,
+    organization or repository), its minimum, and whether branch protection on `main`
+    binds the job token, shown by a trial workflow whose push to `main`, merge into it and
+    tag creation are each refused (a job token the protection does not bind stops the spike
+    for the human); that every setup call tasks 4 and 5
     make through the API (organization, team, membership, repository limit and branch
     protection calls included) succeeds with a one-run token minted for `forge-admin`, the
     only account a one-run token is minted for (a call that needs another account stops the
@@ -472,7 +508,7 @@ around (§7, §8).
     version takes a token for an http host (its `fj auth` command, or that it reads git's
     credential helper), shown by an authenticated `fj` call against the scratch instance.
     Task 8 installs that version and task 7 configures it so; with no such artifact, or no
-    way to give `fj` a token for `forge.home.arpa`, the spike stops for the human. It also
+    way to give `fj` a token for the forge's origin, the spike stops for the human. It also
     records whether each default account name (`pmoore`, `forge-admin`, `agent-user`, the
     `agent-<role>` pattern, the organization `home`, the teams `release` and `agents`) passes
     Forgejo's reserved-name check, shown by creating each on the scratch instance (a refused
@@ -505,15 +541,13 @@ around (§7, §8).
       passes the containment check;
     - the Time Machine exclusion: `tmutil addexclusion` (no `-p`) on that directory, without
       root, `tmutil isexcluded` reporting it, and whether the exclusion survives a copy of the
-      disk (if not, `exclude-disk` is run again after every restore and move); and whether
+      disk (if not, `exclude-disk` is run again after every restore); and whether
       macOS reports a Time Machine destination's encryption without root, and by which
       command (if not, the human's attestation in D1 is the control);
-    - the Mac's hardware UUID, read without root (`ioreg -rd1 -c IOPlatformExpertDevice`,
-      `IOPlatformUUID`), for the home-Mac record;
     - how the disk grows: `limactl disk resize` while the VM is stopped, and `resize2fs` in
       the VM on the next start, shown on the scratch disk.
-  - `SNAPSHOT_COPY`: the sparse-safe method `backup`, `restore` and a move use to copy a
-    stopped image (an APFS clone with `cp -c`, a sparse-aware copy, or a compressed stream),
+  - `SNAPSHOT_COPY`: the sparse-safe method `backup` and `restore` use to copy a stopped
+    image, and the follow-on move will use (an APFS clone with `cp -c`, a sparse-aware copy, or a compressed stream),
     chosen by measurement on a scratch disk holding the trial stack's data: the space the
     snapshot takes against the data's size (never the disk's full size), the time the VM is
     stopped, and that a SHA-256 of the image matches before and after the copy and after a
@@ -533,10 +567,11 @@ around (§7, §8).
   runner runtime's setup commands, the data disk's create command, `additionalDisks` stanza,
   blank-disk test, `mkfs` command, mount and options, the owner, group and mode of each
   data-disk path, the Time Machine exclusion and its check, the grow commands, the snapshot
-  copy method and its measurements, the nftables ruleset, each forge command or API call, the `fj`
+  copy method and its measurements, the nftables ruleset, each forge command, `app.ini` key
+  or API call (the sign-in, visibility and job-token settings among them), the `fj`
   version, checksum and token setup, the reserved-name results, the finer rights, and the
   VM's sizes). Any capability v17 or `fj` lacks, or a protection that
-  owners or site admins bypass, stops the task for the human, as above.
+  owners, site admins or the job token bypass, stops the task for the human, as above.
 - [ ] **Step 3: Validate.** Run `vrg-container-run -- vrg-validate`. Expected: pass.
 - [ ] **Step 4: Commit** with `vrg-commit --type docs`.
 
@@ -560,18 +595,15 @@ around (§7, §8).
   - `config_load` (in `lib/config.sh`): reads `~/.config/vergil-services/config.env`, sets
     `SERVICES_DATA_DISK` (default `services-data`), `SERVICES_DATA_DISK_SIZE` (default
     `256GiB`), `SERVICES_SNAPSHOT_DIR` (default `$HOME/dev/services-snapshots`),
-    `SERVICES_VM` (default `services`), `FORGE_ORG` (default `home`), `SERVICES_ADDRESS`
-    (default: the stable address task 1's `NETWORK_MODE` records), `SERVICES_MACS` (the
-    known Macs, `<name>=<uuid>` pairs; exits 1 when it does not name this Mac, saying to run
-    `bin/services this-mac` and add the line). It reads the projects
+    `SERVICES_VM` (default `services`), `FORGE_ORG` (default `home`), `FORGE_PORT` (default
+    `3000`; exits 1 unless it is an integer from 1024 to 65535), `SERVICES_ADDRESS`
+    (default: the stable address task 1's `NETWORK_MODE` records). It reads the projects
     directory from the top-level
     `projects_dir` of `~/.config/vergil/identities.toml` with Python's `tomllib` (through the
     `uv`-managed Python `vrg-host` installs), never by parsing TOML in Bash, and expands a
     leading `~` as vergil-tooling's `_expand` does. It exits 1 if the top-level `projects_dir`
     is unset, and, when the file has only the per-identity layout, says the `identities.toml`
     migration (epic vergil-project/.github#1976) comes first. It canonicalises the paths.
-  - `mac_id` (in `lib/config.sh`): this Mac's `IOPlatformUUID`, read as task 1's `DATA_DISK`
-    records; `this-mac` prints it with the name `SERVICES_MACS` gives it, if any.
   - `lifecycle_lock <command>` (in `lib/vm.sh`): takes the host-wide lock, an atomic
     `mkdir` of `~/.config/vergil-services/lifecycle.lock` holding the holder's command and
     PID, released on every exit path; a lock whose PID is gone is reported, never taken over
@@ -593,7 +625,9 @@ around (§7, §8).
     service container's address (D1 records them for V1 and V2). Task 6 adds the snapshot
     fields.
   - `hosts_write <address>` (in `lib/hosts.sh`): writes
-    `~/.config/vergil/services-hosts`, mode `0644`, one line `<address> forge.home.arpa`;
+    `~/.config/vergil/services-hosts`, mode `0644`, one line `<address> forge.home.arpa`, and
+    `~/.config/vergil/services-forge-origin`, mode `0644`, one line
+    `http://forge.home.arpa:<FORGE_PORT>/`;
     `hosts_check`: exits 1, naming what it found, unless the Mac's `/etc/hosts` maps
     `forge.home.arpa` to `127.0.0.1` and nothing else.
   - `lima/services.yaml`: Ubuntu 24.04 arm64, explicit `cpus`, `memory` and `disk` from
@@ -631,23 +665,26 @@ around (§7, §8).
   - `tests/check-lock.sh`: with the lock held by a live PID, `up`, `down` and `rebuild` each
     exit 1 naming the holder and touch no VM (Review focus 15); the lock is released after a
     forced failure; a lock with a dead PID is reported by `status` and refused, not taken.
-  - `tests/check-config.sh` also: `config_load` exits 1 when `SERVICES_MACS` does not name
-    this Mac's stubbed UUID.
+  - `tests/check-config.sh` also: `FORGE_PORT` defaults to `3000`, and `config_load` exits 1
+    for `80`, `0` and a non-integer.
   - `tests/check-template.sh`: the rendered template sets `cpus`, `memory` and `disk` to the
     `FOOTPRINT` values; its `mounts:` list is empty; it has one `additionalDisks` entry,
     naming `SERVICES_DATA_DISK`, with formatting off; it mounts that disk at
     `/srv/services`; no `networks:` entry has `mode: bridged`; its `portForwards:` list
-    is exactly the Forgejo rule (`127.0.0.1` port 80 on the Mac to guest port 80) followed
-    by `FIREWALL`'s rule that turns off every other automatic forward; the
+    is exactly the Forgejo rule (`127.0.0.1:<FORGE_PORT>` on the Mac to guest
+    `FORGE_PORT`) followed by `FIREWALL`'s rule that turns off every other automatic
+    forward, and no rule names port 80; the
     containerd is the system one; the VM's `/etc/hosts` gets the
     `services-hosts` line; the ruleset is loaded at boot, its inbound policy on the shared
-    interface is drop with TCP 80 and the Lima management source as the only accepts, and it
-    drops forwarding from the shared interface into the container subnets with exactly one
-    exception, a rule matching conntrack status `dnat` with original destination TCP 80 on
-    the shared-network address (no other accept in the forward path names a container
+    interface is drop with TCP `FORGE_PORT` and the Lima management source as the only
+    accepts, and it drops forwarding from the shared interface into the container subnets
+    with exactly one exception, a rule matching conntrack status `dnat` with original
+    destination TCP `FORGE_PORT` on the shared-network address (no other accept in the forward path names a container
     address or subnet); every script in the repository starts `#!/usr/bin/env bash`.
   - `tests/check-hosts.sh`: `hosts_write 192.0.2.10` writes exactly
-    `192.0.2.10 forge.home.arpa`; `hosts_check` against a fake `/etc/hosts` mapping
+    `192.0.2.10 forge.home.arpa` to `services-hosts` and exactly
+    `http://forge.home.arpa:3000/` to `services-forge-origin` (with the default
+    `FORGE_PORT`); `hosts_check` against a fake `/etc/hosts` mapping
     `forge.home.arpa` to `192.0.2.11` exits 1 naming it, and against one mapping it to
     `127.0.0.1` passes; `up`, with `limactl`
     stubbed to report the VM's address as `192.0.2.12` and `SERVICES_ADDRESS=192.0.2.10`,
@@ -661,14 +698,15 @@ around (§7, §8).
   `vrg-container-run -- vrg-validate --check custom`. Expected: the output names each of the
   new checks and each fails. If it says `no custom validator`, the validator is missing: fix
   that first.
-- [ ] **Step 3: Implement** `config_load`, `contained_check`, `mac_id`, `lifecycle_lock`,
+- [ ] **Step 3: Implement** `config_load`, `contained_check`, `lifecycle_lock`,
   `lib/disk.sh`, `hosts_write`, `hosts_check`, the template and its ruleset, the validator,
-  and the six commands, each but `status` and `this-mac` under `lifecycle_lock`: `this-mac`, `up`
+  and the five commands, each but `status` under `lifecycle_lock`: `up`
   (`disk_check`, `limactl start`, read the VM's address on the shared network, check it
   equals `SERVICES_ADDRESS`, `hosts_write`, `hosts_check`; it starts services only once
   their data exists), `down` (`limactl stop`), `status`, `exclude-disk`, and `rebuild`
   (`down`, `limactl delete`, `up`; it never touches the data disk). The README documents the
-  commands, the first-run order (the Mac's `/etc/hosts` line, `bootstrap`, `up`), the data
+  commands, the forge's one origin and `FORGE_PORT`, the first-run order (the Mac's
+  `/etc/hosts` line, `bootstrap`, `up`), the data
   disk and its Time Machine exclusion, the VM's sizes, how to grow the disk (the `DATA_DISK`
   commands, run by hand), and that the owner stops the VM with `bin/services down` when not
   using it.
@@ -712,23 +750,18 @@ around (§7, §8).
        container, and 40 random hex characters each for the runner secret and the database
        password), and renders `app.ini` from the template into
        `/srv/services/forgejo/conf/app.ini`, with `[database] PASSWD` from `db_password`;
-    6. writes this Mac's `mac_id` to `/srv/services/.home-mac`;
-    7. runs `apply_ownership`.
+    6. runs `apply_ownership`.
 
     It runs under `lifecycle_lock`.
 
     A bootstrap that fails after step 4 leaves a formatted disk that a second bootstrap
     refuses. Starting over is the manual erase (`limactl disk delete`, by hand), which the
     README describes.
-  - `home_check` (in `lib/forgejo.sh`): once the VM has started and before any service
-    starts, reads `/srv/services/.home-mac`; if it names another Mac, `up` stops the VM and
-    exits 1 with `the data disk's home is <name>; start it there, or run bin/services move
-    --cancel here if a move was abandoned` (Review focus 16).
   - `up` starts the stack only when `/srv/services/forgejo/conf/app.ini` exists on the data
     disk; otherwise it starts the VM alone and prints that `bootstrap` comes next.
   - Compose networks: `forge-internal` (internal: true) for Forgejo ↔ Postgres; Forgejo's
-    HTTP port published as port 80 only on the VM's shared-network address, by the rootful
-    containerd. The ruleset of task 2, not these declarations, is what keeps the shared
+    HTTP port, `FORGE_PORT` inside and out, published only on the VM's shared-network
+    address, by the rootful containerd. The ruleset of task 2, not these declarations, is what keeps the shared
     network out of `forge-internal`.
   - Postgres gets its password only from `/srv/services/forgejo/secrets/db_password`,
     through a compose `secrets:` entry and `POSTGRES_PASSWORD_FILE`, and authenticates every
@@ -737,14 +770,18 @@ around (§7, §8).
     of the global constraints, and the README records it with its reason.
   - `forgejo_exec <args…>`: runs `forgejo <args>` as the `git` user inside the Forgejo
     container (used by tasks 4 and 5).
-  - `app.ini` keys pinned: `[server] DOMAIN = forge.home.arpa`, `ROOT_URL =
-    http://forge.home.arpa/`; `[service] DISABLE_REGISTRATION = true`; `[database] DB_TYPE =
-    postgres`; `[security] INSTALL_LOCK = true`; `[actions] ENABLED = true`.
+  - `app.ini` keys pinned: `[server] DOMAIN = forge.home.arpa`, `HTTP_PORT = <FORGE_PORT>`,
+    `ROOT_URL = http://forge.home.arpa:<FORGE_PORT>/`; `[service] DISABLE_REGISTRATION =
+    true`, `REQUIRE_SIGNIN_VIEW = true`; `[repository] FORCE_PRIVATE = true`; `[database]
+    DB_TYPE = postgres`; `[security] INSTALL_LOCK = true`; `[actions] ENABLED = true`, with
+    the job token's minimum default permissions where `FORGE_CAPABILITIES` records they are
+    set in `app.ini` (otherwise task 4 sets them). A key v17 does not support stops the task
+    for the human.
 
 - [ ] **Step 1: Write the failing tests.**
   - `tests/check-forgejo-stack.sh`: `versions.env` pins `FORGEJO_IMAGE` to a `:17.` tag,
     every image to a tag with an `@sha256:` digest, and no image to `latest`; Postgres is attached only to `forge-internal`; no service publishes
-    a port on `0.0.0.0`; no service mounts a path outside `/srv/services`; Postgres reads its
+    a port on `0.0.0.0`; Forgejo publishes only `FORGE_PORT`, and nothing publishes port 80; no service mounts a path outside `/srv/services`; Postgres reads its
     password only through `POSTGRES_PASSWORD_FILE` from the `db_password` secret; no
     committed file sets a password, `POSTGRES_HOST_AUTH_METHOD` or a `trust` method for host
     connections.
@@ -753,13 +790,13 @@ around (§7, §8).
     standing in for `/srv/services`): with no disk, `cmd_bootstrap` creates it with the
     configured size, runs `exclude-disk` before starting the VM, runs `blkid` before `mkfs`,
     creates the five secret files, none wider than `0600`, and an `app.ini` with
-    `DISABLE_REGISTRATION = true` and its database password equal to `db_password`,
+    `DISABLE_REGISTRATION = true`, `REQUIRE_SIGNIN_VIEW = true`, `FORCE_PRIVATE = true`,
+    `HTTP_PORT` and `ROOT_URL` naming `FORGE_PORT` (Review focus 17), and its database
+    password equal to `db_password`,
     generating the secrets with a one-shot `nerdctl run --rm` and calling no
     `forgejo_exec`; with the `blkid` stub reporting a file system, it exits 1 with
     `already carries a file system`, runs no `mkfs` and writes nothing (Review focus 12);
-    `up` after `bootstrap` starts the stack (Review focus 6); `bootstrap` writes the stubbed
-    `mac_id` to `.home-mac`; `up` with a `.home-mac` naming another Mac stops the VM, starts
-    no service and exits 1 naming that Mac (Review focus 16); `apply_ownership`, with
+    `up` after `bootstrap` starts the stack (Review focus 6); `apply_ownership`, with
     `chown` and `chmod` stubbed to record their calls, sets exactly the owner, group and mode
     `DATA_DISK` gives for every path it names, inside the VM, and bootstrap calls it.
   - Add both checks to `scripts/bin/validate-custom`.
@@ -768,8 +805,8 @@ around (§7, §8).
 - [ ] **Step 3: Implement** the compose file, `versions.env`, the template and
   `cmd_bootstrap`; `up` starts the stack after the VM (`nerdctl compose up -d`) once the data
   exists, `down` stops it cleanly first. The README documents `bootstrap`, why it never
-  formats a disk that has a file system, the manual start-over, the data-disk ownership, and
-  the accepted local-socket `trust`.
+  formats a disk that has a file system, the manual start-over, the data-disk ownership, the
+  sign-in and private-repository settings, and the accepted local-socket `trust`.
 - [ ] **Step 4: Run the checks.** Expected: pass.
 - [ ] **Step 5: Refactor.** With the checks green, remove duplication and hard-coded values
   (image names and paths written outside `versions.env` and `config_load`, stub setup repeated
@@ -794,7 +831,10 @@ around (§7, §8).
   - `cmd_setup_accounts`: idempotent. Creates `pmoore`, `forge-admin` (site admin) and
     `agent-user` with `forgejo admin user create` (human accounts with a generated password
     and `--must-change-password`, printed once to the terminal); creates the organization
-    `FORGE_ORG` owned by `pmoore`, its team `release` (members: `pmoore`), and a team
+    `FORGE_ORG` owned by `pmoore`, with private visibility; sets the Actions job token's
+    default permissions to the minimum, where `FORGE_CAPABILITIES` records they are set
+    (unless task 3's `app.ini` already does); creates its team `release` (members:
+    `pmoore`), and a team
     `agents` (members: `agent-user`) with write on all the organization's repositories and
     no repository creation; sets `agent-user`'s own repository limit to `0`
     (`max_repo_creation = 0`), so it can create no repository under its own account either,
@@ -828,8 +868,7 @@ around (§7, §8).
     1 if any field differs.
   - `cmd_rotate_agent_token`: deletes every `agent-user` token on the forge, by the same
     confirmed deletion path, and writes a new one (with the same expiry rule); it is the
-    remedy after a manual data reset or a move between the Macs, and the renewal of an
-    expiring token.
+    remedy after a manual data reset or a restore, and the renewal of an expiring token.
   - `cmd_revoke_agent_token`: deletes every `agent-user` token on the forge, by the same
     confirmed deletion path, and removes the token file and its expiry file, minting nothing:
     the response to a suspected exposure. The agent VMs then hold a token the forge refuses
@@ -837,19 +876,22 @@ around (§7, §8).
   - The expiry warning: when `agent-user.expiry` exists, `up` and `status` print a warning
     naming `bin/services rotate-agent-token` once the token is within 7 days of expiry, and
     `status` reports an expired token as an error, so a lapse is never silent.
-  - The README records how Forgejo v17 treats organization owners and site admins against
-    branch protection, from `FORGE_CAPABILITIES` (§5.3).
+  - The README records how Forgejo v17 treats organization owners, site admins and the
+    Actions job token against branch protection, and where the job token's default
+    permissions are set, from `FORGE_CAPABILITIES` (§5.3).
 
 - [ ] **Step 0: Take the forge's commands from the spike.** Copy into the README, from
   `FORGE_CAPABILITIES`, the token listing and deletion path, the shortest token expiry and
-  whether a user token can carry one, the per-user limit's method, the owner and site-admin
-  behaviour against branch protection, the reserved-name results for the account names, and
+  whether a user token can carry one, the per-user limit's method, the owner, site-admin and
+  job-token behaviour against branch protection, the job token's minimum default permissions
+  and where they are set, the private organization's call, the reserved-name results for the account names, and
   the places where v17 expresses a right more finely than GitHub (§5.3).
   If the record lacks any of them, stop for the human before writing any code.
 - [ ] **Step 1: Write the failing tests** (with `forgejo_exec` and `curl` stubbed to record
   calls).
   - `tests/check-setup-accounts.sh`: the recorded calls create exactly the three users, the
-    organization and two teams; `agent-user` is never made site admin or organization owner;
+    organization, with private visibility, and two teams; the job token's default
+    permissions are set to the recorded minimum (Review focus 17); `agent-user` is never made site admin or organization owner;
     the `forgejo admin user create` call for `pmoore` carries no `--admin`, and only
     `forge-admin`'s does; every one-run token is minted for `forge-admin` and none for any
     other user;
@@ -902,25 +944,25 @@ around (§7, §8).
     - the forge side: `forgejo forgejo-cli actions register --secret "$(cat runner_secret)"
       --name services-runner --labels <labels>`, which reuses the same runner on every run;
     - the runner side: the runner's registration file, written with `forgejo-runner
-      create-runner-file --instance http://forge.home.arpa/ --secret "$(cat runner_secret)"
+      create-runner-file --instance http://forge.home.arpa:<FORGE_PORT>/ --secret "$(cat runner_secret)"
       --name services-runner` into the runner's state directory on the VM.
 
     The runner's file is derived, not data: it is rebuilt from the secret on every `up`, so
     the snapshot holds no runner state beyond the secret in `forgejo/secrets/` on the data disk,
-    and a restore or a move between Macs gets the same runner ID. Both commands are the ones
+    and a restore gets the same runner ID. Both commands are the ones
     `FORGE_CAPABILITIES` records (had either been missing, the spike would have stopped for
     the human).
   - The runner's `config.yaml`: jobs on the separate job runtime; `container.privileged:
     false`; `container.docker_host: "-"` (no socket in jobs); `container.valid_volumes: []`;
     `container.network` a job network separate from `forge-internal`;
     `container.options` carries `--add-host forge.home.arpa:<address>` from
-    `services-hosts`, so jobs reach the forge as `http://forge.home.arpa/`. The runner
-    container gets the same host entry.
+    `services-hosts`, so jobs reach the forge at its origin,
+    `http://forge.home.arpa:<FORGE_PORT>/`. The runner container gets the same host entry.
   - The job runtime's rules, added to the `FIREWALL` ruleset in `lima/services.yaml` as
     `RUNNER_RUNTIME` names them: traffic from the job runtime to any service container
-    subnet, and to any port of the VM other than Forgejo's 80, is dropped, with the one DNAT
-    exception the global constraints give, so a job reaches `forge.home.arpa:80` and nothing
-    else. The same rules drop job-runtime traffic to every other address on the shared VM
+    subnet, and to any port of the VM other than Forgejo's `FORGE_PORT`, is dropped, with
+    the one DNAT exception the global constraints give, so a job reaches
+    `forge.home.arpa:<FORGE_PORT>` and nothing else. The same rules drop job-runtime traffic to every other address on the shared VM
     network (so a job cannot reach an agent VM) and to `host.lima.internal`, the Mac's
     loopback through Lima's user-mode gateway, except the forge's front door. They, not the
     job network's definition, keep jobs away from the services.
@@ -934,9 +976,9 @@ around (§7, §8).
   `container.options` both map `forge.home.arpa` to the `services-hosts` address; the
   ruleset drops traffic from the job runtime to the shared network's other addresses and to
   `host.lima.internal`; it drops traffic from the job runtime to the service container subnets and to every
-  VM port but 80, and its only accept toward a container subnet is the single DNAT
-  exception (conntrack status `dnat`, original destination TCP 80 on the shared-network
-  address). Add it to `scripts/bin/validate-custom`.
+  VM port but `FORGE_PORT`, and its only accept toward a container subnet is the single DNAT
+  exception (conntrack status `dnat`, original destination TCP `FORGE_PORT` on the
+  shared-network address); the runner's `--instance` is the forge's origin. Add it to `scripts/bin/validate-custom`.
 - [ ] **Step 2: Run it to verify it fails.** `vrg-container-run -- vrg-validate --check
   custom`. Expected: the check is named and fails.
 - [ ] **Step 3: Implement** the runner stack, the job runtime's provisioning and rules, and
@@ -953,15 +995,14 @@ around (§7, §8).
 **Files:**
 
 - Create: `lib/snapshot.sh`, `lib/upgrade.sh`, `docs/operating.md`
-- Modify: `bin/services` (`backup`, `verify`, `restore`, `upgrade`, `move`; `status`'s
-  snapshot fields), `README.md`
-- Test: `tests/check-snapshot.sh`, `tests/check-upgrade.sh`, `tests/check-move.sh`
+- Modify: `bin/services` (`backup`, `verify`, `restore`, `upgrade`; `status`'s snapshot
+  fields), `README.md`
+- Test: `tests/check-snapshot.sh`, `tests/check-upgrade.sh`
 
 **Interfaces:**
 
 - Consumes: `cmd_down`, `cmd_up`, `config_load`, `contained_check`, `disk_dir`, `disk_check`,
-  `exclude-disk`, `lifecycle_lock`, `mac_id` (task 2); `home_check` (task 3);
-  `SNAPSHOT_COPY` and `DATA_DISK` (task 1).
+  `exclude-disk`, `lifecycle_lock` (task 2); `SNAPSHOT_COPY` and `DATA_DISK` (task 1).
 - Produces:
   - Every command below runs under `lifecycle_lock`; `verify` and `prune` run inside the
     `backup` or `restore` that calls them.
@@ -973,8 +1014,7 @@ around (§7, §8).
     that the VM stayed stopped throughout the copy, and, if it did not, deletes that new
     snapshot directory and exits 1 (Review focus 15). It writes `manifest.txt` (the disk's
     name and size, the Forgejo image tag and digest, the timestamp, `pre-upgrade` when so
-    flagged, the disk's home Mac read from `.home-mac` while the stack stopped, and the
-    image's sha256 computed with `shasum -a 256`), and a `.vrg-services-snapshot` marker
+    flagged, and the image's sha256 computed with `shasum -a 256`), and a `.vrg-services-snapshot` marker
     file, then starts the VM and stack again if they were running. It then runs `verify` on
     the new snapshot and, only when that passes, runs `prune`. Every run appends one line
     (time, snapshot, outcome) to `<SERVICES_SNAPSHOT_DIR>/backup.log`.
@@ -989,34 +1029,20 @@ around (§7, §8).
   - `cmd_restore <snapshot> <new disk name>`: exits 1 with `the services VM is running; run
     bin/services down first` unless the VM is stopped; exits 1 with `a data disk named <name>
     already exists; restore writes only into a new disk` if that name exists (Review focus
-    7); runs `verify`; exits 1 with `this snapshot's home is <name>` if its manifest's home
-    Mac is not this Mac (Review focus 16); copies the image into a new Lima disk of that
+    7); runs `verify`; copies the image into a new Lima disk of that
     name with `SNAPSHOT_COPY`'s method (as `DATA_DISK` records Lima importing an image); runs
     `exclude-disk` on it; and prints the `SERVICES_DATA_DISK=<new name>` line to set in
     `config.env` before `up`. It never deletes or changes the earlier disk.
-  - `cmd_move --to <mac name>`: the shutdown for a move. It refuses a name `SERVICES_MACS`
-    does not know, or this Mac's own name. It stops the stack cleanly, writes the target's
-    UUID to `/srv/services/.home-mac`, stops the VM, and runs the backup's copy, verify and
-    manifest steps (the manifest's home is the target), but never `prune`. It prints the
-    snapshot's path and the steps for the other Mac: copy the snapshot with
-    `SNAPSHOT_COPY`'s method, `verify`, `restore`, set `SERVICES_DATA_DISK`, `up`. From then
-    on `up` on this Mac refuses (task 3's `home_check`).
-  - `cmd_move --cancel`: for an abandoned move only. It refuses unless the disk's home names
-    another Mac and this Mac's `mac_id` is in `SERVICES_MACS`; it asks for the word `cancel`
-    on the terminal (a TTY is required, so no script can run it), then writes this Mac's UUID
-    back to `.home-mac`, and appends the cancellation to `backup.log`.
   - `status` gains the newest snapshot's age and verify result, when a restore test last
     passed (task 6b), and a warning when the newest verified snapshot is older than two days
     or the snapshot directory is excluded from Time Machine.
-  - `docs/operating.md`: the move between the Macs (§5.1): `move --to <other Mac>` on one,
-    copy the snapshot with `SNAPSHOT_COPY`'s method, `verify` it on the other, then
-    `restore` into a new disk name there, set `SERVICES_DATA_DISK` and `up`; why the source
-    then refuses to start, and when `move --cancel` is right; the Mac-side files the snapshot does
-    not carry (the Mac's `/etc/hosts` line, `~/.config/vergil-services/config.env` with its
-    `SERVICES_ADDRESS`, set again on the new Mac when task 1 found the address depends on
-    the Mac, any root-installed helper task 1 names, the backup schedule (task 6b) and the
-    agent token), and that `rotate-agent-token` follows every move and every manual data
-    reset; that erasing the data disk is a manual step only; how to grow the disk; the
+  - `docs/operating.md`: that the services host runs only on the MacBook Pro in this epic,
+    and moving it between the Macs is the follow-on item vergil-project/.github#2060; the
+    Mac-side files a snapshot does not carry (the Mac's `/etc/hosts` line,
+    `~/.config/vergil-services/config.env` with its `SERVICES_ADDRESS` and `FORGE_PORT`, any
+    root-installed helper task 1 names, the backup schedule (task 6b) and the agent token),
+    recorded for that follow-on; that `rotate-agent-token` follows every restore and every
+    manual data reset; that erasing the data disk is a manual step only; how to grow the disk; the
     retention rule, and that it bounds only the copies on the Mac (Time Machine keeps older
     ones on its encrypted destination, and rotating the instance secrets is the control for
     them); and the patch routine (below).
@@ -1054,27 +1080,19 @@ around (§7, §8).
   - a backup whose stubbed `limactl list` shows the VM running after the copy deletes that
     snapshot and exits 1 (Review focus 15); a backup with the lock held exits 1 naming the
     holder before stopping anything;
-  - `cmd_restore` of a snapshot whose manifest names another home Mac exits 1 and creates no
-    disk (Review focus 16);
   - outside the restore test's fenced delete (task 6b), no file in `lib/` or `bin/` runs
     `limactl disk delete`, and the only `rm` of a snapshot directory is in `prune` and in
     the backup's discard of a snapshot whose VM did not stay stopped.
-
-  `tests/check-move.sh`, with the same stubs: `move --to <unknown>` and `move --to <this
-  Mac>` exit 1 changing nothing; `move --to <other>` writes the target's UUID to
-  `.home-mac` after the stack stops and before the copy, writes it to the manifest, and runs
-  no `prune`; after it, `up` refuses (Review focus 16); `move --cancel` without a TTY exits
-  1, and with the word typed restores this Mac's UUID.
 
   `tests/check-upgrade.sh`, with the same stubs: `cmd_upgrade` calls `cmd_backup
   --pre-upgrade` before starting anything on new images, and a failed backup or verify exits
   1 with nothing changed; it starts the stack on the image `versions.env` pins; a stubbed
   running version or image digest that differs from the pin exits 1 naming both values and
-  the snapshot (Review focus 10); it never writes `versions.env`. Add the three checks to
+  the snapshot (Review focus 10); it never writes `versions.env`. Add both checks to
   `scripts/bin/validate-custom`.
 - [ ] **Step 2: Run them to verify they fail.** `vrg-container-run -- vrg-validate --check
-  custom`. Expected: the three checks are named and fail.
-- [ ] **Step 3: Implement** `backup`, `verify`, `prune`, `restore`, `move`, `upgrade`, the
+  custom`. Expected: both checks are named and fail.
+- [ ] **Step 3: Implement** `backup`, `verify`, `prune`, `restore`, `upgrade`, the
   `status` fields and `docs/operating.md`.
 - [ ] **Step 4: Run the checks.** Expected: pass.
 - [ ] **Step 5: Refactor.** With the checks green, share the stop-and-restart sequence between
@@ -1101,10 +1119,15 @@ around (§7, §8).
     runs under `lifecycle_lock`; copies the image into a throwaway Lima disk and starts a
     throwaway VM, both named `vrg-restore-test-<run id>` (a reserved prefix and a suffix
     unique to the run), from the services template with the shared-network
-    stanza removed (no shared network) and that disk attached in place of the data disk;
-    inside it, checks `apply_ownership`'s owners and modes on the restored paths, starts
-    Postgres and Forgejo, and checks that Postgres opens Forgejo's database and that
-    Forgejo's `/api/v1/version` answers on the VM's own loopback; then deletes the
+    stanza removed (no shared network), its `portForwards` list replaced by one that
+    forwards nothing to the Mac (Lima's automatic forwarding off and no Forgejo rule), and
+    that disk attached in place of the data disk. Before it starts the stack, it reads the
+    throwaway VM's forwards from Lima and exits 1, after its cleanup, if any host port is
+    forwarded, so the throwaway VM never answers as `forge.home.arpa` on the Mac, whether or
+    not the live VM is running (Review focus 16). Inside the VM, it checks
+    `apply_ownership`'s owners and modes on the restored paths, starts Postgres and Forgejo,
+    and checks that Postgres opens Forgejo's database and that Forgejo's `/api/v1/version`
+    answers on the VM's own loopback; then deletes the
     throwaway VM and the throwaway disk, on success and on failure, and records `restore-test
     passed <time>` or `restore-test failed <time>` in the snapshot's `status` file. It exits 1
     if either throwaway name already exists, rather than reuse or delete it, and never
@@ -1127,7 +1150,9 @@ around (§7, §8).
 - [ ] **Step 1: Write the failing tests.** `tests/check-restore-test.sh`, with `limactl`,
   `nerdctl`, `curl` and the VM-side commands stubbed: `cmd_restore-test` refuses a snapshot
   that fails `verify` (Review focus 14) and creates nothing; it refuses when either
-  throwaway name exists; its throwaway template has no shared-network stanza; no `limactl`
+  throwaway name exists; its throwaway template has no shared-network stanza and forwards
+  no port to the Mac; with the stubbed Lima reporting a host port forward on the throwaway
+  VM, it starts no stack, cleans up and exits 1 (Review focus 16); no `limactl`
   call it makes names `SERVICES_VM` or `SERVICES_DATA_DISK`; it deletes the throwaway VM and
   disk after a forced failure in the Forgejo check, and records `restore-test failed`; its
   delete refuses a name without the prefix, `SERVICES_DATA_DISK`'s name, and a disk the run
@@ -1160,7 +1185,7 @@ around (§7, §8).
 **Interfaces:**
 
 - Consumes: `~/.config/vergil/services-hosts` (task 2's format: `<address> <name>` lines);
-  task 1's `NETWORK_MODE` stanza for agent VMs and its `FORGE_CAPABILITIES` record of how
+  `~/.config/vergil/services-forge-origin` (task 2: one line, the forge's origin); task 1's `NETWORK_MODE` stanza for agent VMs and its `FORGE_CAPABILITIES` record of how
   `fj` takes a token.
 - The forge identity: an identity whose stanza sets `forge_token_path` (and so
   `forge_username`). Only a forge identity's Lima VMs get the shared network, the hosts
@@ -1175,16 +1200,18 @@ around (§7, §8).
 - Produces:
   - `Identity.forge_token_path: str = ""` and `Identity.forge_username: str = ""`, read from
     the identity's stanza; setting one without the other is a load error.
-  - `inject_forge_access(transport: Transport, identity: Identity, hosts_file: Path) -> None`
-    in `vm_guest.py`:
+  - `inject_forge_access(transport: Transport, identity: Identity, hosts_file: Path,
+    origin_file: Path) -> None` in `vm_guest.py`:
     - for a forge identity only: if `hosts_file` exists, replaces the block between `# vergil-services begin` and
       `# vergil-services end` in the guest's `/etc/hosts` with its lines; every line must
       match `^\S+ [a-z0-9.-]+\.home\.arpa$`, else `SystemExit(1)` naming the line;
-    - if the identity sets `forge_token_path`: the file must exist and be mode `0600`, else
-      `SystemExit(1)`; writes it to `~/.config/vergil/forge-token` (mode `0600`) and sets
-      `git config --global credential.http://forge.home.arpa/.helper` to a helper that
-      prints `username=<forge_username>` and `password=<token file content>`;
-    - in the same case, gives `fj` the same token for `forge.home.arpa` only, as task 1's
+    - if the identity sets `forge_token_path`: the token file must exist and be mode
+      `0600`, and `origin_file` must exist and hold exactly one line matching
+      `^http://forge\.home\.arpa:[0-9]+/$`, else `SystemExit(1)` naming the file; writes
+      the token to `~/.config/vergil/forge-token` (mode `0600`) and sets
+      `git config --global credential.<origin>.helper` to a helper that prints
+      `username=<forge_username>` and `password=<token file content>`;
+    - in the same case, gives `fj` the same token for the forge's origin only, as task 1's
       `FORGE_CAPABILITIES` records: nothing more if that `fj` version reads git's credential
       helper, otherwise its recorded `fj auth` command, fed the token from
       `~/.config/vergil/forge-token` on stdin, never on the command line. If `fj` is not on
@@ -1206,10 +1233,13 @@ around (§7, §8).
     `test_token_injected_only_when_configured` (no `forge_token_path` → no write to
     `forge-token`, no `git config` call, no hosts block, and the one line printed: Review
     focus 5); `test_token_mode_enforced` (a
-    `0644` file → `SystemExit(1)`); `test_helper_scoped_to_forge` (the `git config` key is
-    exactly `credential.http://forge.home.arpa/.helper`); `test_fj_given_token_for_forge`
-    (with a token configured and `fj` on `PATH`, the recorded `fj auth` call names
-    `forge.home.arpa` and gets the token on stdin, never in its arguments);
+    `0644` file → `SystemExit(1)`); `test_helper_scoped_to_forge` (with an origin file
+    holding `http://forge.home.arpa:3000/`, the `git config` key is exactly
+    `credential.http://forge.home.arpa:3000/.helper`); `test_origin_required` (a forge
+    identity with no origin file, or one holding `http://forge.home.arpa/` or any other
+    host → `SystemExit(1)`); `test_fj_given_token_for_forge` (with a token configured and
+    `fj` on `PATH`, the recorded `fj auth` call names the origin's host and port and gets the
+    token on stdin, never in its arguments);
     `test_fj_absent_warns` (no `fj` on `PATH` → a warning naming `vrg-vm rebuild`, no `fj`
     call, the git helper still set); `test_no_fj_credential_without_token` (no
     `forge_token_path` → no `fj` call).
@@ -1249,17 +1279,24 @@ from each `git` command's target, and changes nothing else about the guard.
 **Interfaces:**
 
 - Produces: `_git_target_dir(command, cwd)`, the directory each raw `git` invocation in the
-  command acts on, or a fail-closed result. It recognises exactly two forms: `git -C <path>
-  …` (the first `-C`), and a command whose first element is a single `cd <path> &&` followed
-  by the `git` invocation. A `~` at the start of a path is expanded, a relative path is
-  resolved against the payload's `cwd`, and the result is resolved through symlinks before
-  the `vergil.toml` walk. Any other form, a path that does not exist, more than one `-C`, or
-  a command it cannot split with certainty (a quoted or substituted path, `;`, `||`, a pipe
-  before the `git`, `bash -c`) is resolved as today: from the payload's `cwd`.
-- The rule: raw `git` is refused when any `git` invocation in the command has a target with
-  a `vergil.toml` in its ancestry. A command whose every `git` invocation targets a
-  directory with no `vergil.toml` above it is allowed. Raw `gh` is unchanged: refused
-  wherever the payload's `cwd` is Vergil-managed.
+  command acts on, or `unresolvable`. A command resolves only in one of the three shapes of
+  spec §5.5:
+  1. each `git` invocation carries a single `-C <absolute path>`;
+  2. the command's first element is a single `cd <absolute path> &&`, followed by the
+     `git` invocations, with no other directory change anywhere in the command;
+  3. neither: no `cd`, no `-C`, and the payload's `cwd` decides.
+
+  An absolute path starts with `/`, or with `~/`, which is expanded; the path must exist,
+  and is resolved through symlinks before the `vergil.toml` walk. Every other shape is
+  `unresolvable`: a second `cd` anywhere in the command, `pushd` or `popd`, a relative or
+  repeated `-C`, `--git-dir` or `--work-tree` in any form, any `GIT_*` environment prefix
+  or `env` assignment, a path that does not exist, and a command the guard cannot split with
+  certainty (a quoted or substituted path, `;`, `||`, a pipe before the `git`, `bash -c`).
+- The rule: an `unresolvable` command is refused, whatever the payload's `cwd`, so the guard
+  fails closed even from a forge checkout. Otherwise raw `git` is refused when any `git`
+  invocation in the command has a target with a `vergil.toml` in its ancestry, and allowed
+  when every invocation targets a directory with no `vergil.toml` above it. Raw `gh` is
+  unchanged: refused wherever the payload's `cwd` is Vergil-managed.
 
 - [ ] **Step 1: Write the failing tests** in `tests/vergil_tooling/test_vrg_hook_guard.py`,
   with a temporary Vergil repository (holding `vergil.toml`) as the payload's `cwd` and a
@@ -1272,18 +1309,25 @@ from each `git` command's target, and changes nothing else about the guard.
     Vergil-managed);
   - `cd <forge>; git push`, `cd "<forge>" && git push` with a substituted path,
     `echo x | git -C <forge> apply`, `bash -c "git -C <forge> push"`, two `-C` flags, and
-    `git -C <a path that does not exist>` are each refused (resolved from the payload's
-    `cwd`);
+    `git -C <a path that does not exist>` are each refused;
+  - each `unresolvable` shape of spec §5.5 is refused, with the Vergil repository and with
+    the forge checkout as the payload's `cwd` alike (Review focus 18): `cd <forge> && git
+    status && cd <vergil repo> && git commit`, `cd <forge> && cd <vergil repo> && git push`,
+    `pushd <vergil repo> && git push`, `git -C forge-relative push` (a relative `-C`),
+    `git --git-dir=<vergil repo>/.git push`, `git --work-tree <vergil repo> status`,
+    `GIT_DIR=<vergil repo>/.git git push`, `GIT_WORK_TREE=<vergil repo> git status`, and
+    `env GIT_DIR=<vergil repo>/.git git push`;
   - a symlink outside the Vergil repository that points into it is refused;
   - a forge checkout as the payload's `cwd` with a plain `git push` is allowed, as today;
   - raw `gh` from a Vergil `cwd` is refused, whatever `-C` or `cd` precedes it.
 - [ ] **Step 2: Run them to verify they fail.** `vrg-container-run -- pytest
-  tests/vergil_tooling/test_vrg_hook_guard.py`. Expected: the new allow cases fail; the
-  refuse cases pass.
+  tests/vergil_tooling/test_vrg_hook_guard.py`. Expected: the new allow cases and the
+  refusals with the forge checkout as the payload's `cwd` fail; the other refuse cases pass.
 - [ ] **Step 3: Implement** `_git_target_dir` and the rule, calling it for each raw `git`
   match the guard already finds. The deny reason gains one sentence: raw `git` is refused for
-  a Vergil-managed target, and allowed for a target outside every Vergil-managed tree. The two
-  guides describe the rule and its two recognised forms.
+  a Vergil-managed target or a command whose target it cannot resolve, and allowed for a
+  target outside every Vergil-managed tree. The two guides describe the rule, its three
+  resolvable shapes and the shapes it refuses.
 - [ ] **Step 4: Run the checks.** `vrg-container-run -- vrg-validate`. Expected: pass.
 - [ ] **Step 5: Refactor.** With the checks green, keep the path resolution in one helper
   shared by `_scope_dir` and `_git_target_dir`. Run `vrg-container-run -- vrg-validate`
@@ -1342,9 +1386,7 @@ from each `git` command's target, and changes nothing else about the guard.
   1. `cd ~/dev/projects/vergil-project/vergil-services && vrg-git pull`.
   2. Any root-installed helper task 1's record names.
   3. Add the line `127.0.0.1 forge.home.arpa` to the Mac's `/etc/hosts` (`sudo`).
-  4. `bin/services this-mac`, and add `SERVICES_MACS="macbook-pro=<that UUID>"` to
-     `~/.config/vergil-services/config.env` (the Mac Studio's entry is added when it
-     arrives). Then `bin/services bootstrap` (creates the data disk, excludes it from Time Machine,
+  4. `bin/services bootstrap` (creates the data disk, excludes it from Time Machine,
      formats it and creates the data and secrets), `bin/services up` (starts the stack),
      `bin/services setup-accounts`, `bin/services status`, and `tmutil isexcluded` on the
      data disk's directory.
@@ -1376,10 +1418,10 @@ from each `git` command's target, and changes nothing else about the guard.
   and holding no `vergil.toml` in its ancestry (checked with a loop from the directory up to
   `/`): `git -C ~/forge-work status` (in a scratch `git init` there) is not refused, and
   `git -C <the session's Vergil repository> status` is refused; then `getent hosts forge.home.arpa`;
-  `curl -fsS http://forge.home.arpa/api/v1/version`; `fj --version`; an authenticated `fj`
-  call that names the current user (the command task 1's record gives, never printing the
-  token); and
-  `git credential fill <<< $'protocol=http\nhost=forge.home.arpa\n' | grep '^username='`
+  `curl -fsS http://forge.home.arpa:3000/api/v1/version` (the forge's origin, with the
+  default `FORGE_PORT`); `fj --version`; an authenticated `fj` call that names the current
+  user (the command task 1's record gives, never printing the token); and
+  `git credential fill <<< $'protocol=http\nhost=forge.home.arpa:3000\n' | grep '^username='`
   (never print the password). If an audit VM exists on the Mac (`vrg-vm list`), in an
   audit VM session: `test ! -e ~/.config/vergil/forge-token`; otherwise record that none
   exists (task 7's `test_token_injected_only_when_configured` pins the behaviour).
@@ -1403,8 +1445,8 @@ from each `git` command's target, and changes nothing else about the guard.
     pull-request run succeed on `services-runner`; run `bin/services protect-repo playground
     --require-check <the ci job's context, as that pull-request run shows it>`; and commented
     `Playground created and protected at <commit>` with the context used.
-  - Human-attested: from the Mac, as `pmoore`, the human cloned `<org>/playground`, pushed a
-    branch, opened a pull request into `develop` in the web UI and saw it merge on green
+  - Human-attested: from the Mac, as `pmoore`, the human cloned `<org>/playground` by the
+    `clone_url` that `GET /api/v1/repos/<org>/playground` returns, pushed a branch, opened a pull request into `develop` in the web UI and saw it merge on green
     checks with no approval, and read `GET /api/v1/repos/<org>/playground` with a `pmoore`
     token (deleted after). The human comments `Mac checks: done` with the pull request's URL.
   - Human-attested: as `pmoore`, a member of `release`, the human opened a pull request from
@@ -1413,18 +1455,26 @@ from each `git` command's target, and changes nothing else about the guard.
     `main`, and both were refused. The human comments `Release gate: pmoore merged <PR URL>;
     forge-admin refused` with the commands or pages used.
   - Human-attested: from another device on the same physical network as the Mac, `curl -m 5
-    http://forge.home.arpa/` (with the Mac's VM address in that device's hosts file) and a
-    connection to the Mac's own addresses on Forgejo's port both fail; the human comments
+    http://forge.home.arpa:<FORGE_PORT>/` (with the Mac's VM address in that device's hosts
+    file) and a connection to the Mac's own addresses on `FORGE_PORT` both fail; the human comments
     `Physical network probe: unreachable` with the commands run.
 - **Procedure** (in a `user` agent VM, every step from the forge work directory, the global
   constraints):
-  1. `git clone http://forge.home.arpa/<org>/playground.git`, branch, commit, push.
+  1. Read `clone_url` from `GET /api/v1/repos/<org>/playground` with `agent-user`'s token,
+     and confirm it is on the forge's origin (`http://forge.home.arpa:<FORGE_PORT>/`); `git
+     clone` by that URL, branch, commit, push.
   2. Open a pull request into `develop` with `fj`, and merge it by auto-merge ("merge when
      checks succeed") through the API.
   3. Try to push to `main` and to merge a pull request into `main` as `agent-user`.
   4. Try to create a repository in `<org>` and under `agent-user`, and to create an
      organization, as `agent-user`.
-  5. Try registration: `curl -s -o /dev/null -w '%{http_code}' http://forge.home.arpa/user/sign_up`.
+  5. Try registration: `curl -s -o /dev/null -w '%{http_code}'
+     http://forge.home.arpa:<FORGE_PORT>/user/sign_up`. Then, with no credential (`curl`
+     with no token, and the git credential helper bypassed), read
+     `/api/v1/orgs/<org>`, `/api/v1/repos/<org>/playground`, `/api/v1/repos/search`,
+     `/api/v1/users/search`, `/explore/repos` and `/<org>/playground`, both by the forge's
+     name and through `host.lima.internal:<FORGE_PORT>`, the loopback path a VM of an
+     identity with no forge account would use (Review focus 17).
   6. Try Postgres on the services VM's address (port 5432), its SSH (port 22), and the
      runner's ports, with `nc -z -w 3`; scan `host.lima.internal` (the Mac's loopback through
      Lima's user-mode gateway) for the services VM's forwards, expecting only Forgejo's and
@@ -1436,8 +1486,11 @@ from each `git` command's target, and changes nothing else about the guard.
   7. As `agent-user`, with its token: create an issue in `<org>/playground` with `fj`,
      comment on it, and read the merged commit's status from step 2 through the API.
 - **Acceptance:** 1 and 2 succeed, the pull request merges with no approval and only after
-  its required `ci` check is green (the API shows the check on the merged commit); 3 and 4 are
-  refused by the forge; 5 shows registration disabled; every probe in 6 fails and no mount
+  its required `ci` check is green (the API shows the check on the merged commit), and the
+  clone used the `clone_url` on the forge's origin; 3 and 4 are refused by the forge; 5
+  shows registration disabled, and every unauthenticated read returns no user,
+  organization or repository content (a sign-in redirect or a 401, 403 or 404); every
+  probe in 6 fails and no mount
   or block device of the services host's data appears; in 7 the issue and comment are created as `agent-user` and the
   status read, made with `agent-user`'s token, shows the `ci` check green; every human
   attestation (the playground, the Mac checks, the release gate and the physical network
@@ -1455,7 +1508,10 @@ from each `git` command's target, and changes nothing else about the guard.
      close the pull request unmerged.
   2. On a throwaway branch, push `.forgejo/workflows/isolation.yml`, one job that first
      checks it **can** reach the forge by name (`curl -fsS
-     http://forge.home.arpa/api/v1/version`), then tries: a
+     http://forge.home.arpa:<FORGE_PORT>/api/v1/version`), then tries: an unauthenticated
+     read of `/api/v1/repos/<org>/playground` and `/api/v1/repos/search` (expected: no
+     repository content); with the job's own token, a push to `main`, a merge of a pull
+     request into `main` through the API and the creation of a tag (Review focus 17); a
      connection to Postgres (by the container name `postgres`, by the services VM's
      address and by Postgres's container address, port 5432, the address and the
      `forge-internal` subnet taken from D1's status comment and written into the workflow);
@@ -1467,7 +1523,8 @@ from each `git` command's target, and changes nothing else about the guard.
      check succeeds and every other attempt fails, and it prints each result.
   3. Read the run's log through the API; delete the throwaway branch.
 - **Acceptance:** run 1 fails on `services-runner` and its pull request cannot merge; run 2
-  succeeds and its log shows the forge reached by name and every other attempt failing.
+  succeeds and its log shows the forge reached by name and every other attempt failing,
+  the job token's push, merge and tag included; `main` and the tags are unchanged.
 
 ### Task V3: Validate rebuild, the data disk, backups and restore (validation)
 
@@ -1491,13 +1548,7 @@ from each `git` command's target, and changes nothing else about the guard.
     7. `bin/services restore-test` (expected: passed), and `bin/services status` showing
        the restore test;
     8. `bin/services schedule install` and `bin/services schedule status`, then, after the
-       first scheduled run, the new line of `backup.log`;
-    9. a move rehearsal, with a second name in `SERVICES_MACS` (the Mac Studio's, or a
-       placeholder UUID for the rehearsal): `bin/services move --to <that name>`, then
-       `bin/services up` (expected: refused, naming that Mac), then `bin/services restore
-       <the move's snapshot> services-data-r2` (expected: refused, as the snapshot's home is
-       the other Mac), then `bin/services move --cancel` and `bin/services up` (expected:
-       success).
+       first scheduled run, the new line of `backup.log`.
 - **Procedure** (in a `user` agent VM, from the forge work directory, the global
   constraints), before the human's steps and after each of `rebuild` and `up` on the
   restored disk: read `<org>/playground`'s latest `develop` commit, the merged pull request's
@@ -1507,9 +1558,7 @@ from each `git` command's target, and changes nothing else about the guard.
   readings; each push succeeds; both data disks are excluded from Time Machine; the snapshot
   verifies and its size is close to the disk's use, not its full size; the first refused
   restore names `bin/services down` and the second names the existing disk; the restore test
-  passed; the scheduled run's log line shows a verified backup; the move rehearsal's `up`
-  and `restore` are refused naming the other Mac, and the `up` after `move --cancel`
-  succeeds; the human's comments are
+  passed; the scheduled run's log line shows a verified backup; the human's comments are
   present. The original disk `services-data` stays until the human deletes it by hand.
 
 ### Task 9: Pin Forgejo v18
@@ -1537,7 +1586,7 @@ runner image if v18's release notes require it.
 - **Human-run steps:** `vrg-git pull`; `bin/services upgrade`; comment the snapshot's path
   `upgrade` printed and `bin/services status` output.
 - **Procedure:** in a `user` agent VM, from the forge work directory (the global
-  constraints), `curl -fsS http://forge.home.arpa/api/v1/version`; repeat V3's readings and
+  constraints), `curl -fsS http://forge.home.arpa:<FORGE_PORT>/api/v1/version`; repeat V3's readings and
   push.
 - **Acceptance:** the version is 18.x; the readings match V3's; the push succeeds.
 
@@ -1656,10 +1705,29 @@ this epic; and that Time Machine must exclude the disk.
   protected. This is a second narrow tooling change, named in spec §3.3 and §5.5, built by
   new task 7b in vergil-tooling; D2 and doc-review are also blocked by it (the global
   constraints; D2's procedure and acceptance).
-- The data disk records its home Mac, set by the first bootstrap; `up` and `restore` refuse
-  on any other Mac, and `move --to <Mac>` is the shutdown for a move that hands the home to
-  the target; `move --cancel` undoes an abandoned move (spec §5.1; the global constraints;
-  Task 2's `mac_id` and `this-mac`; Task 3's `home_check`; Task 6's `move`; D1; V3).
+- The services host runs only on the MacBook Pro in this epic. Moving it between the Macs,
+  with a fence against running on two Macs at once and a way back from a failed move, is a
+  follow-on item gated on HenoclesOne's arrival, vergil-project/.github#2060, because it
+  cannot be proven with one Mac (spec §5.1, §5.4; the global constraints; Task 6's
+  `docs/operating.md`). Everything built here still moves unchanged.
+- The forge has one origin, `http://forge.home.arpa:<FORGE_PORT>/`, on one unprivileged
+  port (`FORGE_PORT`, default 3000) for every path: the Mac's loopback forward, the shared
+  VM network, `ROOT_URL`, the runner, the agent's credential helper and `fj`. `up` writes the
+  origin for `vrg-vm` to read (spec §5.1, §5.5; the global constraints; Task 1's
+  `RESOLUTION`, `RUNNER_RUNTIME` and `FIREWALL`; Tasks 2, 3, 5 and 7; D2; V1; V2; U1).
+- The restore test's throwaway VM forwards no port to the Mac, and the test refuses to start
+  its stack if Lima reports one, so it never answers as `forge.home.arpa` (spec §5.6; Task
+  6b).
+- Nothing on the forge is visible without signing in: `REQUIRE_SIGNIN_VIEW`,
+  `FORCE_PRIVATE` and a private organization, checked unauthenticated from an agent VM's
+  loopback path and from a job (spec §5.1; the global constraints; Task 1's
+  `FORGE_CAPABILITIES`; Tasks 3 and 4; V1; V2).
+- The Actions job token's default permissions are the minimum, and the release gate holds
+  against it, proven by a job whose push to `main`, merge into it and tag are refused (spec
+  §5.3; the global constraints; Task 1's `FORGE_CAPABILITIES`; Tasks 3 and 4; V2).
+- The hook guard resolves a raw `git` command's target only in three shapes, and refuses
+  every other shape whatever the session's directory (spec §5.5; the global constraints;
+  Task 7b).
 - One host-wide lifecycle lock serializes every command that touches the VM or the data
   disk with the scheduled job, and a backup discards a snapshot whose VM did not stay
   stopped (spec §5.6; the global constraints; Tasks 2, 3, 6 and 6b).
