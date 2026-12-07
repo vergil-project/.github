@@ -98,10 +98,9 @@ committing a rendered diagram is not committing compiled code.
 
 1. A **visuals convention**: the two tiers, where visuals live, which docs
    must carry which visual, and the Forgejo-first rule.
-2. A **`vrg-diagram` command** in `vergil-tooling` that renders D2,
-   generates an epic's task graph and checks both for drift, run by
-   `vrg-validate`, with a **fixed delivery-table format** for plans that it
-   reads.
+2. A **`vrg-diagram` command** in `vergil-tooling` that renders D2 and
+   generates an epic's task graph, with a **fixed delivery-table format**
+   for plans that it reads.
 3. A **pinned D2 binary** in the `vergil-containers` image, so rendering runs
    through `vrg-container-run` and gives identical output everywhere.
 4. **`epic-create` produces visuals by default**: the context diagram drawn
@@ -142,8 +141,12 @@ These are follow-on work, not part of this epic:
 - **A picture that replaces the text.** Agents build on text, so a D2
   diagram's source is committed and readable, and a spec's prose stays
   complete without its diagrams.
-- **A stale picture.** A diagram that no longer matches its source or its
-  plan must fail validation, not merge.
+- **Standing checks on finished documents.** Specs, plans and their
+  diagrams rarely change once an epic is planned, so nothing re-checks them
+  on every validation run. Whoever changes a diagram's source or a plan's
+  delivery table regenerates the picture in the same commit, and an
+  unchanged source renders to the same bytes, so a stale picture shows as a
+  diff in review. A stale picture that slips through costs one ad hoc fix.
 - **Visuals left to a heuristic.** The required diagrams are produced by
   default, and skipped only by the human's recorded waiver.
 
@@ -154,7 +157,7 @@ The context of the change, across the fleet's repos:
 ```mermaid
 flowchart LR
   containers["vergil-containers<br/>pinned D2 binary"]
-  tooling["vergil-tooling<br/>vrg-diagram, vrg-validate check,<br/>delivery-table format,<br/>convention, style, templates,<br/>repo-init Mermaid fence"]
+  tooling["vergil-tooling<br/>vrg-diagram,<br/>delivery-table format,<br/>convention, style, templates,<br/>repo-init Mermaid fence"]
   plugin["vergil-claude-plugin<br/>epic-create, epic-rebase,<br/>review rounds"]
   sites["Vergil docs sites<br/>Mermaid fence"]
   docs["docs<br/>Vergil diagram"]
@@ -183,21 +186,20 @@ flowchart LR
 
 ### 7.2 `vrg-diagram`
 
-A new `vergil-tooling` command with three jobs:
+A new `vergil-tooling` command with two jobs:
 
 - **`render`** turns `.d2` sources into `.svg`, with the fleet's pinned D2
-  version and layout engine, through `vrg-container-run`. It stamps each SVG
-  with a hash of the `.d2` source it was rendered from.
+  version and layout engine, through `vrg-container-run`. A diagram is
+  self-contained: `render` refuses a source that imports another file or
+  loads a local or remote file, and allows a link that loads nothing.
 - **`task-graph`** reads a plan's delivery table (§7.2.1) and writes a
   Mermaid flowchart of its tasks and their blocker edges into the plan,
   between markers it owns, beside the table. It is generated from the plan,
   not from the filed issues: the plan exists before any task is filed.
-- **`check`** fails when a `.d2` has no `.svg` beside it, when an `.svg`'s
-  stamped hash does not match its `.d2` source (the source changed and the
-  SVG was not regenerated), or when a covered plan (§7.2.1) has neither a
-  task graph matching its delivery table nor a waiver. It is cheap: it
-  hashes sources and parses tables, and never runs D2. `vrg-validate` runs
-  it, so a stale diagram fails the gate.
+
+There is no standing check, and `vrg-validate` does not look at diagrams
+(§6). The agent that writes or edits a document runs these commands on it
+before publishing, and the review rounds look at the result (§7.4).
 
 #### 7.2.1 The delivery-table format
 
@@ -207,12 +209,7 @@ task ID syntax (lettered sub-tasks such as `13a`, and full
 `<owner>/<repo>#<N>` refs for proxy tasks) and how an empty blocker is
 written. `epic-create` writes every new plan's table in it, and
 `task-graph` refuses any table that does not match, with an error naming
-the rule it broke.
-
-A plan is **covered** when its delivery section uses this format. A covered
-plan must carry the generated task graph, or a waiver (§7.4) written as a
-marker `check` can read. Plans written before the format are not covered,
-and nothing is added to them.
+the rule it broke. Plans written before the format are left as they are.
 
 ### 7.3 The D2 binary
 
@@ -237,17 +234,19 @@ In `vergil-claude-plugin`:
   richness needs. A problem/solution view or a flow is optional.
 - **Plan.** Every plan carries the generated task graph beside its delivery
   table, made by `vrg-diagram task-graph`.
-- **Keeping the graph current.** Every skill step that edits a covered
-  plan's delivery table reruns `vrg-diagram task-graph` in the same commit,
-  before any approval is asked for: `epic-create`'s plan-pushback and
-  alignment rounds, and `epic-rebase`'s draft of the rebased plan.
+- **Keeping the graph current.** Every skill step that edits a plan's
+  delivery table reruns `vrg-diagram task-graph` in the same commit, before
+  any approval is asked for, unless the human waived the graph:
+  `epic-create`'s plan-pushback and alignment rounds, and `epic-rebase`'s
+  draft of the rebased plan.
 - **Waiver.** The human may waive either required diagram when it adds
-  nothing (a three-task epic in one repo, say). The waiver is recorded in
-  the spec or plan where the diagram would be, so the absence is visible;
-  the plan's waiver is a marker `check` reads (§7.2.1).
-- **Review rounds.** The pushback and alignment reviewers check that each
-  diagram agrees with the text it illustrates; a diagram that contradicts
-  its document is a finding like any other.
+  nothing (a three-task epic in one repo, say). The waiver is a line of
+  prose in the spec or plan where the diagram would be, so the absence is
+  visible.
+- **Review rounds.** In every pushback and alignment round, the session
+  that walks the human through the findings checks that each diagram agrees
+  with the text it illustrates, opening any D2 source the document embeds;
+  a diagram that contradicts its document is a finding like any other.
 
 ### 7.5 The convention, style and templates
 
@@ -255,8 +254,9 @@ In the `vergil-tooling` docs site, which humans and agents read alike:
 
 - **The convention doc**: §7.1's tiers and placement, the required visuals
   of §7.4, the delivery-table format of §7.2.1, the rule that a skill
-  editing a plan's delivery table regenerates its task graph, the
-  Forgejo-first design goal, and how to render and check.
+  editing a plan's delivery table regenerates its task graph, the rule that
+  a D2 source is self-contained, the Forgejo-first design goal, and how to
+  render.
 - **A shared D2 style**: one fill colour per layer of the fleet (host, VM,
   containers, forge), taken from the brainstorm's architecture diagram, so
   every Vergil picture reads the same way. It is a snippet on the
@@ -305,26 +305,23 @@ Forgejo planned, VERGIL-Actions CI using the same images).
 That first pass is a sample, kept here only as the input to the task that
 publishes the diagram. The epic reviews and polishes it against the real
 architecture, restyles it with the shared style, and moves it to a single
-home on the main `docs` site, as its `.d2` and `.svg`. The sample was
-rendered before `render` stamped its output, so it would fail `check`: it
-is deleted from this epic's folder in the same change that brings `check`
-into force on `.github`, and the publishing task takes it from git history.
-Exactly one copy is maintained. A link to
-it from the `.github` org profile is a nice-to-have, not a requirement. It
-is the first D2 diagram to go through `render` and `check`, so it proves
-the pipeline end to end.
+home on the main `docs` site, as its `.d2` and `.svg`. Once it is
+published there, the sample is deleted from this epic's folder, so exactly
+one copy is maintained. A link to it from the `.github` org profile is a
+nice-to-have, not a requirement. It is the first D2 diagram to go through
+`render`, so it proves the pipeline end to end.
 
 ## 8. Approaches considered
 
-- **A. Tooling first (chosen).** `vrg-diagram` in `vergil-tooling`, a
-  validation check, D2 in the container image, and the skills calling the
-  command. It touches several repos whose releases must be ordered
-  (container image, then tooling, then plugin), but it is deterministic,
-  enforced, and keeps the fleet's rule that every tool runs through
-  `vrg-container-run`.
+- **A. Tooling first (chosen).** `vrg-diagram` in `vergil-tooling`, D2 in
+  the container image, and the skills calling the command. It touches
+  several repos whose releases must be ordered (container image, then
+  tooling, then plugin), but it is deterministic and keeps the fleet's rule
+  that every tool runs through `vrg-container-run`.
 - **B. Skills only.** The agent runs `npx @d2lang/d2` itself and writes the
-  task graph by hand. Cheap, but nothing catches a stale SVG or a drifted
-  graph, and it runs a tool on the host. Rejected.
+  task graph by hand. Cheap, but renders differ between machines, a
+  hand-written graph drifts from its table, and it runs a tool on the host.
+  Rejected.
 - **C. Forgejo renders D2 natively.** Commit only `.d2`, rendered by a
   Forgejo external renderer. No render step, but neither GitHub nor the docs
   sites would render it, and it works only on our own Forgejo. Rejected as
@@ -332,11 +329,9 @@ the pipeline end to end.
 
 ## 9. Left to the builder
 
-- `vrg-diagram`'s exact flags and how `check` finds diagrams and plans.
-- How `render` stamps the source hash into the SVG.
+- `vrg-diagram`'s exact flags.
 - The exact delivery-table format (§7.2.1), the markers around the generated
-  task graph and the waiver marker, and how the graph shows a task's kind,
-  repo or group.
+  task graph, and how the graph shows a task's kind, repo or group.
 - The template and style file names and layout.
 - The pinned D2 version and how the image installs it.
 - The task breakdown and the release order between repos.
