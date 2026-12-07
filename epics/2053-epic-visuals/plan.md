@@ -41,13 +41,9 @@ are to it.
   auto-bumped, so the fleet's pictures change only when a human bumps it.
 - **Every tool runs through `vrg-container-run`.** `vrg-diagram render`
   refuses to run outside the dev container, as `vrg-validate` does.
-- **Rendering is hermetic and a source is self-contained** (§7.2). Before
-  running D2, `render` refuses, with an error naming the file and line, any
-  `.d2` that imports another file (`...@file`, `@file`) or names a file to
-  load in an `icon` or an image shape's source, whether local or remote
-  (`http://`, `https://`). A `link:` attribute, or a URL in a label, loads
-  nothing and is allowed. Same source, D2 version and options give the
-  same SVG bytes, so an unchanged source re-renders with no diff.
+- **`render` is a thin wrapper** (§7.2). It runs D2 with the fleet's pinned
+  version and layout, and checks nothing in the source: D2's own output is
+  trusted and not tested here.
 - **No standing check** (§6, §7.2). `vrg-validate` does not look at
   diagrams or plans, and `vrg-diagram` has no `check`.
 - **The delivery-table format** (§7.2.1), fixed here so the tooling and the
@@ -55,15 +51,16 @@ are to it.
   - the section heading is exactly `## Delivery`;
   - the first table under it has exactly the header row
     `| Task | Repo | Kind | What | Group | Blocked by |`;
-  - a task ID is a plan ID (`^[0-9]+[a-z]?$`, such as `5` or `13a`),
-    `doc-review`, `retrospective`, or a full ref (`<owner>/<repo>#<N>`) for
-    a proxy task;
+  - a task ID is a plan ID (`^[A-Z]?[0-9]+[a-z]?$`, such as `5`, `13a`,
+    `D1` or `V1a`, the grammar `epic-implement` reads), `doc-review`,
+    `retrospective`, or a full ref (`<owner>/<repo>#<N>`) for a proxy task;
   - `Blocked by` is a comma-separated list of task IDs from the same table,
     each written out (no ranges such as `9a–9l`), or exactly `-` for none;
   - the generated graph sits directly after the table, between the lines
     `<!-- vrg-diagram:task-graph -->` and `<!-- /vrg-diagram:task-graph -->`;
-  - a node shows the task ID as written and its repo; the `What` cell stays
-    in the table and is not drawn.
+  - the `Repo` cell is `owner/repo`, bare or in backticks;
+  - a node shows the task ID as written and its repo, with any backticks
+    stripped; the `What` cell stays in the table and is not drawn.
   A waiver (§7.4) is a line of prose in the graph's place, with no marker.
   `task-graph` refuses any table that breaks the format; plans written
   before it are left as they are.
@@ -96,22 +93,13 @@ are to it.
 The failure modes the spec implies that no task's main tests exercise, most
 likely to bite first. Each is pinned in the task that owns it.
 
-1. **A re-render that churns.** Rendering an unchanged `.d2` twice must give
-   byte-identical SVGs, or every re-render shows a diff and a stale picture
-   cannot be told from a fresh one. Pinned in Task 5
-   (`test_render_is_deterministic`, run in the container with the real D2).
-2. **A reference that loads a file.** An import, or an `icon` or image
-   source naming a local or remote file, must be refused before D2 runs,
-   while a `link:` is allowed. Pinned in Task 5
-   (`test_render_refuses_import`, `test_render_refuses_file_reference`,
-   `test_render_allows_link`).
-3. **A table that almost matches.** A plan whose `Blocked by` names an ID
+1. **A table that almost matches.** A plan whose `Blocked by` names an ID
    not in the table, uses a range, or leaves a cell empty must fail
    `task-graph` with an error naming the rule and the row, never draw a
    partial graph. Pinned in Task 6
    (`test_task_graph_refuses_unknown_blocker`,
    `test_task_graph_refuses_range`, `test_task_graph_refuses_empty_cell`).
-4. **IDs Mermaid cannot use.** Task IDs such as `13a`, `doc-review` and
+2. **IDs Mermaid cannot use.** Task IDs such as `13a`, `doc-review` and
    `owner/repo#12` must become valid, distinct Mermaid node IDs while the
    label shows the ID as written. Pinned in Task 6
    (`test_task_graph_node_ids_are_safe_and_distinct`).
@@ -144,7 +132,7 @@ writes.
 | 13 | `vergil-project/vergil-claude-plugin` | task | `epic-rebase` regenerates the task graph in its draft | - | 8 |
 | 14 | `vergil-project/vergil-claude-plugin` | deployment | Release vergil-claude-plugin | - | 9, 11e, 12, 13 |
 | 15 | `vergil-project/docs` | task | Publish the Vergil architecture diagram | - | 9, 11a |
-| 16 | `vergil-project/.github` | task | Record the Mermaid size requirement in epic #1996's plan | - | - |
+| 16 | `vergil-project/.github` | task | Record the Mermaid size requirement in epic #1996 (Evolution entry, scope change on vergil-services#3) | - | - |
 | doc-review | `vergil-project/vergil-tooling` | task | Documentation review: epic-visuals | - | 4, 11b, 11c, 11d, 14, 16 |
 | retrospective | `vergil-project/.github` | retrospective | Retrospective: epic-visuals | - | doc-review |
 
@@ -170,6 +158,9 @@ writes.
    with `vrg-release`.
 3. **After Tasks 12, 13 and 11e merge (Task 14).** The human releases
    vergil-claude-plugin with `vrg-release`.
+4. **Task 16, Step 5.** The human posts the scope change on
+   vergil-project/vergil-services#3 with `vrg-scope-change`, from their own
+   shell.
 
 ---
 
@@ -237,7 +228,9 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
   "vergil_tooling.bin.vrg_diagram:main"`)
 - Modify: `src/vergil_tooling/bin/vrg_validate.py` (move
   `_in_dev_container` to `src/vergil_tooling/lib/container.py` as
-  `in_dev_container()` and import it in both commands)
+  `in_dev_container()` and import it in both commands; `vrg_validate.py`
+  keeps `_in_dev_container` as a name bound to the imported function, so
+  the existing tests that patch it there keep working unchanged)
 - Modify: `docs/site/docs/reference/cli-tools-overview.md` (`### vrg-diagram`
   in `## Container tools`), `docs/site/docs/reference/index.md` (Container
   tools row)
@@ -250,8 +243,8 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
 
 - Produces:
   - `diagram.render(d2: Path) -> Path` (writes `<name>.svg` beside the
-    source; raises `DiagramError` on a refused reference, naming the file
-    and line, or on a D2 failure, with D2's stderr in the message);
+    source; raises `DiagramError` on a D2 failure, with D2's stderr in
+    the message);
   - `diagram.find_sources(root: Path) -> list[Path]` (tracked, unignored
     `*.d2`, through `git ls-files` and `_drop_gitignored`'s rule);
   - `class DiagramError(Exception)`.
@@ -261,15 +254,8 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
 
 - [ ] **Step 1: Write the failing tests** in `test_diagram.py`:
   - `test_render_writes_svg_beside_source`;
-  - `test_render_is_deterministic`: two renders of the same source are
-    byte-identical (runs the real `d2`; skipped with a stated reason only
-    when `d2` is not on PATH, never silently);
-  - `test_render_refuses_import`: a source importing another `.d2` raises
-    `DiagramError` naming the file and line, and writes no SVG;
-  - `test_render_refuses_file_reference`: an `icon` or image source naming
-    a remote URL, an absolute path or a relative path each raises
-    `DiagramError` naming the file and line, and writes no SVG;
-  - `test_render_allows_link`: a `link:` to an `https://` URL renders.
+  - `test_render_reports_d2_failure`: a source D2 cannot parse raises
+    `DiagramError` carrying D2's stderr, and writes no SVG.
 - [ ] **Step 2: Write the failing CLI test** in `test_vrg_diagram.py`:
   `render` outside the container exits 1 with a message naming
   `vrg-container-run`.
@@ -277,8 +263,8 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
   `vrg-container-run -- pytest tests/vergil_tooling/test_diagram.py
   tests/vergil_tooling/test_vrg_diagram.py -q`. Expected: FAIL.
 - [ ] **Step 4: Implement** `lib/diagram.py`, the command and the move of
-  `in_dev_container`. `render` checks the source's references first, then
-  runs `d2 --layout elk <src> <tmp>` and moves the result into place.
+  `in_dev_container`. `render` runs `d2 --layout elk <src> <tmp>` and
+  moves the result into place.
 - [ ] **Step 5: Write the docs pages** listed above.
 - [ ] **Step 6: Run the gate.** `vrg-container-run -- vrg-validate`.
   Expected: pass.
@@ -315,8 +301,8 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
     unchanged.
 
 - [ ] **Step 1: Write the failing tests** in `test_delivery_table.py`:
-  - `test_parse_reads_ids_refs_and_blockers` (plan IDs, `13a`,
-    `doc-review`, a full ref, `-`);
+  - `test_parse_reads_ids_refs_and_blockers` (plan IDs, `13a`, `D1`,
+    `V1a`, `doc-review`, a full ref, `-`);
   - `test_task_graph_refuses_unknown_blocker`,
     `test_task_graph_refuses_range`, `test_task_graph_refuses_empty_cell`,
     `test_task_graph_refuses_duplicate_id`;
@@ -366,8 +352,7 @@ Standards.
   where the diagram would be (§7.4); the delivery-table format, verbatim
   from Global Constraints; the rule that a skill editing a plan's delivery
   table reruns `vrg-diagram task-graph` in the same commit, unless the
-  human waived the graph; the rule that a `.d2` is self-contained (no
-  imports, no `icon` or image file, local or remote; `link:` allowed); how
+  human waived the graph; how
   the brainstorm shows a diagram in the visual companion (a screen loading
   mermaid.js pinned to 11.17.2 for Mermaid; `vrg-diagram render` and the
   SVG for D2); the Forgejo-first design goal (§3.2); and how to render,
@@ -427,21 +412,25 @@ place of the bare `- pymdownx.superfences` line.
     companion's own trigger; the agreed source goes into the spec;
   - step 3 (spec, around 1155–1180): every spec carries a context diagram
     (Mermaid or D2) or a recorded waiver;
-  - step 4 (spec pushback, around 1181–1188): in each round's
-    walk-through, the main session checks that each diagram agrees with
-    the spec, opening any `diagrams/*.d2` it embeds, and raises any
-    disagreement as a finding;
+  - steps 4 and 7 (spec pushback, around 1181–1188; plan pushback and
+    alignment, around 1268–1284): point to the two round rules in
+    `references/design-review-rounds.md` (below), without restating them;
   - step 6 (plan, around 1189–1267): the delivery table follows the format
     on the convention page, and the plan carries the generated graph
     (`vrg-container-run -- vrg-diagram task-graph <plan>`) or a waiver
     line the human asked for;
-  - step 7 (around 1268–1284): a plan-pushback or alignment round that
-    changes the delivery table reruns `task-graph` before its round
-    commit, unless the human waived the graph; in each round's
-    walk-through, the main session checks each diagram as in step 4;
-  - step 9 (docs PR): before validating, re-render the epic's `.d2`
-    sources and rerun `task-graph` (unless waived), and commit any
-    change.
+  - step 9 (docs PR): before validating, re-render only the epic's own
+    `.d2` sources, by explicit path (`vrg-container-run -- vrg-diagram
+    render epics/<N>-<slug>/diagrams/*.d2`), and rerun `task-graph`
+    (unless waived), and commit any change.
+- Modify: `skills/epic-create/references/design-review-rounds.md`, the one
+  place both `epic-create` and `epic-rebase` run their rounds from:
+  - its step 4 (the walk-through): the main session checks that each
+    diagram agrees with the document under review, opening any
+    `diagrams/*.d2` it embeds, and raises any disagreement as a finding;
+  - before its step 5 (the round commit): a round that changes the
+    delivery table reruns `task-graph` so the graph is in the round
+    commit, unless the human waived the graph.
 - Modify: `docs/superpowers-policy.md` §3 (the brainstorm's context
   diagram in the companion is a deliberate override of brainstorming's
   just-in-time offer).
@@ -526,25 +515,40 @@ this task.
   passes.
 - [ ] **Step 2:** commit with `vrg-commit --type docs --scope epic-2053`.
 
-### Task 16: Record the Mermaid size requirement in epic #1996's plan (.github)
+### Task 16: Record the Mermaid size requirement in epic #1996 (.github)
 
-§7.7. This epic changes nothing in the Forgejo build.
+§7.7. This epic changes nothing in the Forgejo build. Epic #1996 is in
+execution, so the requirement goes in two places: an appended Evolution
+entry in its plan, which the design-approval guard passes without
+approval, and a scope change on the issue that builds its forge,
+vergil-project/vergil-services#3, since that task runs from its issue body
+and not from the plan.
 
 **Files:**
 
-- Modify: `epics/1996-local-forgejo-macbook/plan.md`: beside the pinned
-  `app.ini` keys of its forge task, a note that the fleet's Forgejo must
-  render Mermaid sources as large as the fleet's largest generated task
-  graph, setting `[markup] MERMAID_MAX_SOURCE_CHARACTERS` as needed
-  (default 5000), with a link to this epic.
+- Modify: `epics/1996-local-forgejo-macbook/plan.md`: append only, to its
+  `## Evolution during execution` section, a dated entry saying that the
+  fleet's Forgejo must render Mermaid sources as large as the fleet's
+  largest generated task graph, setting `[markup]
+  MERMAID_MAX_SOURCE_CHARACTERS` as needed (default 5000), with a link to
+  this epic. Nothing else in the file changes.
 
 - [ ] **Step 1:** first check that epic #1996 has no open rebase task
   (`vrg-epic-audit --epic vergil-project/.github#1996`, any open child whose
   body has a `Rebase task:` line). If one is open, stop for the human: the
-  note goes through that rebase instead.
-- [ ] **Step 2:** make the edit; `vrg-container-run -- vrg-validate`
-  passes.
-- [ ] **Step 3:** commit with `vrg-commit --type docs --scope epic-1996`.
+  requirement goes through that rebase instead.
+- [ ] **Step 2:** check vergil-project/vergil-services#3. If it is closed
+  (its PR merged), stop for the human: the requirement then needs a task of
+  its own under epic #1996 instead of a scope change.
+- [ ] **Step 3:** append the Evolution entry; `vrg-container-run --
+  vrg-validate` passes.
+- [ ] **Step 4:** commit with `vrg-commit --type docs --scope epic-1996`.
+- [ ] **Step 5 (human-run):** draft the scope change for
+  `vergil-project/vergil-services#3` with `vrg-ruling draft-scope` (the
+  same requirement, naming the key and its default), and hand the human
+  the command it prints. The human runs `vrg-scope-change --issue
+  'vergil-project/vergil-services#3'` in their own shell. Task 16 is done
+  only once the scope change is posted.
 
 ### Documentation review and retrospective
 

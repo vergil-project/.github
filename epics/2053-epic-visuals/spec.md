@@ -189,9 +189,8 @@ flowchart LR
 A new `vergil-tooling` command with two jobs:
 
 - **`render`** turns `.d2` sources into `.svg`, with the fleet's pinned D2
-  version and layout engine, through `vrg-container-run`. A diagram is
-  self-contained: `render` refuses a source that imports another file or
-  loads a local or remote file, and allows a link that loads nothing.
+  version and layout engine, through `vrg-container-run`. It is a thin
+  wrapper that checks nothing in the source.
 - **`task-graph`** reads a plan's delivery table (§7.2.1) and writes a
   Mermaid flowchart of its tasks and their blocker edges into the plan,
   between markers it owns, beside the table. It is generated from the plan,
@@ -205,7 +204,8 @@ before publishing, and the review rounds look at the result (§7.4).
 
 A fixed format for a plan's delivery table, written down in the convention
 doc (§7.5): the section heading, the required columns by header name, the
-task ID syntax (lettered sub-tasks such as `13a`, and full
+task ID syntax (lettered sub-tasks such as `13a`, letter-prefixed
+operational tasks such as `D1`, and full
 `<owner>/<repo>#<N>` refs for proxy tasks) and how an empty blocker is
 written. `epic-create` writes every new plan's table in it, and
 `task-graph` refuses any table that does not match, with an error naming
@@ -254,9 +254,8 @@ In the `vergil-tooling` docs site, which humans and agents read alike:
 
 - **The convention doc**: §7.1's tiers and placement, the required visuals
   of §7.4, the delivery-table format of §7.2.1, the rule that a skill
-  editing a plan's delivery table regenerates its task graph, the rule that
-  a D2 source is self-contained, the Forgejo-first design goal, and how to
-  render.
+  editing a plan's delivery table regenerates its task graph, the
+  Forgejo-first design goal, and how to render.
 - **A shared D2 style**: one fill colour per layer of the fleet (host, VM,
   containers, forge), taken from the brainstorm's architecture diagram, so
   every Vergil picture reads the same way. It is a snippet on the
