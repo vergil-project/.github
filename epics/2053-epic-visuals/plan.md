@@ -70,6 +70,13 @@ are to it.
   A waiver (§7.4) is a line of prose in the graph's place, with no marker.
   `task-graph` refuses any table that breaks the format; plans written
   before it are left as they are.
+- **A skill reruns `task-graph` only on a plan that carries the graph
+  markers** (§7.4). A plan without them (one written before the format, or
+  one whose graph the human waived) is left alone: no skill calls
+  `task-graph` on it or converts its table, and the skill says in its
+  progress comment that the plan has no graph to regenerate. The presence
+  of the markers is the only signal; the skills never judge from prose
+  whether a graph was waived.
 - **The six Vergil docs sites** (§7.6): `docs`, `vergil-tooling`,
   `vergil-vm`, `vergil-containers`, `vergil-actions` and
   `vergil-claude-plugin`, each at `docs/site/mkdocs.yml` in its repo. The
@@ -84,15 +91,22 @@ are to it.
             format: !!python/name:pymdownx.superfences.fence_code_format
   ```
 
-  With the fence, each site also loads the Mermaid runtime itself, at
-  exactly 11.17.2 from a CDN URL that names the full version, with a
-  Subresource Integrity hash and `crossorigin="anonymous"` on the script
-  tag. Use `extra_javascript` if the sites' MkDocs version lets an entry
-  carry those attributes, and otherwise a theme override's `scripts` block.
+  With the fence, each site also loads the Mermaid runtime itself: the UMD
+  build, `dist/mermaid.min.js`, at exactly 11.17.2 from a CDN URL that names
+  the full version, with a Subresource Integrity hash and
+  `crossorigin="anonymous"` on the script tag. MkDocs `extra_javascript`
+  entries cannot carry those attributes, so every site loads it through
+  the same theme override: `theme.custom_dir: overrides` in
+  `docs/site/mkdocs.yml`, and `docs/site/overrides/main.html`, which
+  extends `base.html` and fills `{% block scripts %}` with the pinned
+  script tag **before** `{{ super() }}`. The order matters: Material
+  fetches its own default Mermaid at run time whenever the global
+  `mermaid` is not yet defined, so the pinned UMD script must run first.
   The implementer computes the hash from the file served at that URL, and
-  checks that Material uses this runtime and does not fetch its own default
-  (the built site's pages load no other Mermaid script). Every site uses
-  the same URL and hash.
+  checks once, by hand, that the pin is what runs: open one built page
+  with a Mermaid block in a browser, and confirm in its network panel that
+  the only Mermaid request goes to the pinned URL. Every site uses the
+  same override file, URL and hash.
 
   Never edit a `mkdocs.staged.yml` (generated, gitignored).
 - **The reviewer prompt is frozen** (the paad review doctrine §2.3: changing
@@ -354,19 +368,26 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
 
 - Modify: `src/vergil_tooling/lib/repo_init.py` (`render_mkdocs_yml`: the
   fence block of Global Constraints in place of the bare
-  `pymdownx.superfences` line, and the pinned Mermaid runtime, with any
-  theme override file it needs)
-- Modify: `docs/site/mkdocs.yml` (the same block and runtime)
-- Test: `tests/vergil_tooling/test_repo_init.py` (`TestRenderMkdocsYml`)
+  `pymdownx.superfences` line, and `theme.custom_dir: overrides`; and a
+  new renderer and file writer for `docs/site/overrides/main.html`, the
+  theme override of Global Constraints, written beside `mkdocs.yml` at
+  repo init)
+- Modify: `docs/site/mkdocs.yml` (the same block and `custom_dir`)
+- Create: `docs/site/overrides/main.html` (the same override)
+- Test: `tests/vergil_tooling/test_repo_init.py` (`TestRenderMkdocsYml`,
+  and a test class for the override renderer and its writer)
 
 - [ ] **Step 1: Write the failing tests:**
   `test_superfences_has_mermaid_fence` and
   `test_own_docs_site_has_the_same_mermaid_fence`, on the pattern of
-  `test_own_docs_site_confines_snippets_the_same_way`; and
+  `test_own_docs_site_confines_snippets_the_same_way`;
   `test_mermaid_runtime_is_pinned_with_integrity`, for both the template
-  and the tooling site: the Mermaid runtime of Global Constraints, at its
-  exact URL with its integrity hash.
-- [ ] **Step 2: Make both changes**; the tests pass.
+  and the tooling site: the override loads the UMD runtime of Global
+  Constraints at its exact URL with its integrity hash, before
+  `{{ super() }}`; and `test_repo_init_writes_theme_override`: repo init
+  writes `docs/site/overrides/main.html` and sets `custom_dir`.
+- [ ] **Step 2: Make both changes**; the tests pass. Then make the one-time
+  check of Global Constraints on the tooling site's built pages.
 - [ ] **Step 3: Run the gate** (its docs build is strict) and **commit**
   with `vrg-commit --type feat --scope repo-init`.
 
@@ -423,10 +444,12 @@ One PR per repo (§7.6), each the same change.
 **Files:** `docs/site/mkdocs.yml` in `docs` (11a), `vergil-vm` (11b),
 `vergil-containers` (11c), `vergil-actions` (11d) and
 `vergil-claude-plugin` (11e): the fence block of Global Constraints in
-place of the bare `- pymdownx.superfences` line, and the pinned Mermaid
-runtime with the URL and hash Task 7 uses.
+place of the bare `- pymdownx.superfences` line, and
+`theme.custom_dir: overrides`; and a new `docs/site/overrides/main.html`
+in each, identical to the one Task 7 adds (the same URL and hash).
 
-- [ ] **Step 1:** make the change.
+- [ ] **Step 1:** make the change, then make the one-time check of Global
+  Constraints on the site's built pages.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes (its strict
   docs build included).
 - [ ] **Step 3:** commit with `vrg-commit --type docs --scope site`.
@@ -455,23 +478,26 @@ runtime with the URL and hash Task 7 uses.
     `epics/<N>-<slug>/diagrams/` holds any `.d2` source, re-render only
     those, each named by explicit path (`vrg-container-run -- vrg-diagram
     render <path> …`); an epic with no `.d2` (a Mermaid-only one) skips
-    the render. Then rerun `task-graph` (unless waived), and commit any
-    change.
+    the render. Then, if the plan carries the graph markers, rerun
+    `task-graph`, and commit any change.
 - Modify: `skills/epic-create/references/design-review-rounds.md`, the one
   place both `epic-create` and `epic-rebase` run their rounds from:
   - its step 4 (the walk-through): the main session checks that each
     diagram agrees with the document under review, opening any
     `diagrams/*.d2` it embeds, and raises any disagreement as a finding;
   - before its step 5 (the round commit): a round that changes the
-    delivery table reruns `task-graph` so the graph is in the round
-    commit, unless the human waived the graph.
+    delivery table of a plan carrying the graph markers reruns
+    `task-graph` so the graph is in the round commit; a plan without them
+    is left alone, as Global Constraints says.
 - Modify: `docs/superpowers-policy.md` §3 (the brainstorm's context
   diagram in the companion is a deliberate override of brainstorming's
   just-in-time offer).
 - Modify: `docs/site/docs/skills/index.md` (the epic-create section, around
   lines 99–173).
 
-- [ ] **Step 1:** make the edits.
+- [ ] **Step 1:** make the edits. Check that every instruction the edits
+  add to call `task-graph` is conditioned on the plan carrying the graph
+  markers.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes (links and
   anchors included).
 - [ ] **Step 3:** commit with `vrg-commit --type feat --scope epic-create`.
@@ -483,19 +509,23 @@ runtime with the URL and hash Task 7 uses.
 **Files:**
 
 - Modify: `skills/epic-rebase/SKILL.md`, `## The draft` (around lines
-  261–296): when the draft changes a plan's delivery table, unless the
-  human waived the graph, rerun
+  261–296): when the draft changes the delivery table of a plan carrying
+  the graph markers, rerun
   `vrg-container-run -- vrg-diagram task-graph <plan>` before the draft
-  commit, so the human reviews a current graph.
+  commit, so the human reviews a current graph. A plan without the
+  markers, such as one written before the format, is left alone: the
+  draft neither runs `task-graph` on it nor converts its table, and the
+  progress comment says the plan has no graph to regenerate.
 - Modify: `skills/epic-rebase/SKILL.md`, `## Close, approve, rebuild and
   apply`, step 1: after the human's edits and any merge-review fix, and
   before `vrg-design-approval` is asked for, rerun `task-graph` on the plan
-  (unless the human waived the graph) and commit any change, so the graph
-  is part of what the human approves and no edit follows the approval.
+  if it carries the graph markers, and commit any change, so the graph is
+  part of what the human approves and no edit follows the approval.
 - Modify: `docs/site/docs/skills/index.md` (the epic-rebase section, around
   lines 431–475).
 
-- [ ] **Step 1:** make the edits.
+- [ ] **Step 1:** make the edits. Check that neither edited step calls
+  `task-graph` on a plan without the graph markers.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
 - [ ] **Step 3:** commit with `vrg-commit --type feat --scope epic-rebase`.
 
@@ -582,8 +612,12 @@ and not from the plan.
   vrg-validate` passes.
 - [ ] **Step 4:** commit with `vrg-commit --type docs --scope epic-1996`.
 - [ ] **Step 5 (human-run):** draft the scope change for
-  `vergil-project/vergil-services#3` with `vrg-ruling draft-scope` (the
-  same requirement, naming the key and its default), and hand the human
+  `vergil-project/vergil-services#3` with `vrg-ruling draft-scope --issue
+  'vergil-project/vergil-services#3' --text-file <file>` (the same
+  requirement, naming the key and its default), run from the
+  vergil-services main clone, since `draft-scope` runs only in a clone
+  whose `origin` is the issue's repo (it pushes a draft ref and edits no
+  file there), and hand the human
   the command it prints. The human runs `vrg-scope-change --issue
   'vergil-project/vergil-services#3'` in their own shell. Task 16 is done
   only once the scope change is posted.

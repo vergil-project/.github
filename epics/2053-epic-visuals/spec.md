@@ -235,11 +235,12 @@ In `vergil-claude-plugin`:
   richness needs. A problem/solution view or a flow is optional.
 - **Plan.** Every plan carries the generated task graph beside its delivery
   table, made by `vrg-diagram task-graph`.
-- **Keeping the graph current.** Every skill step that edits a plan's
-  delivery table reruns `vrg-diagram task-graph` in the same commit, before
-  any approval is asked for, unless the human waived the graph:
+- **Keeping the graph current.** Every skill step that edits the delivery
+  table of a plan carrying the generated graph reruns `vrg-diagram
+  task-graph` in the same commit, before any approval is asked for:
   `epic-create`'s plan-pushback and alignment rounds, and `epic-rebase`'s
-  draft of the rebased plan.
+  draft of the rebased plan. A plan without the graph's markers (one
+  written before the format, or one whose graph was waived) is left alone.
 - **Waiver.** The human may waive either required diagram when it adds
   nothing (a three-task epic in one repo, say). The waiver is a line of
   prose in the spec or plan where the diagram would be, so the absence is
@@ -275,7 +276,9 @@ The six Vergil MkDocs Material sites, and every new repo's, configure the
 Mermaid custom fence of `pymdownx.superfences`, so site pages render the
 same ` ```mermaid ` blocks as the forges. Each site loads the Mermaid
 runtime at an exact version, 11.17.2, with an integrity hash, rather than
-whatever version the theme would fetch by default. The `vergil-fixture-*` sites and
+whatever version the theme would fetch by default. It loads the runtime
+through a theme override, ahead of the theme's own scripts, so the theme
+finds it already loaded and fetches nothing of its own. The `vergil-fixture-*` sites and
 other orgs' sites are left out (§5). The fence is added as follows:
 
 - **New repos:** the docs-site template in `vergil-tooling`'s repo init
