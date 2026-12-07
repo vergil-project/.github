@@ -109,8 +109,8 @@ committing a rendered diagram is not committing compiled code.
    both checked by the review rounds.
 5. A **shared D2 style and starter templates**, so visuals are consistent
    and cheap to produce.
-6. **Mermaid rendering in every fleet docs site**, and in the docs site of
-   every new repo.
+6. **Mermaid rendering in the six Vergil docs sites** (§7.6), and in the
+   docs site of every new repo.
 7. **The Vergil architecture diagram**, polished and published once, on the
    main `docs` site, as the first real D2 diagram and an end-to-end proof of
    the pipeline.
@@ -120,8 +120,11 @@ committing a rendered diagram is not committing compiled code.
 These are follow-on work, not part of this epic:
 
 - Visuals in `epic-implement` (progress against the task graph, from the
-  live issues' `Blocked-by:` links) and in `epic-rebase` (what a rebase
-  changed).
+  live issues' `Blocked-by:` links) and new visuals in `epic-rebase` (what a
+  rebase changed). Keeping a rebased plan's task graph current is in scope
+  (§7.4).
+- Mermaid in the docs sites of the `vergil-fixture-*` repos and of other
+  orgs' repos. Each can add the fence when one of its pages first needs it.
 - Finishing the IBM MQ lab visuals.
 - A fleet-wide sweep for other places a visual earns its place.
 - Native D2 rendering in Forgejo through its external renderer
@@ -152,8 +155,8 @@ The context of the change, across the fleet's repos:
 flowchart LR
   containers["vergil-containers<br/>pinned D2 binary"]
   tooling["vergil-tooling<br/>vrg-diagram, vrg-validate check,<br/>delivery-table format,<br/>convention, style, templates,<br/>repo-init Mermaid fence"]
-  plugin["vergil-claude-plugin<br/>epic-create, review rounds"]
-  sites["fleet docs sites<br/>Mermaid fence"]
+  plugin["vergil-claude-plugin<br/>epic-create, epic-rebase,<br/>review rounds"]
+  sites["Vergil docs sites<br/>Mermaid fence"]
   docs["docs<br/>Vergil diagram"]
   github[".github<br/>epic specs and plans"]
   containers --> tooling
@@ -226,11 +229,18 @@ In `vergil-claude-plugin`:
   it touches) and shows it in the visual companion, where the human
   iterates on it. The agreed source is what goes into the spec, so the
   scratch screen and the committed diagram share one source. This happens
-  by default, not when the companion's own heuristic fires.
+  by default, not when the companion's own heuristic fires. A Mermaid
+  diagram is shown in a companion screen that loads a pinned mermaid.js; a
+  D2 diagram is rendered with `vrg-diagram render` and its SVG shown in a
+  screen.
 - **Spec.** Every spec carries a context diagram, in Mermaid or D2 as its
   richness needs. A problem/solution view or a flow is optional.
 - **Plan.** Every plan carries the generated task graph beside its delivery
   table, made by `vrg-diagram task-graph`.
+- **Keeping the graph current.** Every skill step that edits a covered
+  plan's delivery table reruns `vrg-diagram task-graph` in the same commit,
+  before any approval is asked for: `epic-create`'s plan-pushback and
+  alignment rounds, and `epic-rebase`'s draft of the rebased plan.
 - **Waiver.** The human may waive either required diagram when it adds
   nothing (a three-task epic in one repo, say). The waiver is recorded in
   the spec or plan where the diagram would be, so the absence is visible;
@@ -244,11 +254,14 @@ In `vergil-claude-plugin`:
 In the `vergil-tooling` docs site, which humans and agents read alike:
 
 - **The convention doc**: §7.1's tiers and placement, the required visuals
-  of §7.4, the delivery-table format of §7.2.1, the Forgejo-first design
-  goal, and how to render and check.
+  of §7.4, the delivery-table format of §7.2.1, the rule that a skill
+  editing a plan's delivery table regenerates its task graph, the
+  Forgejo-first design goal, and how to render and check.
 - **A shared D2 style**: one fill colour per layer of the fleet (host, VM,
   containers, forge), taken from the brainstorm's architecture diagram, so
-  every Vergil picture reads the same way.
+  every Vergil picture reads the same way. It is a snippet on the
+  convention page that each `.d2` copies in, so every source stays
+  self-contained; nothing imports it across repos or enforces it.
 - **Starter templates**: D2 for a context diagram, an architecture diagram
   and a problem/solution view; Mermaid for a flow, a sequence and a state
   machine. The task graph has no template, since it is generated.
@@ -258,9 +271,10 @@ them.
 
 ### 7.6 Docs sites
 
-Every fleet MkDocs Material site configures the Mermaid custom fence of
-`pymdownx.superfences`, so site pages render the same ` ```mermaid ` blocks
-as the forges:
+The six Vergil MkDocs Material sites, and every new repo's, configure the
+Mermaid custom fence of `pymdownx.superfences`, so site pages render the
+same ` ```mermaid ` blocks as the forges. The `vergil-fixture-*` sites and
+other orgs' sites are left out (§5). The fence is added as follows:
 
 - **New repos:** the docs-site template in `vergil-tooling`'s repo init
   (`render_mkdocs_yml`) adds the fence. `mkdocs.yml` is written once at
@@ -291,8 +305,11 @@ Forgejo planned, VERGIL-Actions CI using the same images).
 That first pass is a sample, kept here only as the input to the task that
 publishes the diagram. The epic reviews and polishes it against the real
 architecture, restyles it with the shared style, and moves it to a single
-home on the main `docs` site, as its `.d2` and `.svg`. The copy in this
-epic's folder is then deleted, so exactly one copy is maintained. A link to
+home on the main `docs` site, as its `.d2` and `.svg`. The sample was
+rendered before `render` stamped its output, so it would fail `check`: it
+is deleted from this epic's folder in the same change that brings `check`
+into force on `.github`, and the publishing task takes it from git history.
+Exactly one copy is maintained. A link to
 it from the `.github` org profile is a nice-to-have, not a requirement. It
 is the first D2 diagram to go through `render` and `check`, so it proves
 the pipeline end to end.
