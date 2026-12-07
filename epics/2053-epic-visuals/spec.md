@@ -1,0 +1,291 @@
+# Make visuals a habitual part of the epic workflow — design
+
+- **Epic:** vergil-project/.github#2053
+- **Planning issue:** vergil-project/.github#2052 (review history is in its comments)
+- **Status:** draft
+
+## 1. Intent
+
+Make visual representation a deliberate, habitual part of how the fleet
+designs and documents its work, starting with `epic-create`. Every epic's
+spec carries a context diagram and every plan a task dependency graph,
+generated from the plan. Richer architecture pictures, written in D2 and
+rendered to committed SVG, become possible and cheap. A convention, a shared
+style and starter templates keep them consistent. The epic also ships the
+first real one: an architecture diagram of Vergil itself.
+
+## 2. Why
+
+Nearly everything the fleet produces is text: specs, plans, epic bodies,
+retrospectives and docs. Text suits agents, but much of it would be clearer
+as a picture: what Vergil is and how its parts fit, how an epic's tasks
+depend on each other, and where a design sits in the wider architecture.
+The fleet's documentation has no diagrams at all, and earlier diagram work
+was never finished.
+
+The Superpowers brainstorming visual companion, which can show such
+pictures during design, rarely appears in fleet brainstorms. Since
+Superpowers v6.0.0 it is offered only when a question would read better
+shown than told, fleet brainstorms are mostly conceptual, and `epic-create`
+narrows brainstorming further. Left to a skill's heuristics, visuals do not
+happen. Even conceptual designs benefit from a picture of the problem, the
+solution and the architecture they live in, so visuals need to be built
+into the workflow rather than triggered by chance.
+
+## 3. Findings this design rests on
+
+### 3.1 The fleet today
+
+- **No diagrams.** The `docs` site and `vergil-tooling/docs/site` hold no
+  images, SVG or Mermaid blocks. This epic sets a convention; it does not
+  change one.
+- **The task graph's data already exists.** Every plan's `## Delivery`
+  table lists each task with its repo, kind, group and `Blocked by`
+  column (for example `epics/2029-drop-codeql/plan.md`).
+- **The docs sites are MkDocs Material** and already load
+  `pymdownx.superfences`, but neither configures the Mermaid custom fence.
+
+### 3.2 Forgejo is the primary target
+
+The fleet is moving its development to a self-hosted Forgejo forge, with
+GitHub kept as a mirror (see vergil-project/.github#1996 and #2029). So
+**every visual must render on Forgejo first and GitHub second, from the same
+committed files.** This is the epic's invariant: anything built for GitHub is
+first made compatible with Forgejo.
+
+Data:
+
+- Forgejo renders ` ```mermaid ` fenced blocks in markdown
+  (<https://docs.codeberg.org/markdown/introduction-to-markdown/>).
+- Forgejo refuses to render a Mermaid source over
+  `[markup] MERMAID_MAX_SOURCE_CHARACTERS`, default 5000; the admin sets it,
+  and `-1` disables the check
+  (<https://forgejo.org/docs/latest/admin/config-cheat-sheet/>).
+- Forgejo renders SVG files as images, embeddable in markdown
+  (`[ui.svg] ENABLE_RENDER`, default true; same page).
+- Forgejo's v17 branch bundles Mermaid 11.17.2
+  (<https://codeberg.org/forgejo/forgejo/raw/branch/v17.0/forgejo/package.json>);
+  #1996 targets Forgejo v17 on the stable track.
+
+Judgment: the fleet runs its own Forgejo, so the Mermaid size limit is a
+setting, not a constraint. If a large task graph exceeds it, the fleet's
+Forgejo configuration raises it.
+
+### 3.3 Mermaid and D2 compared
+
+During the brainstorm one picture of Vergil's architecture was drawn three
+ways: as a Mermaid flowchart, as a Mermaid `architecture-beta` diagram and in
+D2 (rendered with D2 0.10.1 and the ELK layout). Both Mermaid sources parse
+under Mermaid 11.17.2.
+
+- **Mermaid** renders natively on both forges, so it suits small diagrams
+  inline in markdown. Its layout is automatic, with little control over
+  placement, and its look is plain. The architecture type is marked beta
+  (<https://mermaid.js.org/intro/syntax-reference.html>).
+- **D2** (<https://d2lang.com>) gave a much better layout and look, and its
+  source reads as clearly as Mermaid's. Neither forge renders it natively,
+  so it needs a render step from source to SVG, a single command.
+
+The human chose both: Mermaid for small inline diagrams, D2 for
+architecture and other rich pictures. The render step is accepted, since
+committing a rendered diagram is not committing compiled code.
+
+## 4. Goals
+
+1. A **visuals convention**: the two tiers, where visuals live, which docs
+   must carry which visual, and the Forgejo-first rule.
+2. A **`vrg-diagram` command** in `vergil-tooling` that renders D2,
+   generates an epic's task graph and checks both for drift, run by
+   `vrg-validate`.
+3. A **pinned D2 binary** in the `vergil-containers` image, so rendering runs
+   through `vrg-container-run` and gives identical output everywhere.
+4. **`epic-create` produces visuals by default**: the context diagram drawn
+   in the brainstorm, carried in the spec, the task graph in the plan, and
+   both checked by the review rounds.
+5. A **shared D2 style and starter templates**, so visuals are consistent
+   and cheap to produce.
+6. **Mermaid rendering in both docs sites.**
+7. **The Vergil architecture diagram**, polished and published in the org
+   profile README and the docs site, as the first real D2 diagram and an
+   end-to-end proof of the pipeline.
+
+## 5. Non-goals
+
+These are follow-on work, not part of this epic:
+
+- Visuals in `epic-implement` (progress against the task graph, from the
+  live issues' `Blocked-by:` links) and in `epic-rebase` (what a rebase
+  changed).
+- Finishing the IBM MQ lab visuals.
+- A fleet-wide sweep for other places a visual earns its place.
+- Native D2 rendering in Forgejo through its external renderer
+  (`[markup.<name>]`). It can be added later on top of the committed SVG.
+- Changing the fleet's Forgejo build. The Mermaid size limit is recorded as
+  a requirement for #1996 (§7.7), not set here.
+
+## 6. Anti-goals
+
+- **A visual that renders only on GitHub**, or only on our own Forgejo. The
+  same committed files must render on both.
+- **A picture that replaces the text.** Agents build on text, so a D2
+  diagram's source is committed and readable, and a spec's prose stays
+  complete without its diagrams.
+- **A stale picture.** A diagram that no longer matches its source or its
+  plan must fail validation, not merge.
+- **Visuals left to a heuristic.** The required diagrams are produced by
+  default, and skipped only by the human's recorded waiver.
+
+## 7. Design
+
+The context of the change, across the fleet's repos:
+
+```mermaid
+flowchart LR
+  containers["vergil-containers<br/>pinned D2 binary"]
+  tooling["vergil-tooling<br/>vrg-diagram, vrg-validate check,<br/>convention, style, templates"]
+  plugin["vergil-claude-plugin<br/>epic-create, review rounds"]
+  docs["docs + vergil-tooling site<br/>Mermaid fence, Vergil diagram"]
+  github[".github<br/>profile README diagram,<br/>epic specs and plans"]
+  containers --> tooling
+  tooling --> plugin
+  tooling --> docs
+  tooling --> github
+```
+
+### 7.1 The two tiers
+
+- **Mermaid**, in a ` ```mermaid ` fenced block inside the markdown it
+  explains, for small diagrams: task graphs, flows, sequences and state
+  machines. It renders with no build step on Forgejo, GitHub and (after
+  §7.6) the docs sites.
+- **D2**, for architecture diagrams and any picture Mermaid draws poorly. A
+  D2 diagram is two committed files side by side, `<name>.d2` and
+  `<name>.svg`, and the markdown embeds the SVG as an image. Whoever commits
+  or changes the source commits the render with it.
+- **Where visuals live.** A visual lives beside the document it explains:
+  an epic's in `epics/<N>-<slug>/` (D2 files in its `diagrams/`
+  subdirectory), a site page's in that site's docs tree. There is no central
+  diagrams repository.
+- **A committed SVG made by hand** (for a picture neither tool draws) is
+  allowed only with a text description beside it, since an agent gains
+  little from SVG markup.
+
+### 7.2 `vrg-diagram`
+
+A new `vergil-tooling` command with three jobs:
+
+- **`render`** turns `.d2` sources into `.svg`, with the fleet's pinned D2
+  version and layout engine, through `vrg-container-run`.
+- **`task-graph`** reads a plan's `## Delivery` table and writes a Mermaid
+  flowchart of its tasks and their `Blocked by` edges into the plan, between
+  markers it owns, beside the table. It is generated from the plan, not from
+  the filed issues: the plan exists before any task is filed.
+- **`check`** fails when any committed `.svg` does not match a fresh render
+  of its `.d2` source, when a `.d2` has no `.svg` (or the reverse), or when a
+  plan's generated task graph does not match its delivery table.
+  `vrg-validate` runs it, so a stale diagram fails the gate.
+
+Render output must be deterministic for `check` to work: the same source,
+D2 version and options give the same SVG.
+
+### 7.3 The D2 binary
+
+`vergil-containers` adds the native D2 binary, at a pinned version, to the
+image that `vrg-container-run` uses, so rendering never runs on the host and
+every machine renders the same SVG. `vrg-diagram render` and `check` use it.
+
+### 7.4 `epic-create`
+
+In `vergil-claude-plugin`:
+
+- **Brainstorm.** Early in every brainstorm, the agent draws the change's
+  context diagram (where it sits in the fleet: the repos, tools and skills
+  it touches) and shows it in the visual companion, where the human
+  iterates on it. The agreed source is what goes into the spec, so the
+  scratch screen and the committed diagram share one source. This happens
+  by default, not when the companion's own heuristic fires.
+- **Spec.** Every spec carries a context diagram, in Mermaid or D2 as its
+  richness needs. A problem/solution view or a flow is optional.
+- **Plan.** Every plan carries the generated task graph beside its delivery
+  table, made by `vrg-diagram task-graph`.
+- **Waiver.** The human may waive either required diagram when it adds
+  nothing (a three-task epic in one repo, say). The waiver is recorded in
+  the spec or plan where the diagram would be, so the absence is visible.
+- **Review rounds.** The pushback and alignment reviewers check that each
+  diagram agrees with the text it illustrates; a diagram that contradicts
+  its document is a finding like any other.
+
+### 7.5 The convention, style and templates
+
+In the `vergil-tooling` docs site, which humans and agents read alike:
+
+- **The convention doc**: §7.1's tiers and placement, the required visuals
+  of §7.4, the Forgejo-first rule, and how to render and check.
+- **A shared D2 style**: one fill colour per layer of the fleet (host, VM,
+  containers, forge), taken from the brainstorm's architecture diagram, so
+  every Vergil picture reads the same way.
+- **Starter templates**: D2 for a context diagram, an architecture diagram
+  and a problem/solution view; Mermaid for a flow, a sequence and a state
+  machine. The task graph has no template, since it is generated.
+
+The skills point to the convention and templates rather than restating
+them.
+
+### 7.6 Docs sites
+
+Both MkDocs Material sites (`docs` and `vergil-tooling/docs/site`) configure
+the Mermaid custom fence of `pymdownx.superfences`, so site pages render the
+same ` ```mermaid ` blocks as the forges. D2 diagrams need nothing: the sites
+show the committed SVG as an image.
+
+### 7.7 Forgejo configuration
+
+The fleet's Forgejo must render Mermaid sources as large as the fleet's
+largest generated task graph. This is recorded as a requirement on the
+Forgejo build of #1996 (a note on that epic, or a task the plan files
+there), setting `[markup] MERMAID_MAX_SOURCE_CHARACTERS` as needed. This
+epic does not change the Forgejo build itself.
+
+### 7.8 The Vergil architecture diagram
+
+The brainstorm's first pass is saved as
+`epics/2053-epic-visuals/diagrams/vergil-architecture.d2` and its
+`.svg`. It shows the macOS host, the VERGIL-VM sandbox (Claude Code,
+VERGIL-Claude-Plugin, VERGIL-Tooling, the project tree, and the
+VERGIL-Containers that run inside the VM), and the forge (GitHub today,
+Forgejo planned, VERGIL-Actions CI using the same images).
+
+![Vergil architecture, first pass](diagrams/vergil-architecture.svg)
+
+The epic reviews and polishes it against the real architecture, restyles
+it with the shared style, and publishes it in the org profile README and on
+the docs site. It is the first D2 diagram to go through `render` and
+`check`, so it proves the pipeline end to end, on GitHub and in the docs
+site.
+
+## 8. Approaches considered
+
+- **A. Tooling first (chosen).** `vrg-diagram` in `vergil-tooling`, a
+  validation check, D2 in the container image, and the skills calling the
+  command. It touches several repos whose releases must be ordered
+  (container image, then tooling, then plugin), but it is deterministic,
+  enforced, and keeps the fleet's rule that every tool runs through
+  `vrg-container-run`.
+- **B. Skills only.** The agent runs `npx @d2lang/d2` itself and writes the
+  task graph by hand. Cheap, but nothing catches a stale SVG or a drifted
+  graph, and it runs a tool on the host. Rejected.
+- **C. Forgejo renders D2 natively.** Commit only `.d2`, rendered by a
+  Forgejo external renderer. No render step, but neither GitHub nor the docs
+  sites would render it, and it works only on our own Forgejo. Rejected as
+  the base; it may be added later on top of A (§5).
+
+## 9. Left to the builder
+
+- `vrg-diagram`'s exact flags and how `check` finds diagrams and plans.
+- How `check` compares SVGs (byte-for-byte, or normalised), provided a stale
+  render fails.
+- The markers around the generated task graph, and how the graph shows a
+  task's kind, repo or group.
+- The template and style file names and layout.
+- The pinned D2 version and how the image installs it.
+- The task breakdown and the release order between repos.
