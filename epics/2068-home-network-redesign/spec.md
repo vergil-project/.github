@@ -28,6 +28,9 @@ physical work starts, and then tracks the execution itself.
 
 ## 3. Current state
 
+- **The local repo.** It is at
+  `/Users/pmoore/dev/projects/wphillipmoore/home-network` on the
+  workstation, with no remote.
 - **The design.** The local repo holds the architecture decisions, the
   hardware selections, an ordering and implementation plan in phases, a
   device inventory, a topology diagram, a draft network segmentation plan
