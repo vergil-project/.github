@@ -206,8 +206,9 @@ A fixed format for a plan's delivery table, written down in the convention
 doc (§7.5): the section heading, the required columns by header name, the
 task ID syntax (lettered sub-tasks such as `13a`, letter-prefixed
 operational tasks such as `D1`, and full
-`<owner>/<repo>#<N>` refs for proxy tasks) and how an empty blocker is
-written. `epic-create` writes every new plan's table in it, and
+`<owner>/<repo>#<N>` refs for proxy tasks), how a blocker outside the
+plan is written (a full ref, drawn as its own node) and how an empty
+blocker is written. `epic-create` writes every new plan's table in it, and
 `task-graph` refuses any table that does not match, with an error naming
 the rule it broke. Plans written before the format are left as they are.
 
@@ -272,7 +273,9 @@ them.
 
 The six Vergil MkDocs Material sites, and every new repo's, configure the
 Mermaid custom fence of `pymdownx.superfences`, so site pages render the
-same ` ```mermaid ` blocks as the forges. The `vergil-fixture-*` sites and
+same ` ```mermaid ` blocks as the forges. Each site loads the Mermaid
+runtime at an exact version, 11.17.2, with an integrity hash, rather than
+whatever version the theme would fetch by default. The `vergil-fixture-*` sites and
 other orgs' sites are left out (§5). The fence is added as follows:
 
 - **New repos:** the docs-site template in `vergil-tooling`'s repo init

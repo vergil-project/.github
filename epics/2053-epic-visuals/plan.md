@@ -54,13 +54,19 @@ are to it.
   - a task ID is a plan ID (`^[A-Z]?[0-9]+[a-z]?$`, such as `5`, `13a`,
     `D1` or `V1a`, the grammar `epic-implement` reads), `doc-review`,
     `retrospective`, or a full ref (`<owner>/<repo>#<N>`) for a proxy task;
-  - `Blocked by` is a comma-separated list of task IDs from the same table,
-    each written out (no ranges such as `9a–9l`), or exactly `-` for none;
+  - `Blocked by` is a comma-separated list, each entry written out (no
+    ranges such as `9a–9l`), or exactly `-` for none. An entry is a task ID
+    from the same table, or a full ref (`<owner>/<repo>#<N>`) to a task
+    outside the table, such as a task of another epic; a bare ID not in the
+    table is an error;
   - the generated graph sits directly after the table, between the lines
     `<!-- vrg-diagram:task-graph -->` and `<!-- /vrg-diagram:task-graph -->`;
   - the `Repo` cell is `owner/repo`, bare or in backticks;
   - a node shows the task ID as written and its repo, with any backticks
-    stripped; the `What` cell stays in the table and is not drawn.
+    stripped; the `What` cell stays in the table and is not drawn;
+  - a task outside the table named in `Blocked by` is drawn as its own
+    node, labelled with its full ref and styled apart from the plan's
+    tasks (a Mermaid `classDef`), with an edge to each task it blocks.
   A waiver (§7.4) is a line of prose in the graph's place, with no marker.
   `task-graph` refuses any table that breaks the format; plans written
   before it are left as they are.
@@ -77,6 +83,16 @@ are to it.
             class: mermaid
             format: !!python/name:pymdownx.superfences.fence_code_format
   ```
+
+  With the fence, each site also loads the Mermaid runtime itself, at
+  exactly 11.17.2 from a CDN URL that names the full version, with a
+  Subresource Integrity hash and `crossorigin="anonymous"` on the script
+  tag. Use `extra_javascript` if the sites' MkDocs version lets an entry
+  carry those attributes, and otherwise a theme override's `scripts` block.
+  The implementer computes the hash from the file served at that URL, and
+  checks that Material uses this runtime and does not fetch its own default
+  (the built site's pages load no other Mermaid script). Every site uses
+  the same URL and hash.
 
   Never edit a `mkdocs.staged.yml` (generated, gitignored).
 - **The reviewer prompt is frozen** (the paad review doctrine §2.3: changing
@@ -245,20 +261,26 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
   - `diagram.render(d2: Path) -> Path` (writes `<name>.svg` beside the
     source; raises `DiagramError` on a D2 failure, with D2's stderr in
     the message);
-  - `diagram.find_sources(root: Path) -> list[Path]` (tracked, unignored
-    `*.d2`, through `git ls-files` and `_drop_gitignored`'s rule);
+  - `diagram.find_sources(root: Path) -> list[Path]` (every `*.d2` git
+    does not ignore, tracked or not yet committed, through `git ls-files
+    --cached --others --exclude-standard`, so a new source is found before
+    its first commit);
   - `class DiagramError(Exception)`.
   - CLI: `vrg-diagram render [PATH ...]` (default: every source from
     `find_sources`); exit 0 on success, 1 on any problem, each problem
-    printed on its own line naming the file.
+    printed on its own line naming the file. Finding no source to render
+    is a problem: exit 1 with a message saying so, never a silent exit 0.
 
 - [ ] **Step 1: Write the failing tests** in `test_diagram.py`:
   - `test_render_writes_svg_beside_source`;
   - `test_render_reports_d2_failure`: a source D2 cannot parse raises
-    `DiagramError` carrying D2's stderr, and writes no SVG.
-- [ ] **Step 2: Write the failing CLI test** in `test_vrg_diagram.py`:
+    `DiagramError` carrying D2's stderr, and writes no SVG;
+  - `test_find_sources_includes_untracked_source`: a new, uncommitted
+    `.d2` is found, and an ignored one is not.
+- [ ] **Step 2: Write the failing CLI tests** in `test_vrg_diagram.py`:
   `render` outside the container exits 1 with a message naming
-  `vrg-container-run`.
+  `vrg-container-run`; `test_render_with_no_sources_exits_1`: a repo with
+  no `.d2` exits 1 with a message saying no source was found.
 - [ ] **Step 3: Run them to see them fail.** Run:
   `vrg-container-run -- pytest tests/vergil_tooling/test_diagram.py
   tests/vergil_tooling/test_vrg_diagram.py -q`. Expected: FAIL.
@@ -293,7 +315,8 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
     `DeliveryTableError(rule: str, line: int)` on any break of the format);
   - `delivery_table.render_graph(rows: list[Row]) -> str` (the Mermaid
     `flowchart TD` block, fenced, without the markers; each node shows the
-    task ID as written and its repo);
+    task ID as written and its repo, and each blocker outside the table is
+    a node of its own, styled apart);
   - `delivery_table.apply_graph(text: str) -> str` (inserts or replaces the
     block between the markers, directly after the table);
   - CLI: `vrg-diagram task-graph PLAN` rewrites the plan in place; exit 1
@@ -302,7 +325,11 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
 
 - [ ] **Step 1: Write the failing tests** in `test_delivery_table.py`:
   - `test_parse_reads_ids_refs_and_blockers` (plan IDs, `13a`, `D1`,
-    `V1a`, `doc-review`, a full ref, `-`);
+    `V1a`, `doc-review`, a full ref, `-`, and a full ref in `Blocked by`
+    to a task outside the table);
+  - `test_task_graph_draws_external_blocker`: a full ref in `Blocked by`
+    that is not a row becomes one node, labelled with the ref and given the
+    external class, with an edge to each task it blocks;
   - `test_task_graph_refuses_unknown_blocker`,
     `test_task_graph_refuses_range`, `test_task_graph_refuses_empty_cell`,
     `test_task_graph_refuses_duplicate_id`;
@@ -327,14 +354,18 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
 
 - Modify: `src/vergil_tooling/lib/repo_init.py` (`render_mkdocs_yml`: the
   fence block of Global Constraints in place of the bare
-  `pymdownx.superfences` line)
-- Modify: `docs/site/mkdocs.yml` (the same block)
+  `pymdownx.superfences` line, and the pinned Mermaid runtime, with any
+  theme override file it needs)
+- Modify: `docs/site/mkdocs.yml` (the same block and runtime)
 - Test: `tests/vergil_tooling/test_repo_init.py` (`TestRenderMkdocsYml`)
 
 - [ ] **Step 1: Write the failing tests:**
   `test_superfences_has_mermaid_fence` and
   `test_own_docs_site_has_the_same_mermaid_fence`, on the pattern of
-  `test_own_docs_site_confines_snippets_the_same_way`.
+  `test_own_docs_site_confines_snippets_the_same_way`; and
+  `test_mermaid_runtime_is_pinned_with_integrity`, for both the template
+  and the tooling site: the Mermaid runtime of Global Constraints, at its
+  exact URL with its integrity hash.
 - [ ] **Step 2: Make both changes**; the tests pass.
 - [ ] **Step 3: Run the gate** (its docs build is strict) and **commit**
   with `vrg-commit --type feat --scope repo-init`.
@@ -392,7 +423,8 @@ One PR per repo (§7.6), each the same change.
 **Files:** `docs/site/mkdocs.yml` in `docs` (11a), `vergil-vm` (11b),
 `vergil-containers` (11c), `vergil-actions` (11d) and
 `vergil-claude-plugin` (11e): the fence block of Global Constraints in
-place of the bare `- pymdownx.superfences` line.
+place of the bare `- pymdownx.superfences` line, and the pinned Mermaid
+runtime with the URL and hash Task 7 uses.
 
 - [ ] **Step 1:** make the change.
 - [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes (its strict
@@ -419,10 +451,12 @@ place of the bare `- pymdownx.superfences` line.
     on the convention page, and the plan carries the generated graph
     (`vrg-container-run -- vrg-diagram task-graph <plan>`) or a waiver
     line the human asked for;
-  - step 9 (docs PR): before validating, re-render only the epic's own
-    `.d2` sources, by explicit path (`vrg-container-run -- vrg-diagram
-    render epics/<N>-<slug>/diagrams/*.d2`), and rerun `task-graph`
-    (unless waived), and commit any change.
+  - step 9 (docs PR): before validating, if
+    `epics/<N>-<slug>/diagrams/` holds any `.d2` source, re-render only
+    those, each named by explicit path (`vrg-container-run -- vrg-diagram
+    render <path> …`); an epic with no `.d2` (a Mermaid-only one) skips
+    the render. Then rerun `task-graph` (unless waived), and commit any
+    change.
 - Modify: `skills/epic-create/references/design-review-rounds.md`, the one
   place both `epic-create` and `epic-rebase` run their rounds from:
   - its step 4 (the walk-through): the main session checks that each
@@ -452,8 +486,12 @@ place of the bare `- pymdownx.superfences` line.
   261–296): when the draft changes a plan's delivery table, unless the
   human waived the graph, rerun
   `vrg-container-run -- vrg-diagram task-graph <plan>` before the draft
-  commit, so the graph is part of what the human approves and no edit
-  follows the approval.
+  commit, so the human reviews a current graph.
+- Modify: `skills/epic-rebase/SKILL.md`, `## Close, approve, rebuild and
+  apply`, step 1: after the human's edits and any merge-review fix, and
+  before `vrg-design-approval` is asked for, rerun `task-graph` on the plan
+  (unless the human waived the graph) and commit any change, so the graph
+  is part of what the human approves and no edit follows the approval.
 - Modify: `docs/site/docs/skills/index.md` (the epic-rebase section, around
   lines 431–475).
 
