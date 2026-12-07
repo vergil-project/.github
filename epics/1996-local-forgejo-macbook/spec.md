@@ -135,6 +135,8 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
   verification and an automated restore test, and a restore proven by restoring (§5.6); the
   v17 → v18 upgrade done with them, or moved to a follow-on item under §5.6's slip rule.
 - The data disk excluded from Time Machine, and kept excluded (§5.6).
+- The host-session way of working (§6) documented, from what this epic learns, as a guide
+  in vergil-tooling's site docs.
 - The architecture roadmap and the planning issues it calls for.
 
 ### 3.3 Non-goals
@@ -157,7 +159,11 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
     (§5.3), never another identity's, and authentication of the forge client `fj` from that
     token (§5.5), on the Lima agent VMs only. An identity with no forge account gets none of
     these, and `vrg-vm` says so in one line. The `fj` binary is installed in every Lima
-    agent VM by the template, and holds no credential without a forge account.
+    agent VM by the template, and holds no credential without a forge account. The same
+    change guards the Mac's forge port for every identity, forge account or not (§5.1):
+    every Lima agent VM ignores the forge's port in its port forwards, `vrg-vm` refuses a
+    repository's port forward on that port, and every Lima VM on the Mac is rebuilt once,
+    or kept stopped until it is, when the change is released.
   - The hook guard decides whether raw `git` is refused from the repository the command acts
     on, not from where the session's shell stands (§5.5), so a session started in a Vergil
     repository can work in a forge checkout while every Vergil-managed repository stays
@@ -306,7 +312,10 @@ network between the two Macs, but it follows the rules that keep that design ope
   Forgejo's HTTP port in the `services` VM. So the human's sessions and credentials never
   cross the shared VM network the agent VMs are on, while the Mac still uses the service's
   name. This is the one forwarded port in the design, for the Mac alone; every other client
-  uses the shared VM network. It holds until TLS is in place.
+  uses the shared VM network. It holds until TLS is in place. Only the services VM may ever
+  hold the Mac's forge port: no agent VM, of any identity, is forwarded on it, even while
+  the services VM is stopped, and the CLI checks that the listener on it is the services
+  VM's own (§3.3).
 - **One origin for the forge, on every path.** Forgejo serves on one unprivileged port, a
   configuration value (3300 by default, a port no repository in the fleet already forwards,
   which the builder confirms), and every path to it uses
@@ -464,7 +473,8 @@ A new repository, `vergil-project/vergil-services`, managed by Vergil on GitHub 
 the services host: the VM definition, each service's container stack and configuration
 (Forgejo first), and a small lifecycle CLI (bootstrap, up, down, status, backup, verify,
 restore, restore-test, upgrade, rebuild, and the backup schedule's install). Its layout keeps each service separate, so a later service is added beside
-Forgejo, not woven into it. It moves onto the forge once the forge can host it. It is an
+Forgejo, not woven into it. Moving it onto the forge is a follow-on item, under §5.7's gate
+before real data, like every other Vergil repository (§3.3). It is an
 ordinary repository of setup code, not an adapter.
 
 ### 5.5 What runs on it
@@ -533,7 +543,8 @@ its restore tested:
 - **Sparse-safe copy.** The image is sparse, and a snapshot must occupy about the space the
   data uses, never the disk's full size. The copy method (an APFS clone, a sparse-aware copy,
   or a compressed stream) is the spike's measured choice; a copy that fills out to full size
-  is a failure, not a slow success. The follow-on move (§5.1) carries a snapshot to the
+  is a failure, not a slow success, and every backup checks for it and discards such a
+  snapshot. The follow-on move (§5.1) carries a snapshot to the
   other Mac by the same method.
 - **Verification.** Each snapshot records the SHA-256 of the image it was copied from,
   taken while the VM is stopped, with the Forgejo version and the time, in a manifest. A
@@ -686,7 +697,18 @@ it travels.
 - Nothing built here may make the later steps of §5.7 hard: the services host must take more
   services, the network must extend to two Macs, and TLS must drop in.
 - Agent sessions run as the user agent; anything needing a human identity is a human-run step.
-- Vergil's GitHub-based work continues undisturbed throughout.
+  A human-run step may run in a **host session**: a second Claude Code session on the Mac,
+  outside the sandbox, with the human's rights, that the human starts from the task's host
+  prompt. Its limits: it runs only the commands and touches only the resources the prompt
+  lists; the human approves anything else that changes state; it makes no git or GitHub
+  writes; it stops when anything is unexpected; and it never posts a secret. It prints one
+  result block, which the human posts as their own comment. That comment attests that the
+  human ran the session and reviewed its block; the block's content is the session's
+  observation, not the human's. A step the prompt marks as the human's own (for example,
+  one from another device) is never run by a host session. This is how the human's
+  judgments stay verifiable as the human's (§3.1).
+- Vergil's GitHub-based work continues undisturbed throughout, apart from the one-time
+  rebuild of the Lima agent VMs that the forge port's guard needs (§3.3).
 - The services host reads the projects directory only from the top-level `projects_dir` of
   `~/.config/vergil/identities.toml`, which epic vergil-project/.github#1976 introduces, and
   accepts no per-identity fallback: with no top-level value it refuses to run. That migration

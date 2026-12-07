@@ -174,8 +174,9 @@ below (§5.1, §5.3, …) are the spec's.
   never changes a disk's contents. Commands delete
   exactly three things, and nothing else: retention's `prune` of snapshot directories
   `backup` itself made, and marked (task 6); `backup`'s discard of the new snapshot it just
-  made, when the VM did not stay stopped or the copy's hash differs from the source
-  image's (task 6); and the restore test's fenced delete of
+  made, when the VM did not stay stopped, the copy's hash differs from the source
+  image's, or the copy filled out past `SNAPSHOT_COPY`'s size bound (task 6); and the
+  restore test's fenced delete of
   its own throwaway VM and disk (task 6b). Instance
   secrets (`SECRET_KEY`, `INTERNAL_TOKEN`, `JWT_SECRET`, the runner secret, the database
   password) are generated once, inside the VM, on first `bootstrap`, into
@@ -184,7 +185,8 @@ below (§5.1, §5.3, …) are the spec's.
   local socket, inside the Postgres container, keeps the image's `trust` method, an accepted
   constraint recorded in the README: only root on the `services` VM can reach that socket,
   and root there can already read the data directory and `db_password`.
-- Every `bin/services` command runs on the Mac, by the human: the agent VMs cannot reach the
+- Every `bin/services` command runs on the Mac, by the human or by the host session the
+  human runs within its limits (spec §6; Evolution, 2026-12-04): the agent VMs cannot reach the
   services VM's SSH by design (§5.1). Agents develop and test `vergil-services` with static
   checks in the container, and check the live forge only over its origin,
   `http://forge.home.arpa:<FORGE_PORT>/`.
@@ -347,7 +349,7 @@ below (§5.1, §5.3, …) are the spec's.
 | 7 | `vrg-vm`: the shared network, forge hosts lines and the identity's forge token | vergil-tooling | code | - | 1 |
 | 7b | The hook guard decides raw `git`'s scope from the command's target | vergil-tooling | code | - | - |
 | 8 | `vergil-vm`: the `fj` client | vergil-vm | code | - | 1 |
-| D1 | Deploy the services host on the MacBook Pro | vergil-services | deployment | - | 4, 5 |
+| D1 | Deploy the services host on the MacBook Pro | vergil-services | deployment | - | 4, 5, 6b |
 | D2 | Deploy the agent VMs' forge access | vergil-tooling | deployment | - | 7, 7b, 8, D1 |
 | V1 | Validate the forge, the merge model and the network boundary | vergil-services | validation | - | D2 |
 | V2 | Validate the runner and its job isolation | vergil-services | validation | - | V1 |
@@ -612,7 +614,10 @@ around (§7, §8).
     stopped, and that a SHA-256 of the image matches before and after the copy and after a
     restore. If the chosen method makes a clone that shares blocks with the live image, the
     record says what that means for a snapshot as a backup (it is not independent of the
-    live image until Time Machine has copied it).
+    live image until Time Machine has copied it). It also records the size bound every
+    backup checks: how to read a snapshot's allocated size and the disk's use on macOS
+    without root, and the largest ratio of the one to the other a good copy shows, with
+    headroom.
   - The stable address `RESOLUTION` maps for the agent VMs, written in the record.
 
 - [ ] **Step 1: Try each question on a scratch Lima VM.** The trials run in the host session
@@ -1147,7 +1152,10 @@ around (§7, §8).
     file, then starts the VM and stack again if they were running. It then hashes the copy
     and, unless it equals the source's hash, deletes that new snapshot directory and exits
     1, naming both hashes (Review focus 22); so a snapshot is never recorded on a hash of
-    its own copy alone. It then runs `verify` on
+    its own copy alone. It also reads the copy's allocated size and the disk's use by
+    `SNAPSHOT_COPY`'s commands, and, over `SNAPSHOT_COPY`'s size bound, deletes that new
+    snapshot directory and exits 1, naming both sizes: a copy that filled out to full size
+    is a failure (spec §5.6). It then runs `verify` on
     the new snapshot and, only when that passes, runs `prune`. Every run appends one line
     (time, snapshot, outcome) to `<SERVICES_SNAPSHOT_DIR>/backup.log`.
   - `cmd_verify <snapshot>`: recomputes the image's sha256 and exits 1, naming the
@@ -1216,7 +1224,9 @@ around (§7, §8).
     (Review focus 14);
   - the manifest's sha256 is the one computed on the source image before the copy; with the
     copy command stubbed to alter one byte, `cmd_backup` deletes the new snapshot, exits 1
-    naming both hashes, and runs no `prune` (Review focus 22);
+    naming both hashes, and runs no `prune` (Review focus 22); with the size commands
+    stubbed to report a copy over the bound, it deletes the new snapshot, exits 1 naming
+    both sizes, and runs no `prune`, and with a copy under the bound it keeps it;
   - with `DATA_DISK`'s encryption command stubbed to report an unencrypted destination,
     `status` and `backup` each print the warning; with it reporting an encrypted one, they
     print none;
@@ -1237,7 +1247,7 @@ around (§7, §8).
   - outside the restore test's fenced delete (task 6b), no file in `lib/` or `bin/` runs
     `limactl disk delete`, and the only `rm` of a snapshot directory is in `prune` and in
     the backup's discard of a snapshot whose VM did not stay stopped or whose copy's hash
-    differs from the source's.
+    differs from the source's, or whose copy is over the size bound.
 
   `tests/check-upgrade.sh`, with the same stubs: `cmd_upgrade` calls `cmd_backup
   --pre-upgrade` before starting anything on new images, and a failed backup or verify exits
@@ -1548,10 +1558,11 @@ from each `git` command's target, and changes nothing else about the guard.
 
 ### Task D1: Deploy the services host on the MacBook Pro (deployment)
 
-- **Intro:** Bring the services host up from the merged code of tasks 2 to 5: the VM, the forge
-  stack, the accounts, the agent token and the runner.
+- **Intro:** Bring the services host up from the merged code of tasks 2 to 6b: the VM, the
+  forge stack, the accounts, the agent token, the runner and the backup schedule, so the
+  forge is backed up automatically from its first day (spec §5.6).
 - **Preconditions:**
-  - Tasks 4 and 5 are closed (merged to `develop`).
+  - Tasks 4, 5 and 6b are closed (merged to `develop`).
   - Human-attested: the Mac's Time Machine destination is encrypted; the human comments
     `Time Machine destination: encrypted`.
   - Human-attested: in *Settings › General › Software Update › Automatic Updates*, "Install
@@ -1567,11 +1578,13 @@ from each `git` command's target, and changes nothing else about the guard.
      `bin/services setup-accounts`, `bin/services status`, and `tmutil isexcluded` on the
      data disk's directory.
   5. Log in as `pmoore` and as `forge-admin` and change their passwords.
-  6. Comment on this task: the `develop` commit deployed, the `bin/services status` output
-     and the `tmutil isexcluded` output.
+  6. `bin/services schedule install` and `bin/services schedule status`.
+  7. Comment on this task: the `develop` commit deployed, the `bin/services status` output,
+     the `tmutil isexcluded` output and the `schedule status` output.
 - **Procedure:** read the human's comment.
-- **Acceptance:** the comment names a `develop` commit containing the merges of tasks 4 and 5,
-  and the status output shows the VM running, Forgejo, Postgres and the runner up, the hosts
+- **Acceptance:** the comment names a `develop` commit containing the merges of tasks 4, 5
+  and 6b; `schedule status` shows the backup schedule loaded; and the status output shows
+  the VM running, Forgejo, Postgres and the runner up, the hosts
   check passing, the data disk attached and excluded from Time Machine, and each container
   network's subnet and service container's address (V1 and V2 probe them).
 
@@ -1734,8 +1747,8 @@ from each `git` command's target, and changes nothing else about the guard.
        directory, with no edit to `config.env`;
     7. `bin/services restore-test` (expected: passed), and `bin/services status` showing
        the restore test;
-    8. `bin/services schedule install` and `bin/services schedule status`, then, after the
-       first scheduled run, the new line of `backup.log`.
+    8. `bin/services schedule status` (installed in D1), and the latest scheduled run's
+       line of `backup.log`.
 - **Procedure** (in a `user` agent VM session started in a Vergil repository, each `git`
   command naming its checkout under the forge work directory, the global
   constraints), before the human's steps and after each of `rebuild` and `up` on the
@@ -1978,6 +1991,23 @@ this epic; and that Time Machine must exclude the disk.
 - The agent VMs' `FORGE_PORT` ignore rule is set at creation, so D2 rebuilds every Lima VM
   on the Mac, of every identity, or keeps it stopped until it is rebuilt; a later change of
   `FORGE_PORT` needs the same rebuild (the global constraints; Task 7; D2).
+- D1 waits for Task 6b and installs the backup schedule, so the forge is backed up
+  automatically from its first day; V3 checks the schedule's latest run (spec §5.6; the
+  Delivery table; D1; V3).
+- Every backup checks that its copy did not fill out to the disk's full size, against a
+  bound Task 1 records, and discards a snapshot over it (spec §5.6; the global
+  constraints; Task 1's `SNAPSHOT_COPY`; Task 6).
+- The spec now owns the forge port's guard: only the services VM may hold the Mac's forge
+  port, the every-identity ignore rule and the one-time rebuild of every Lima VM are part
+  of the named `vrg-vm` change, and that rebuild is the one disturbance to GitHub-based
+  work (spec §3.3, §5.1, §6).
+- The spec now defines the host session of the 2026-12-04 entry above: its authority, its
+  limits, and that the human's comment attests running the session and reviewing its
+  result block, while the block is the session's observation; the global constraint on
+  who runs `bin/services` names it (spec §3.1, §6; the global constraints). Its guide, X1,
+  traces to a spec goal (spec §3.2).
+- Moving `vergil-services` onto the forge is a follow-on item under the gate before real
+  data, not this epic's work (spec §5.4, §5.7).
 - `config_load`'s message for the per-identity `identities.toml` layout and D1's migration
   attestation are gone: vergil-tooling refuses that layout itself since
   vergil-project/vergil-tooling#5712 (Task 2; D1).
