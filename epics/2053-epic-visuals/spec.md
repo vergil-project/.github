@@ -230,7 +230,9 @@ In `vergil-claude-plugin`:
   by default, not when the companion's own heuristic fires. A Mermaid
   diagram is shown in a companion screen that loads a pinned mermaid.js; a
   D2 diagram is rendered with `vrg-diagram render` and its SVG shown in a
-  screen.
+  screen. This default overrides brainstorming's just-in-time offer of the
+  companion, and the plugin's Superpowers usage policy records the
+  override.
 - **Spec.** Every spec carries a context diagram, in Mermaid or D2 as its
   richness needs. A problem/solution view or a flow is optional.
 - **Plan.** Every plan carries the generated task graph beside its delivery
@@ -278,7 +280,9 @@ same ` ```mermaid ` blocks as the forges. Each site loads the Mermaid
 runtime at an exact version, 11.17.2, with an integrity hash, rather than
 whatever version the theme would fetch by default. It loads the runtime
 through a theme override, ahead of the theme's own scripts, so the theme
-finds it already loaded and fetches nothing of its own. The `vergil-fixture-*` sites and
+finds it already loaded and fetches nothing of its own. The pin is the
+sites' own, held for integrity and a fixed version; it does not track the
+Mermaid a forge bundles, and a forge upgrade does not move it. The `vergil-fixture-*` sites and
 other orgs' sites are left out (§5). The fence is added as follows:
 
 - **New repos:** the docs-site template in `vergil-tooling`'s repo init
@@ -313,8 +317,9 @@ architecture, restyles it with the shared style, and moves it to a single
 home on the main `docs` site, as its `.d2` and `.svg`. Once it is
 published there, the sample is deleted from this epic's folder, so exactly
 one copy is maintained. A link to it from the `.github` org profile is a
-nice-to-have, not a requirement. It is the first D2 diagram to go through
-`render`, so it proves the pipeline end to end.
+nice-to-have, not a requirement. It is the first published D2 diagram
+rendered with the released tool in a repo other than `vergil-tooling`, so
+it proves the pipeline end to end.
 
 ## 8. Approaches considered
 

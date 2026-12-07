@@ -151,7 +151,7 @@ writes.
 | 5 | `vergil-project/vergil-tooling` | task | `vrg-diagram render` | - | 3 |
 | 6 | `vergil-project/vergil-tooling` | task | The delivery-table format and `vrg-diagram task-graph` | - | 5 |
 | 7 | `vergil-project/vergil-tooling` | task | Mermaid fence in the repo-init template and the tooling site | - | - |
-| 8 | `vergil-project/vergil-tooling` | task | Visuals convention, style snippet and templates on the tooling site | - | 6, 7 |
+| 8 | `vergil-project/vergil-tooling` | task | Visuals convention, style snippet and templates on the tooling site | - | 1, 6, 7 |
 | 9 | `vergil-project/vergil-tooling` | deployment | Release vergil-tooling | - | 5, 6, 7, 8 |
 | 11a | `vergil-project/docs` | task | Mermaid fence in the `docs` site | - | - |
 | 11b | `vergil-project/vergil-vm` | task | Mermaid fence in the vergil-vm site | - | - |
@@ -161,7 +161,7 @@ writes.
 | 12 | `vergil-project/vergil-claude-plugin` | task | `epic-create` produces and keeps visuals by default | - | 8 |
 | 13 | `vergil-project/vergil-claude-plugin` | task | `epic-rebase` regenerates the task graph in its draft | - | 8 |
 | 14 | `vergil-project/vergil-claude-plugin` | deployment | Release vergil-claude-plugin | - | 9, 11e, 12, 13 |
-| 15 | `vergil-project/docs` | task | Publish the Vergil architecture diagram | - | 9, 11a |
+| 15 | `vergil-project/docs` | task | Publish the Vergil architecture diagram | - | 1, 9, 11a |
 | 16 | `vergil-project/.github` | task | Record the Mermaid size requirement in epic #1996 (Evolution entry, scope change on vergil-services#3) | - | - |
 | doc-review | `vergil-project/vergil-tooling` | task | Documentation review: epic-visuals | - | 4, 11b, 11c, 11d, 14, 16 |
 | retrospective | `vergil-project/.github` | retrospective | Retrospective: epic-visuals | - | doc-review |
@@ -209,7 +209,12 @@ writes.
   `/usr/local/bin/d2` with mode 0755.
 - Modify: `docker/base/Dockerfile.template` (add `# @include
   common/d2.dockerfile` with the other tool fragments)
-- Modify: `docker/pins/pins.yml` (a `d2` entry, `active`, version `0.10.1`)
+- Modify: `docker/pins/pins.yml` (a `d2` entry, `active`, version
+  `0.10.1`, `inducing_release: null`, and a `reason` saying it is a
+  deliberate reproducibility hold, not a break-hold: rendered SVGs must
+  not change until a human bumps the version. The schema's `active` is
+  documented as a break-hold and has no state for a deliberate hold, so
+  the `reason` carries the difference.)
 - Modify: `docker/pins/CATALOG.md` (regenerate with
   `generate_catalog.py`)
 - Modify: `docker/base/checks-invariants.sh` (a `d2_runs` check, registered
@@ -354,10 +359,11 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
   - `test_render_graph_draws_one_edge_per_blocker`, from blocker to task;
   - `test_apply_graph_is_idempotent` and
     `test_apply_graph_replaces_stale_block`.
-- [ ] **Step 2: Run them to see them fail**, then **implement**.
-- [ ] **Step 3: Document** the subcommand and the format's summary in
+- [ ] **Step 2: Run them to see them fail** (RED).
+- [ ] **Step 3: Implement** until they pass (GREEN).
+- [ ] **Step 4: Document** the subcommand and the format's summary in
   `reference/dev/diagram.md` (the full format is Task 8's convention page).
-- [ ] **Step 4: Run the gate** and **commit** with `vrg-commit --type feat
+- [ ] **Step 5: Run the gate** and **commit** with `vrg-commit --type feat
   --scope diagram`.
 
 ### Task 7: Mermaid fence in the repo-init template and the tooling site (vergil-tooling)
@@ -384,11 +390,15 @@ it on `src/vergil_tooling/bin/vrg_change_class.py`.
   `test_mermaid_runtime_is_pinned_with_integrity`, for both the template
   and the tooling site: the override loads the UMD runtime of Global
   Constraints at its exact URL with its integrity hash, before
-  `{{ super() }}`; and `test_repo_init_writes_theme_override`: repo init
-  writes `docs/site/overrides/main.html` and sets `custom_dir`.
-- [ ] **Step 2: Make both changes**; the tests pass. Then make the one-time
-  check of Global Constraints on the tooling site's built pages.
-- [ ] **Step 3: Run the gate** (its docs build is strict) and **commit**
+  `{{ super() }}`; `test_repo_init_writes_theme_override`: repo init
+  writes `docs/site/overrides/main.html` and sets `custom_dir`; and
+  `test_own_docs_site_override_matches_template`: the committed
+  `docs/site/overrides/main.html` is byte-identical to the override
+  renderer's output.
+- [ ] **Step 2: Run them to see them fail** (RED).
+- [ ] **Step 3: Make both changes**; the tests pass (GREEN). Then make the
+  one-time check of Global Constraints on the tooling site's built pages.
+- [ ] **Step 4: Run the gate** (its docs build is strict) and **commit**
   with `vrg-commit --type feat --scope repo-init`.
 
 ### Task 8: Visuals convention, style snippet and templates (vergil-tooling)
@@ -403,8 +413,9 @@ Standards.
   placement (§7.1); the required visuals and the waiver, a line of prose
   where the diagram would be (§7.4); the delivery-table format, verbatim
   from Global Constraints; the rule that a skill editing a plan's delivery
-  table reruns `vrg-diagram task-graph` in the same commit, unless the
-  human waived the graph; how
+  table reruns `vrg-diagram task-graph` in the same commit, only when the
+  plan carries the graph markers, worded as Global Constraints words it
+  (a plan without them is left alone and its table never converted); how
   the brainstorm shows a diagram in the visual companion (a screen loading
   mermaid.js pinned to 11.17.2 for Mermaid; `vrg-diagram render` and the
   SVG for D2); the Forgejo-first design goal (§3.2); and how to render,
@@ -419,7 +430,10 @@ Standards.
   source using the style, and its rendered SVG beside it), and
   `flow.md`, `sequence.md` and `state.md` (each a Mermaid block); a nav
   group under the convention page.
-- Modify: `docs/site/mkdocs.yml` (nav) and the Standards index page.
+- Modify: `docs/site/mkdocs.yml` (the Standards › Authoring nav entries;
+  the site has no Standards index page), and add a link from
+  `docs/site/docs/standards/markdown-authoring.md` to the convention page
+  if the docs navigation check needs one to reach the new pages.
 
 - [ ] **Step 1:** write the pages; render the three D2 templates with
   `vrg-container-run -- vrg-diagram render`.
