@@ -3,7 +3,7 @@
 - **Epic:** vergil-project/.github#1996
 - **Planning issue:** vergil-project/.github#1995 (review history is in its comments)
 - **Rebase task:** vergil-project/.github#2048 (review history is in its comments)
-- **Status:** in design review
+- **Status:** approved
 - **Repos:** a new `vergil-project/vergil-services` (the services host); `vergil-project/vergil-tooling`
   and `vergil-project/vergil-vm` (the agent VMs' access to the forge, §3.3); the epic, spec, plan,
   roadmap and retrospective in `vergil-project/.github`
