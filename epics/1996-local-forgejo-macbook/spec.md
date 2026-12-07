@@ -308,9 +308,10 @@ network between the two Macs, but it follows the rules that keep that design ope
   name. This is the one forwarded port in the design, for the Mac alone; every other client
   uses the shared VM network. It holds until TLS is in place.
 - **One origin for the forge, on every path.** Forgejo serves on one unprivileged port, a
-  configuration value (3000, Forgejo's own default, by default), and every path to it uses
+  configuration value (3300 by default, a port no repository in the fleet already forwards,
+  which the builder confirms), and every path to it uses
   that port: the Mac's loopback forward, the shared VM network, Forgejo's `ROOT_URL` and the
-  agent's credential helper. So the forge has one origin, `http://forge.home.arpa:3000/` by
+  agent's credential helper. So the forge has one origin, `http://forge.home.arpa:3300/` by
   default, whichever side a client is on, and no path needs a privileged port or root on
   the Mac. A check proves that a clone URL Forgejo returns works from the Mac and from an
   agent VM.
@@ -414,6 +415,9 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   minimum Forgejo allows, widened per workflow only as far as that workflow needs. A check
   proves the gate holds against it: a workflow on a feature branch tries to push to `main`,
   merge into it and create a tag, and each is refused.
+- **Only the release role pushes tags.** Every tag of a protected repository can be created,
+  moved or deleted only by the release team, as production's tag protection allows only the
+  release path; `agent-user` and jobs are refused, and a check proves it.
 - Where Forgejo can express a right more finely than GitHub could, the builder records it; the
   full identity design, including how rights move toward agent-run releases, is a roadmap item
   (§5.7).
@@ -485,7 +489,8 @@ ordinary repository of setup code, not an adapter.
   checks, the merge model and token scope. So a session started in a Vergil repository, the coordinator's or
   a task run's included, works in a forge checkout outside every Vergil-managed tree, while
   every Vergil-managed repository stays protected. Forge checkouts live in `~/forge-work/`
-  on the agent VM's own disk. Raw `gh` stays refused as today. A git credential helper scoped
+  on the agent VM's own disk. That directory only holds checkouts: no session is started
+  and no work is done there, and each `git` command names the checkout it acts on. Raw `gh` stays refused as today. A git credential helper scoped
   to the forge's one origin (§5.1) supplies the token. No change is made to `vrg-git`, `vrg-gh`
   or any other `vrg-*` tool beyond the two named in §3.3. Gitea's `tea` is not
   used: the forge is Forgejo-native, with no Gitea compatibility to keep. A feature `fj` lacks is
@@ -530,8 +535,10 @@ its restore tested:
   or a compressed stream) is the spike's measured choice; a copy that fills out to full size
   is a failure, not a slow success. The follow-on move (§5.1) carries a snapshot to the
   other Mac by the same method.
-- **Verification.** Each snapshot records the SHA-256 of the image it holds, with the Forgejo
-  version and the time, in a manifest. A verify step recomputes it; a restore and the
+- **Verification.** Each snapshot records the SHA-256 of the image it was copied from,
+  taken while the VM is stopped, with the Forgejo version and the time, in a manifest. A
+  backup keeps its snapshot only when the copy's checksum matches it, so a fault in the copy
+  itself is caught. A verify step recomputes it; a restore and the
   restore test refuse a snapshot whose checksum does not match.
 - **The restore test.** An automated test restores a snapshot into a throwaway VM with no
   shared network and no port forwarded to the Mac, so it can never answer as
@@ -540,11 +547,12 @@ its restore tested:
   Forgejo answers and that Postgres opens its database, and then deletes the throwaway VM and
   its copy of the disk. It never touches
   the live VM or the live disk. Its throwaway names carry a reserved prefix and a suffix
-  unique to the run, and its delete refuses any name without the prefix, the configured live
+  unique to the run, and its delete refuses any name without the prefix, the live
   disk, or a disk that run did not create, so the one place the CLI deletes a disk is
   fenced. A snapshot that passes is recorded as restore-tested.
-- **One lifecycle at a time.** Every command that starts, stops or changes the VM or the
-  data disk, and the scheduled job, takes one host-wide lifecycle lock. A scheduled run that
+- **One lifecycle at a time.** Every command that starts, stops or changes the VM, the
+  data disk or the forge's accounts, rights and tokens, and the scheduled job, takes one
+  host-wide lifecycle lock, so a backup never stops the VM under a setup run. A scheduled run that
   finds it held skips, logs the skip and shows it in `status`. After its copy, a backup
   confirms the VM stayed stopped throughout, and discards the snapshot if it did not.
 - **Schedule.** A per-user launchd job on the Mac, installed by the CLI with no root, runs a
@@ -572,9 +580,11 @@ its restore tested:
   every `up`, `backup` and `status`, and `up` refuses to start the VM while the disk is not
   excluded, naming the command that fixes it. `status` also warns if the snapshot directory
   is excluded.
-- **Restore** is from a verified snapshot only, into a new data disk, with the VM stopped. The
-  configuration then names the restored disk, and the earlier disk stays until the owner
-  deletes it by hand.
+- **Restore** is from a verified snapshot only, into a new data disk, with the VM stopped.
+  Which disk is live is state the CLI owns, not configuration the owner edits: `restore`
+  makes the restored disk the live one and re-attaches it, as one command, and the CLI
+  refuses to start a VM running on any disk but the live one. The earlier disk stays until
+  the owner deletes it by hand.
 - **Upgrades go through the CLI's `upgrade` command.** Every image is pinned to an exact
   version and its content digest, so a rebuild pulls the same image, even if the version tag
   is rebuilt upstream; staying current within a major version (17.0.2 to
