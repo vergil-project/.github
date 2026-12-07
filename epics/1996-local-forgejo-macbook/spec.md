@@ -472,14 +472,17 @@ ordinary repository of setup code, not an adapter.
 - **The agent's forge client.** On the forge, the agent uses raw `git` and `forgejo-cli`
   (`fj`), Forgejo's own command-line client, in forge repositories that carry no
   `vergil.toml`. The hook guard refuses raw `git` to protect Vergil-managed repositories,
-  and it decides from the repository each `git` command acts on. A command resolves only in
-  one of three shapes: a single `git -C <absolute path>`; a single leading
-  `cd <absolute path> &&` with no other directory change in the command; or neither, when the
-  session shell's working directory decides. Every other shape is unresolvable and refused as
-  today: a second `cd` anywhere in the command, `pushd`, a relative or repeated `-C`,
-  `--git-dir`, `--work-tree`, or any `GIT_*` environment prefix. Raw `git` in a resolved
-  command is refused only when its repository has a `vergil.toml` in its ancestry, so the
-  rule still fails closed, and each refused shape has a test. So a session started in a Vergil repository, the coordinator's or
+  and it decides from the repository a `git` command plainly targets: the path a
+  `git -C <path>` names, or a single leading `cd <path> &&`, and otherwise the session
+  shell's working directory, as today. Raw `git` is allowed when that target has no
+  `vergil.toml` in its ancestry, and refused otherwise. The guard is accident protection,
+  not a security boundary: it catches an agent that types raw `git` out of habit, for
+  example after losing its steering in a compaction, and it matches shell text, which no
+  pattern matcher can make complete against an agent set on getting around it. Unusual
+  forms (an environment prefix, `command git`, command substitution) stay accepted gaps.
+  What keeps the Vergil-managed repositories safe is the steering and `vrg-git` for the
+  agent's intent, and the server-side gates for its limits: branch protection, required
+  checks, the merge model and token scope. So a session started in a Vergil repository, the coordinator's or
   a task run's included, works in a forge checkout outside every Vergil-managed tree, while
   every Vergil-managed repository stays protected. Forge checkouts live in `~/forge-work/`
   on the agent VM's own disk. Raw `gh` stays refused as today. A git credential helper scoped
@@ -588,6 +591,18 @@ its restore tested:
   schedule. From v17's end of support (2027-01-28) until the upgrade is done, the forge runs
   a release that no longer gets security fixes, so it holds nothing but the playground
   repository.
+- **Every restart is a planned one.** The services host runs in the owner's login session,
+  so a macOS restart that does not first stop the services is, for Postgres and Forgejo, a
+  crash. macOS gives processes only a timed window before it kills them, never one that
+  waits for a service to finish, so a clean shutdown cannot be left to the operating system.
+  The Mac therefore does not install macOS updates unattended (security responses stay
+  automatic), and the owner stops the services with the CLI before any restart and starts
+  them again after logging back in. A restart the owner does not choose (a power loss, a
+  panic) is still possible: the verified backups and the restore test are its defense, and
+  the residual risk is accepted while the forge holds only the playground.
+- **A crash does not leave the host stuck.** When a restart interrupts a CLI command, the
+  next command finds the lifecycle lock left from an earlier boot, takes it over, and logs
+  that it did; a lock from the current boot whose holder is gone still refuses.
 - Off-box backup is a roadmap item.
 
 ### 5.7 The roadmap
@@ -626,6 +641,17 @@ epic's directory, and files several planning issues, each to be planned with `ep
   `vrg-gh` is replaced by an `fj` wrapper or by nothing, and how forge repositories are guarded
   once they carry a `vergil.toml`.
 - How Vergil and HenoclesOne relate, and whether and when Vergil's own repositories move.
+- **The services host's hosting model, and the gate before real data.** Moving the forge
+  locally moves the responsibility for the data from a cloud service to the owner. So no
+  repository makes the forge its canonical home until two things are true. First, the owner
+  has decided how the services host is run: on which machine and under which login,
+  whether it is brought up by hand or comes up on its own, how every restart the owner
+  chooses stops the services cleanly first, and what protects the data against one the
+  owner does not choose. Whether a consumer macOS host should carry the services at all is
+  part of that question, not settled here. Second, a full disaster-recovery drill has
+  passed: the data deliberately damaged, then recovered end to end from the backups, as a
+  follow-on epic. After that, restoring is exercised on a schedule, mechanized as far as
+  possible, so the recovery path is known to work, not assumed to.
 
 **Its inputs:** the Henocles idea (vergil-project/.github#1964), the Forgejo migration notes
 (vergil-project/.github#1492, including gate placement by lifecycle stage), the Mac Studio
@@ -694,6 +720,7 @@ it travels.
 | The data disk fills | A generous sparse size, its use shown by `status`, and a documented grow step |
 | Postgres on the data disk misbehaves (`fsync`) | The spike's `pg_test_fsync` run and forced-stop restart; a failure is reported to the human |
 | A v18 breaking change | A verified snapshot first, and a restore test; read the release notes; on a slip, the forge holds only the playground once v17's support ends |
+| A macOS restart stops Postgres and Forgejo uncleanly | No unattended macOS updates; the owner stops the services before every planned restart (§5.6); backups and the restore test for the rest; accepted while the forge holds only the playground, and a gate before real data (§5.7) |
 | The laptop runs short of resources | Size the services VM small; stop it when not in use |
 | A networking choice that works on one Mac blocks the two-Mac design | §5.1's rules: names, not addresses; a VM network with a path to another Mac |
 | The roadmap drifts into building | The roadmap stage files planning issues only; building is later epics |
