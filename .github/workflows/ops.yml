@@ -34,3 +34,17 @@ jobs:
     # reusable workflow only through `secrets: inherit` (epic
     # vergil-project/.github#1384).
     secrets: inherit
+
+  # The daily docs coverage check of the hub's repo and docs-site lists
+  # (epic vergil-project/.github#1668). It runs after the other jobs whatever
+  # their result: a finding in one must not skip the check.
+  docs-coverage:
+    needs: [github-config, agent-audit]
+    if: ${{ !cancelled() }}
+    uses: vergil-project/vergil-actions/.github/workflows/ops-docs-coverage.yml@v2.1
+    permissions:
+      contents: read
+    # The App keys live in the `automation` environment, which reaches a
+    # reusable workflow only through `secrets: inherit` (epic
+    # vergil-project/.github#1384).
+    secrets: inherit
