@@ -68,7 +68,7 @@ physical work starts, and then tracks the execution itself.
 
 - The observability and operations platform for the network, the
   workstations and the development fleet. That is a later, separate epic,
-  in which the network is one data source (§7.6).
+  in which the network is one data source (§7.7).
 - Any change to the fleet's code repositories, other than the skill-text
   clarification in §7.4.
 
@@ -94,10 +94,17 @@ physical work starts, and then tracks the execution itself.
   equipment. The agent guides each step, records progress and keeps the
   documentation current.
 - **The household stays online.** Each change is made one at a time, is
-  verified, and has a rollback path to the previous working state.
-- **The television service.** The household keeps a television service
-  whose set-top boxes depend on the internet provider's own router for
-  guide and on-demand data, so the design must keep that working.
+  verified, and has a rollback path to the previous working state. The
+  reproducibility rebuild is the one deliberate exception (§7.3).
+- **The television service keeps full function.** The household keeps a
+  television service whose set-top boxes take live channels from the
+  provider's coax and depend on the provider's own router for their data
+  path: guide, on demand, DVR features and commands. Every change keeps
+  all of that working on every set (§7.5).
+- **Secrets.** Configuration exports that contain credentials are kept on
+  the workstation, whose Time Machine backup is a local drive the owner
+  controls. That storage is accepted for secrets, and is the owner's
+  responsibility, not this epic's.
 
 ## 6. Approaches
 
@@ -147,12 +154,23 @@ detail, is backed up, and can be cited by path from the issues.
 
 ### 7.2 Commits to the local repo
 
-The agent commits progress, decision changes and documentation updates to
-the local repo directly, as ordinary local commits, with no branch
-protection, pull request or Vergil tooling involved. A task's procedure
-says which local files it updates. A decision changed during the rollout
-is recorded in the local repo as a new dated decision record, and the
-public plan is corrected only where the change alters a task or a gate.
+Progress, decision changes, raw evidence and documentation updates are
+committed to the local repo as ordinary local commits, with no branch,
+pull request or review. A task's procedure says which local files it
+writes. A decision changed during the rollout is recorded in the local
+repo as a new dated decision record, and the public plan is corrected only
+where the change alters a task or a gate.
+
+- **The committing route.** The agent commits with raw `git`, run in the
+  local repo, by the mechanism epic
+  [vergil-project/.github#1996](https://github.com/vergil-project/.github/issues/1996)
+  delivers for running raw `git` in a directory outside every
+  Vergil-managed tree. The first task that commits to the local repo is
+  blocked by the epic 1996 task that delivers it. If epic 1996 changes
+  that mechanism, this epic follows it.
+- **Until then.** The agent writes files in the local repo but makes no
+  commit. Each task's result lists the files it wrote, and the owner
+  commits them from a session outside the agent sandbox.
 
 ### 7.3 Task model
 
@@ -171,6 +189,35 @@ public plan is corrected only where the change alters a task or a gate.
   validation task.
 - **Each task carries its rollback.** A deployment task that changes the
   live network states its rollback path in its procedure.
+- **Physical work is an attested precondition.** Each physical action
+  (installing a device, re-patching a jack, mounting an access point) is a
+  precondition the owner attests. A task's procedure and acceptance hold
+  only checks the agent can run from the workstation: reaching a device,
+  its adoption status, a speed test, an isolation probe, a log query.
+- **Gates that rest on attestation alone are named.** Where no check the
+  agent can run exists, the gate passes on the owner's attestation, and
+  the plan names each such gate. At least: full television function on
+  every set (§7.5), and Wi-Fi coverage in each room.
+- **Evidence is published in general terms.** Each task's acceptance
+  names its evidence in general terms ("isolation check passed: 12 of 12
+  probes blocked"). Raw output (addresses, segment layout, device
+  identities) is written only to the local repo and cited by path in the
+  result comment.
+- **Stability is measured, not judged.** The stability gate after the
+  cutover is met from what the router and the controller already record
+  over the period: their uptime, the WAN event log and the reboot history.
+  If those records cannot cover the period, the plan adds the router's own
+  logging as a task before the cutover.
+- **The rebuild uses only the written documentation.** The
+  reproducibility rebuild restores no full configuration export. Any saved
+  artifact it may use (for example a documented controller backup) is
+  named in the plan, so the gate proves what §4 says it proves.
+- **The rebuild is the one exception to one change at a time.** It resets
+  every device together. Its preconditions are a tested fallback path to
+  a working network (the provider's equipment as a temporary gateway, the
+  legacy equipment kept until the rebuild passes) and a planned date. It
+  has a time limit, after which the fallback is switched in and the
+  rebuild resumes on another date.
 - **The plan fixes the exact list.** The phases and gates above are the
   starting shape; the plan gives the final tasks, their preconditions,
   procedures and acceptance, in general terms, citing local files for the
@@ -184,11 +231,40 @@ no commits. That rule keeps code changes in `issue-implement`, where they
 get a branch, review and a pull request. It is clarified to say that it
 forbids commits through the Vergil tooling to a tracked repository, and
 that ad hoc commits to an untracked local repository (progress notes,
-documentation and decision records) are allowed where the task's
-procedure calls for them. This is one ordinary task, closed by a pull
-request in `vergil-claude-plugin`, filed under this epic.
+documentation, decision records and raw evidence) are allowed where the
+task's procedure calls for them, by the route §7.2 names. This is one
+ordinary task, closed by a pull request in `vergil-claude-plugin`, filed
+under this epic.
 
-### 7.5 Bookends
+### 7.5 The television service
+
+- **The design: the provider's router behind the new router.** The
+  provider's router sits on its own segment behind the new router, with
+  its own Wi-Fi and addressing for the home network turned off, serving
+  only the set-top boxes' data path. The new router stays the only way in
+  and out, so it measures how much of the internet link the television
+  system's data uses. Live channels arrive on the coax and never cross
+  any router.
+- **A live test decides it.** The cutover includes a planned test on a
+  chosen date, with a backout to the previous working state. Its
+  acceptance is full function on every set: live channels, guide, on
+  demand and DVR. The guide's ordinary instability under the current setup
+  is recorded before the test, so the test can tell it apart from a
+  failure the new setup causes.
+- **The fallbacks, in order.** If the design cannot be made to work:
+  1. the provider's router as a peer of the new router, both fed from the
+     provider's terminal, which needs the provider to hand out a second
+     address and gives no visibility into the television traffic;
+  2. a standalone coax network adapter in place of the provider's router,
+     which reports say can cost remote DVR, box updates and activation;
+  3. changing provider, which research shows likely forces the
+     provider's own gateway in front of, or beside, the new router.
+- **The decision is recorded.** The on-site survey and the live test feed
+  a dated decision record in the local repo, and the cutover task is
+  blocked on it. The research behind the fallbacks, the provider
+  comparison included, is kept in the local repo.
+
+### 7.6 Bookends
 
 - **Documentation task** (`vergil-project/.github#2069`): publishes this
   spec and the plan.
@@ -198,34 +274,24 @@ request in `vergil-claude-plugin`, filed under this epic.
   The public site documentation has nothing to change.
 - **Retrospective**, filed in `vergil-project/.github`: the terminal task.
 
-### 7.6 Follow-on
+### 7.7 Follow-on
 
 The operations and observability work is a known next epic. The plan
-includes a task that captures it as a planning issue, carrying the
-requirements the local repo already records, so it is ready to plan once
-this rollout is stable.
+includes a task, unblocked once the bench build passes, that captures it
+as a planning issue carrying the requirements the local repo already
+records. Its design can start once the router runs on the bench, as those
+requirements say; this epic does not wait for it.
 
-### 7.7 Reset points
+### 7.8 Reset points
 
 Nearly every task of this epic is a human stop: a delivery, a physical
 installation or a live check. The plan names its reset points phase by
 phase.
 
-## 8. For the review
+## 8. Open questions
 
-These are open, not settled. The review rounds of this spec, the plan and
-their alignment may change any part of the network design where there is
-a justified reason; these items are where review is expected to start:
+Any part of the network design may still change where there is a
+justified reason. These are open:
 
 - The phase order, the gates and the rollback of each live change.
-- Where configuration backups that contain secrets are kept. The local
-  plan leaves this open, and the local repo is not an acceptable home for
-  unprotected secrets.
-- Keeping the internet provider's router on the network for the
-  television service, and how that fits the single-control-plane
-  principle.
-- The household impact of the wipe-and-rebuild phase, and the fallback
-  while it runs.
-- Running the cutover months with no monitoring at all, given that
-  observability is the next epic.
 - The architecture and the hardware selections themselves.
