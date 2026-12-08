@@ -1267,3 +1267,45 @@ change bore on the design; the plan was brought to the current plan format:
 
 No plan task's text changed beyond Task 3's line range, so no open task body
 is rewritten, closed or replaced.
+
+### 2026-12-08: the audit's fixes, the 17a allowlist and the enforcing release
+
+**Authority:** the human's rulings on the audit (vergil-project/.github#1694,
+R1–R6) and on Task 17a (vergil-project/.github#1697, N0.1 `file`), and the
+scope changes the human posted on the tasks named below. Recorded with the
+retrospective.
+
+No planned task was dropped or reordered. The deviations were these:
+
+- **Task 11's fix work.** Beyond one `12-*` task per short site (seven
+  sites), the audit's review added these, each closed before 12z:
+  - **Two list fixes** (`Plan task: 12 coverage`): vergil-project/vergil-tooling#5737
+    lists vergil-services and logical-minds-foundry's `packages` output,
+    and #5741 marks mq-resiliency-observability as versioned.
+  - **A generated-page fix:** vergil-project/vergil-tooling#5729 fixes, at
+    the source, the docs-nav warnings on the staged changelog and release
+    pages, and joined the epic on the human's ruling.
+  - **Scope changes** on vergil-project/vergil-fixture-python-app#85,
+    vergil-project/vergil-tooling#5737,
+    logical-minds-foundry/mq-resiliency-observability#103 and
+    vergil-project/vergil-tooling#5729 moved each finding to the task that
+    fixes it.
+- **`12 release`** (vergil-project/.github#2059). A scope change let the
+  hub's scheduled `CD Docs Refresh` run on v2.1.373 satisfy the hub
+  redeploy, since the agent identity cannot dispatch workflows.
+- **Task 17a** (vergil-project/.github#1697) needed vergil-project/vergil-tooling#5749
+  (`Plan task: 17a allowlist`). It adds `ops-docs-coverage.yml` to
+  `vrg-validate`'s `secrets-inherit` allowlist, because vergil-project's
+  ops jobs pass the App keys with `secrets: inherit`. It shipped in
+  v2.1.374 with Task 13, and 17a was blocked by it.
+- **Task 14's release** (v2.1.374) published and installed, but its
+  post-release dependency update failed. It was finished with
+  `vrg-release --resume 2.1.374 --without-deps`. The dependency fix,
+  vergil-project/vergil-tooling#5756, is outside the epic, and the
+  release guidance is in intake as vergil-project/.github#2073.
+- **The documentation review** (vergil-project/vergil-tooling#5237)
+  spawned three per-repo siblings, as the plan allows:
+  vergil-project/vergil-claude-plugin#1732, vergil-project/vergil-actions#1531
+  and vergil-project/docs#234.
+- **A fixture dependency update**, vergil-project/vergil-fixture-ts-app#118,
+  ran during Task 16.
