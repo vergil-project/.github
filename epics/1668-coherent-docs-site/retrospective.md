@@ -244,9 +244,9 @@ not see.
   review (rulings R1–R6, all accepted) produced:
   - **Seven site fixes**, most of them home-page links to sections the map
     missed.
-  - **Two list fixes** (`12 coverage`: vergil-services missing from the
-    lists, logical-minds-foundry's `packages` output, and
-    mq-resiliency-observability marked unversioned).
+  - **Two list fixes** (`12 coverage`). The lists lacked vergil-services
+    and logical-minds-foundry's `packages` output, and had marked
+    mq-resiliency-observability unversioned; #5741 marked it versioned.
   - **A defect in the check itself.** The staged changelog and release
     pages raised orphan and hub-link warnings on every site that had them.
     It was fixed at the source by vergil-tooling#5729, which joined the
