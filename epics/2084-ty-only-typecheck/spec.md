@@ -202,6 +202,13 @@ rather than a convention.
   minimum. A rule that a newer ty
   renames or removes is handled when tooling adopts that ty, and the plan
   says how.
+- **Accepted outcomes of a newer ty.** Because each repo moves its own ty
+  forward, two outcomes are accepted gate behaviour: a repo whose ty is
+  newer than any vergil-tooling release has seen, and which renames or
+  removes a raised rule, fails its gate until a tooling release handles the
+  change; and a newer ty that adds rules at `warn` by default fails the
+  gate on them, since warnings are errors, until they are fixed. The second
+  is intended strictness.
 - **Minimum ty version.** The gate requires the repo's ty to be at or above a
   minimum version, set in tooling code at the 1.x release this epic is
   verified against, and fails with a message naming both versions when it is
@@ -312,7 +319,10 @@ review is what catches it.
     vergil-actions release is out (§5.2), the human attests that no agent
     is doing development in any Python repo of §3.1, vergil-tooling
     included, and coordinates it across the other active epics, so no new
-    violation lands between the preparation and the release. The
+    violation lands between the attestation and the release. A violation
+    that lands in a repo after its own preparation merged and before the
+    attestation is not stopped by the quiet period: in vergil-tooling the
+    gate change fixes it, and in every other repo its sweep does. The
     exceptions are this epic's own work in vergil-tooling that the release
     needs: the gate change, any fix PR split off it that passes today's
     gate, and the gate's docs. The attestation is recorded on a validation

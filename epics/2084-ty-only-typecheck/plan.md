@@ -192,13 +192,13 @@ installed ty knows:
 - An `ignore`-by-default rule a newer ty only adds is raised only by
   raising the minimum, which is a planned cutover like this epic's.
 
-**Accepted risk.** A repo that takes a ty newer than any version
+**Accepted risk** (§5.1). A repo that takes a ty newer than any version
 vergil-tooling has seen, one that renames a raised rule, fails the gate
 until a vergil-tooling release adds the rename. The window lasts from that
 ty release until the tooling release, and affects only repos that have
 updated ty in it. Renames within ty 1.x are expected to be rare.
 
-**Accepted, not a risk to mitigate.** `--error-on-warning` also fails on a
+**Accepted, not a risk to mitigate** (§5.1). `--error-on-warning` also fails on a
 `warn` rule that a newer ty adds. A repo's dependency update that takes such
 a ty fails its gate until the new warnings are fixed, in the same PR, before
 the update merges. That is the strictness the gate intends; Task 6 documents
@@ -219,7 +219,8 @@ it.
    command line's selection after the configuration's, so a global
    `[tool.ruff.lint] ignore` of an ANN code is overridden by the gate;
    only `per-file-ignores` and `noqa` comments still win (§5.5). Task 5
-   pins all three cases, and Task 6 documents which suppressions work.
+   pins all three cases and confirms them under the oldest locked ruff
+   (0.15.4), and Task 6 documents which suppressions work.
 4. **A raised rule name that the repo's ty does not know**: the snapshot
    test in Task 5 keeps the list inside the minimum version, and the rename
    map passes each rule under the installed ty's name.
@@ -254,7 +255,7 @@ is the `Plan task:` key that `file-tasks` writes.
 | 11b | `logical-minds-foundry/mq-resiliency-lab-for-linux` | task | Prepare: annotate `tests/test_cli_box.py` to `tests/test_cli_status.py` | - | - |
 | 11c | `logical-minds-foundry/mq-resiliency-lab-for-linux` | task | Prepare: annotate every test file after `tests/test_cli_status.py` up to `tests/test_m*` | - | - |
 | 11d | `logical-minds-foundry/mq-resiliency-lab-for-linux` | task | Prepare: annotate `tests/test_n*` onward | - | - |
-| 11e | `logical-minds-foundry/mq-resiliency-lab-for-linux` | task | Prepare: ty at 1.3.0, `# type: ignore` | - | 11a, 11b, 11c, 11d |
+| 11e | `logical-minds-foundry/mq-resiliency-lab-for-linux` | task | Prepare: ty at 1.3.0, `# type: ignore`, the repo-wide annotation check | - | 11a, 11b, 11c, 11d |
 | 12 | `logical-minds-foundry/mq-resiliency-observability` | task | Prepare: annotations, ty at 1.3.0 | - | - |
 | 13 | `mq-rest-admin-project/mq-rest-admin-python` | task | Prepare (best effort): ty at 1.3.0, `# type: ignore` | - | - |
 | quiet-period | `vergil-project/vergil-tooling` | validation | Quiet period before the strict gate merges, attested by the human | - | 2, 4, 7, 8, 9, 10, 11a, 11b, 11c, 11d, 11e, 12, 13 |
@@ -436,7 +437,9 @@ mechanical, and shared type aliases across them would only widen the diff.
   `MYPY_REPORT`)
 - Create: `src/vergil_tooling/lib/ty_gate.py`
 - Create: `src/vergil_tooling/data/ty/rules-1.3.0.txt`
-- Create: `scripts/ty_rule_snapshot.py`
+- Create: `src/vergil_tooling/lib/ty_rule_snapshot.py`,
+  `tests/vergil_tooling/test_ty_rule_snapshot.py`
+- Create: `scripts/ty_rule_snapshot.py`, a thin wrapper
 - Modify: `src/vergil_tooling/bin/vrg_validate.py` (`_command_stage`,
   `_run_gate_command`, `_run_transcribed`, the gate stage that passes
   `run_cmd`, the comment at line 228)
@@ -506,14 +509,22 @@ mechanical, and shared type aliases across them would only widen the diff.
   - Both functions read only the transcript's fields, never its tool
     name.
 
-- [ ] **Step 1: Generate the snapshot.** `scripts/ty_rule_snapshot.py
-  <ty-version> <ruff-commit>` reads `ty.schema.json` from the astral-sh/ruff
-  commit that the ty release's `ruff` submodule pins, and writes the
-  property names of `definitions.Rules.properties`, without `all`, sorted,
-  one per line, to `src/vergil_tooling/data/ty/rules-<version>.txt`. A
-  header comment names the ty version, the commit and the source URL. It
-  fails loudly on a missing file, a missing `definitions.Rules`, or an
-  empty list. Generate `rules-1.3.0.txt` with it.
+- [ ] **Step 1: The snapshot generator, test first.** The logic lives in
+  `lib/ty_rule_snapshot.py`, under the gate's lint, type check and tests;
+  `scripts/ty_rule_snapshot.py <ty-version> <ruff-commit>` only parses its
+  arguments, fetches `ty.schema.json` from the astral-sh/ruff commit that
+  the ty release's `ruff` submodule pins, and calls it.
+  - **RED:** in `test_ty_rule_snapshot.py`, with sample schema text: the
+    output is the property names of `definitions.Rules.properties`, without
+    `all`, sorted, one per line, under a header comment naming the ty
+    version, the commit and the source URL; and the parse raises on a
+    missing `definitions.Rules`, on an empty rule list, and on text that is
+    not JSON. Run them; they fail.
+  - **GREEN:** implement the parse and the writer, which writes
+    `src/vergil_tooling/data/ty/rules-<version>.txt`. The wrapper fails
+    loudly, with a non-zero exit, on a schema it cannot fetch. The tests
+    pass.
+  - Generate `rules-1.3.0.txt` with the wrapper.
 - [ ] **Step 2: Write the failing tests** in `test_ty_gate.py`:
   - `test_raised_rules_exist_in_minimum_snapshot`: every
     `TY_RAISED_RULES` name is a line of the snapshot whose file name carries
@@ -594,6 +605,13 @@ mechanical, and shared type aliases across them would only widen the diff.
   function, whether ty 1.3.0 rejects an unknown `[tool.ty]` key, and
   whether any ty 1.3.0 rule reports unreachable code (`warn_unreachable`).
   Record the three answers in the PR body for Task 6.
+- [ ] **Step 7a: Confirm the ruff selection under the oldest locked ruff.**
+  The three selection tests of Step 2 run tooling's own ruff. Run the same
+  three cases under ruff 0.15.4, the oldest ruff a repo of §3.1 locks
+  (mq-rest-admin-python), through `vrg-container-run`, and record the
+  results in the PR body. If any case behaves differently, record the
+  oldest ruff version under which all three hold as the minimum ruff, and
+  each sweep (Tasks 15–21) raises its repo's ruff to it.
 - [ ] **Step 8:** `vrg-container-run -- vrg-validate` passes, and writes no
   `quality-mypy.xml`. Commit.
 
@@ -641,7 +659,11 @@ required, for the same reason.
   diagnostic the new ty reports, in the code.
 - [ ] **Step 3:** Run the eight ANN rules over the files the task names
   (Tasks 9, 10, 11a–11d and 12), record the count in the PR body, and
-  annotate every function they report.
+  annotate every function they report. Task 11e runs them over the whole
+  of `src/` and `tests/`, which covers the modules of `tests/` that no
+  annotation task names (`tests/__init__.py`, `tests/boxfleet.py`,
+  `tests/fakes.py` and `tests/rhel_iso_tree.py`) and anything that landed
+  while 11a–11d were open.
 - [ ] **Step 4:** Remove each `# type: ignore` whose fix is straightforward
   (Tasks 9, 10, 11e and 13). Leave the rest for the sweep.
 - [ ] **Step 5: The strict ty diagnostics** (not in Tasks 11a–11d, whose
@@ -669,8 +691,10 @@ against.
   first vergil-tooling release that carries it, and vergil-tooling releases
   often. So the gate merges only once releasing it is safe: after every
   repo's preparation, and once the quiet period has begun. The quiet period
-  keeps new violations from landing between the preparation and the
-  release (§6).
+  keeps new violations from landing between the attestation and the
+  release (§6). A violation that lands in a repo after its preparation
+  merged and before the attestation is not stopped by it: Task 5 fixes it
+  in vergil-tooling, and the repo's sweep (Tasks 15–21) everywhere else.
 - **Preconditions:**
   - Tasks 2, 4 and 7–13 are closed
     (`vrg-gh issue view <ref> --json state`).
@@ -720,7 +744,9 @@ other epics paused there wait for it.
   it is the released gate, and record what it reports in the PR body. The
   later steps are GREEN; no refactor step is required.
 - [ ] **Step 2:** Convert each remaining `# type: ignore` to
-  `ty: ignore[<rule>]` with its reason, or fix the code and remove it.
+  `ty: ignore[<rule>]` with its reason, or fix the code and remove it. If
+  Task 5 Step 7a recorded a minimum ruff, raise the repo's ruff to it, and
+  `uv lock`.
 - [ ] **Step 3:** Fix every other diagnostic in the code. If the fixes are
   more than one reviewable PR, propose a split.
 - [ ] **Step 4:** Remove mypy from the dev group and the `[tool.mypy]`
