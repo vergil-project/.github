@@ -72,8 +72,11 @@ below (§5.1, §5.3, …) are the spec's.
   shared-network address.
 - Only the services VM ever holds the Mac's `127.0.0.1:<FORGE_PORT>`. Every Lima agent VM,
   of every identity, gets the ignore-all `portForwards` rule that `RESOLUTION` records (every
-  guest port, ahead of Lima's automatic forwarding), so no agent VM is forwarded to the Mac,
-  and `vrg-vm` refuses a repository's `port_forwards` entry on `FORGE_PORT` (task 7). The rule is set when a VM is created, so once task 7 is released every
+  guest port, `ignore: true`), placed after the repository's explicit `port_forwards` entries,
+  because Lima matches `portForwards` rules first-match-wins. The ignore-all rule therefore
+  catches only automatic forwards, so an agent VM forwards only what its repository lists, and
+  never the forge port: `vrg-vm` refuses a repository's `port_forwards` entry on `FORGE_PORT`
+  (task 7). The rule is set when a VM is created, so once task 7 is released every
   Lima VM on the Mac, of every identity, is rebuilt (D2) before it is used again, and a
   later change to `FORGE_PORT` needs the same rebuild of every Lima VM; nothing checks a
   VM's stored rule at run time. `up` and `status` confirm that the listener on the Mac's
@@ -1476,10 +1479,12 @@ around (§7, §8).
       what it removed, so an identity whose forge settings are taken away holds no forge
       access after its next start or session.
   - The forward guard, for every Lima agent VM of every identity, forge account or not:
-    `lib/lima.py` adds the ignore-all `portForwards` rule that `RESOLUTION` records (every
-    guest port, `ignore: true`), placed before any other rule, so Lima forwards no agent VM
-    listener to the Mac, the forge port included; and `vrg-vm` exits 1, naming the port, for a
-    repository `port_forwards` entry on `FORGE_PORT` (read from `services-forge-origin`, or
+    `lib/lima.py` renders the repository's explicit `port_forwards` entries first and then adds
+    the ignore-all `portForwards` rule that `RESOLUTION` records (every guest port,
+    `ignore: true`) as the last rule, since Lima matches first-match-wins. The ignore-all rule
+    then catches only automatic forwards, so no automatic forward reaches the Mac and the forge
+    port is never forwarded; and `vrg-vm` exits 1, naming the port, for a repository
+    `port_forwards` entry on `FORGE_PORT` (read from `services-forge-origin`, or
     `3300` when that file does not exist). The rule is set when a VM is created; D2 rebuilds every Lima VM on the
     Mac, and the release notes say a change to `FORGE_PORT` needs the same rebuild.
   - `vrg_vm.py` calls `inject_forge_access` wherever it calls `_inject_shared_paths` on the
@@ -1510,9 +1515,11 @@ around (§7, §8).
   - `test_lima.py`: `test_network_only_for_forge_identity` (a forge identity's rendered Lima
     configuration has the `NETWORK_MODE` entry and no `mode: bridged`; an identity without
     forge settings has no `networks:` entry); `test_forge_port_never_forwarded` (every
-    identity's rendered Lima configuration has, as its first `portForwards` rule, the
-    ignore-all rule `RESOLUTION` records, so no guest port is forwarded: Review focus 19);
-    `test_repo_port_forward_on_forge_port_refused` (a repository `port_forwards` entry on
+    identity's rendered Lima configuration has the ignore-all rule `RESOLUTION` records as its
+    last `portForwards` rule, every repository explicit forward precedes it, and no rule
+    forwards `FORGE_PORT`: Review focus 19); `test_repo_port_forwards_precede_ignore_all` (a
+    repository `port_forwards` entry for 9443 and one for 3000 each render before the
+    ignore-all rule, so both still forward); `test_repo_port_forward_on_forge_port_refused` (a repository `port_forwards` entry on
     `FORGE_PORT` → `SystemExit(1)` naming the port).
   - `test_vrg_vm.py`: `test_session_launch_injects_forge_access` (a Lima session launch
     delivers the token and the hosts block again); `test_cloud_target_gets_no_forge_access`
@@ -1683,7 +1690,8 @@ from each `git` command's target, and changes nothing else about the guard.
      `forge_username = "agent-user"`.
   2. Recreate each `user` agent VM so it gets the shared network and `fj`
      (`vrg-vm rebuild <workspace>`, or the command task 7's and task 8's release notes name),
-     and check that its Lima configuration holds task 7's ignore-all `portForwards` rule.
+     and check that its Lima configuration holds task 7's ignore-all `portForwards` rule, after
+     the repository's explicit forwards.
      No root-installed helper is needed (`user-v2`).
   3. List every Lima VM on the Mac, of every identity (`limactl list`). Every one is rebuilt
      on task 7's release (step 3 covers the `user` VMs) or stays stopped until it is rebuilt,
@@ -1695,7 +1703,8 @@ from each `git` command's target, and changes nothing else about the guard.
   and holding no `vergil.toml` in its ancestry (checked with a loop from the directory up to
   `/`): `git -C ~/forge-work status` (in a scratch `git init` there) is not refused, and
   `git -C <the session's Vergil repository> status` is refused; then `getent hosts forge.home.arpa`, which answers `SERVICES_ADDRESS` (`192.168.104.1` by
-  default), and a check that the VM's Lima configuration holds the ignore-all rule (task 7);
+  default), and a check that the VM's Lima configuration holds the ignore-all rule after the
+  repository's explicit forwards (task 7);
   `curl -fsS http://forge.home.arpa:3300/api/v1/version` (the forge's origin, with the
   default `FORGE_PORT`); `fj --version`; an authenticated `fj` call that names the current
   user (the command task 1's record gives, never printing the token); and
@@ -2028,9 +2037,11 @@ this epic; and that Time Machine must exclude the disk.
   constraints; Task 7b).
 - Forgejo is published on the services VM's shared-network address and its own 127.0.0.1,
   and the Mac's forward names its `guestIP` explicitly (Task 1's `RESOLUTION`; Tasks 2 and
-  3). Only the services VM ever holds the Mac's forge port: every Lima agent VM ignores
-  `FORGE_PORT` in its forwards, and `up` and `status` check the listener's owner (the
-  global constraints; Tasks 2 and 7). Jobs reach nothing on the Mac's loopback (Task 5).
+  3). Only the services VM ever holds the Mac's forge port: every Lima agent VM's ignore-all
+  rule comes after its repository's explicit forwards, so only those forwards reach the Mac,
+  and `vrg-vm` refuses an explicit forward on `FORGE_PORT`; `up` and `status` check the
+  listener's owner (the global constraints; Tasks 2 and 7). Jobs reach nothing on the Mac's
+  loopback (Task 5).
 - The backup schedule's launchd agent runs `/opt/homebrew/bin/bash` with a fixed `PATH`
   (Task 6b). The lifecycle lock is taken once, by the dispatcher (the global constraints;
   Tasks 2 and 6). `restore` excludes the disk it creates from Time Machine (Tasks 2 and 6).
@@ -2079,7 +2090,8 @@ this epic; and that Time Machine must exclude the disk.
   V1, V2, V3, U1). The guard's early return for a session outside every Vergil tree stays.
 - The agent VMs' ignore-all forward rule is set at creation, so D2 rebuilds every Lima VM
   on the Mac, of every identity, or keeps it stopped until it is rebuilt; a later change of
-  the rule or of `FORGE_PORT` needs the same rebuild (the global constraints; Task 7; D2).
+  the rule's position or of `FORGE_PORT` needs the same rebuild (the global constraints;
+  Task 7; D2).
 - D1 waits for Task 6b and installs the backup schedule, so the forge is backed up
   automatically from its first day; V3 checks the schedule's latest run (spec §5.6; the
   Delivery table; D1; V3).
@@ -2172,3 +2184,13 @@ stay as written.
 - Host session: the host session may post issue comments, which is how it reports. Code
   changes, including commits, pushes, PRs, repository file edits and issue edits, stay the
   coordinator's alone. This supersedes the 2026-12-04 entry's "no git or GitHub writes" limit.
+- Port forwards: per the human's ruling on N0.5 on vergil-project/.github#2087, the ignore-all
+  rule's placement in the network bullet above is changed, and this supersedes its "Every
+  agent VM's `portForwards` takes the ignore-all rule" wording. A repository's explicit
+  `port_forwards` must keep working on Lima agent VMs, because the repository
+  logical-minds-foundry/mq-resiliency-lab-for-linux sets them for its vergil-user and anonymous
+  stanzas, including the MQ Console on 9443 and 9444 and port 3000. So `vrg-vm` emits the
+  repository's explicit forwards first and the ignore-all rule after them, since Lima matches
+  `portForwards` rules first-match-wins. The ignore-all rule then catches only automatic
+  forwards, so an agent VM forwards only what its repository lists. An explicit forward that
+  uses `FORGE_PORT` is still refused by `vrg-vm` with exit 1, naming the port.
