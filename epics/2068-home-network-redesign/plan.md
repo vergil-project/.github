@@ -117,7 +117,7 @@ operational task kinds; the local repo (plain files, committed with raw
   blocked, say) keeps the lifecycle's security screening. Because this
   epic records no advisories, its details go to the private location the
   owner keeps this epic's security records in, outside the local repo and
-  every agent VM mount and never named in public text; the public fix task
+  never named in public text; the public fix task
   says only "security-class failure".
 - **Backout and time limit sections.** The `Backout:` and `Time limit:`
   entries in the tasks below are filed as the `## Backout` and
@@ -376,8 +376,8 @@ the reset points above are where a long run is expected to reset.
   security item, not written into the result comment or the fix task.
   Where the task's epic records no advisories (its plan says so), the
   item's details go to the private location the owner names in the
-  session, outside every tracked and local repository the task names and
-  every agent VM mount, and the public fix task says only "security-class
+  session, outside every tracked and local repository the task names, and
+  the public fix task says only "security-class
   failure"; otherwise it is recorded through `vrg-security-record` as
   today.
 - [ ] **Step 6:** Each skill's description and invariant list mentions the
