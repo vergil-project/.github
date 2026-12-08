@@ -94,8 +94,11 @@ physical work starts, and then tracks the execution itself.
   equipment. The agent guides each step, records progress and keeps the
   documentation current.
 - **The household stays online.** Each change is made one at a time, is
-  verified, and has a rollback path to the previous working state. The
-  reproducibility rebuild is the one deliberate exception (§7.3).
+  verified, and has a rollback path to the previous working state. Every
+  rollback and fallback brings the internet link back within its task's
+  time limit without contacting the provider (for example by reusing the
+  hardware address the provider's lease is bound to), and is tested that
+  way. The reproducibility rebuild is the one deliberate exception (§7.3).
 - **The television service keeps full function.** The household keeps a
   television service whose set-top boxes take live channels from the
   provider's coax and depend on the provider's own router for their data
@@ -105,6 +108,11 @@ physical work starts, and then tracks the execution itself.
   the workstation, whose Time Machine backup is a local drive the owner
   controls. That storage is accepted for secrets, and is the owner's
   responsibility, not this epic's.
+- **The agent's access is read-only.** The router and the controller each
+  have a dedicated read-only account for the agent's checks. Its
+  credentials are kept outside the local repo and the projects tree, and
+  reach the agent's session only as the plan specifies. No administrative
+  credential is ever available to the agent's session.
 
 ## 6. Approaches
 
@@ -140,10 +148,14 @@ detail, is backed up, and can be cited by path from the issues.
 | --- | --- | --- |
 | Spec, plan, retrospective | `epics/2068-home-network-redesign/` in `vergil-project/.github` | Public |
 | Every task issue | `vergil-project/.github`, under this epic | Public |
-| Addresses, topology, inventory, configuration, runbooks, decisions, progress notes | The local repo | Private (workstation only) |
+| Addresses, topology, inventory, configuration, runbooks, procedures, decisions, evidence, working notes | The local repo | Private (workstation only) |
 
 - **The `.github` repo stands in for the work.** No code repo is involved,
   so every task of the rollout is filed in `vergil-project/.github`.
+- **The issues are the only progress record.** Once the plan's tasks are
+  filed, the local plan's per-phase checklists become step-by-step
+  procedure with no status. Progress is tracked only in the issues; the
+  local repo holds procedures, evidence and decisions.
 - **Issues cite local files by path.** A task may name the local repo's
   files it reads or updates by their paths. Paths are not sensitive: they
   resolve only on the workstation.
@@ -154,7 +166,7 @@ detail, is backed up, and can be cited by path from the issues.
 
 ### 7.2 Commits to the local repo
 
-Progress, decision changes, raw evidence and documentation updates are
+Working notes, decision changes, raw evidence and documentation updates are
 committed to the local repo as ordinary local commits, with no branch,
 pull request or review. A task's procedure says which local files it
 writes. A decision changed during the rollout is recorded in the local
@@ -165,9 +177,13 @@ where the change alters a task or a gate.
   local repo, by the mechanism epic
   [vergil-project/.github#1996](https://github.com/vergil-project/.github/issues/1996)
   delivers for running raw `git` in a directory outside every
-  Vergil-managed tree. The first task that commits to the local repo is
-  blocked by the epic 1996 task that delivers it. If epic 1996 changes
-  that mechanism, this epic follows it.
+  Vergil-managed tree: its hook guard task, which decides raw `git`'s
+  scope from the command's target. The first task that commits to the
+  local repo is blocked by that task, and its precondition is that a
+  `vergil-tooling` release containing it is installed, checked with
+  `vrg-release-record check` on that task, since the merge alone does not
+  change the agent's guard. If epic 1996 changes that mechanism, this epic
+  follows it.
 - **Until then.** The agent writes files in the local repo but makes no
   commit. Each task's result lists the files it wrote, and the owner
   commits them from a session outside the agent sandbox.
@@ -189,11 +205,35 @@ where the change alters a task or a gate.
   validation task.
 - **Each task carries its rollback.** A deployment task that changes the
   live network states its rollback path in its procedure.
-- **Physical work is an attested precondition.** Each physical action
-  (installing a device, re-patching a jack, mounting an access point) is a
-  precondition the owner attests. A task's procedure and acceptance hold
-  only checks the agent can run from the workstation: reaching a device,
-  its adoption status, a speed test, an isolation probe, a log query.
+- **Physical work is an ordered owner step.** Inside a task's procedure,
+  each physical action (installing a device, re-patching a jack, mounting
+  an access point) is a step the owner does and attests, followed by its
+  check and its own rollback, so a live change is still made and verified
+  one action at a time. This extends `issue-deploy`'s human-run steps to
+  actions that have no command. Only what must be true before a task
+  starts, such as a delivery, is a precondition. A task's checks are the
+  ones the agent can run from the workstation: reaching a device, its
+  adoption status, a speed test, an isolation probe, a log query.
+- **The agent stays online through every live window.** During each task
+  that changes the live network, the workstation reaches the internet over
+  a separate uplink (a phone hotspot over Wi-Fi), so the agent's session
+  keeps its model and GitHub access and guides each step and rollback
+  live. The workstation's wired connection joins the network under test
+  and never carries the default route; the procedure checks that before
+  its first step.
+- **The wired connection is the vantage point.** A check that must run
+  from a given segment runs with the workstation's wired connection moved
+  into that segment. A check that still cannot run from inside the agent's
+  VM (for example one that needs the local link itself) runs from a host
+  session, and the plan names each one.
+- **Segment isolation is checked from each segment.** The isolation gate
+  runs its probes from inside every less-trusted segment, toward the
+  trusted and management segments, and in the reverse direction too. It
+  cannot pass on checks from the workstation's usual segment alone.
+- **An offline procedure is the backstop.** Each task that changes the
+  live network also has an offline procedure in the local repo, which the
+  owner can run step by step, its rollback included, without the agent if
+  the uplink fails. The agent's checks then run once it is back.
 - **Gates that rest on attestation alone are named.** Where no check the
   agent can run exists, the gate passes on the owner's attestation, and
   the plan names each such gate. At least: full television function on
@@ -203,6 +243,14 @@ where the change alters a task or a gate.
   probes blocked"). Raw output (addresses, segment layout, device
   identities) is written only to the local repo and cited by path in the
   result comment.
+- **A failed gate produces hands-on work, not a code fix.** The fix for a
+  failed validation is a deployment task, or the phase's task reopened,
+  with its procedure in general terms; it is never a task closed by a pull
+  request. A deployment task that changes the live network is never
+  retried without the owner's ruling. Every fix task the epic files,
+  whether by hand or by the lifecycle, is titled and written in the same
+  general terms as the evidence. Raw failure detail is written to the
+  local repo and cited by path.
 - **Stability is measured, not judged.** The stability gate after the
   cutover is met from what the router and the controller already record
   over the period: their uptime, the WAN event log and the reboot history.
@@ -215,7 +263,9 @@ where the change alters a task or a gate.
 - **The rebuild is the one exception to one change at a time.** It resets
   every device together. Its preconditions are a tested fallback path to
   a working network (the provider's equipment as a temporary gateway, the
-  legacy equipment kept until the rebuild passes) and a planned date. It
+  legacy equipment kept until the rebuild passes), proven by switching it
+  in and getting an internet address without the provider's help, and a
+  planned date. It
   has a time limit, after which the fallback is switched in and the
   rebuild resumes on another date.
 - **The plan fixes the exact list.** The phases and gates above are the
@@ -230,9 +280,11 @@ The `issue-deploy` and `issue-validate` skills (in
 no commits. That rule keeps code changes in `issue-implement`, where they
 get a branch, review and a pull request. It is clarified to say that it
 forbids commits through the Vergil tooling to a tracked repository, and
-that ad hoc commits to an untracked local repository (progress notes,
-documentation, decision records and raw evidence) are allowed where the
-task's procedure calls for them, by the route §7.2 names. This is one
+that ad hoc commits (working notes, documentation, decision records and
+raw evidence) are allowed only to a local repository with no `vergil.toml`
+in its ancestry and no remote, named in the task's procedure, by the
+route §7.2 names. The clarification is made wherever the rule is stated:
+both skills and the shared operational task lifecycle reference. This is one
 ordinary task, closed by a pull request in `vergil-claude-plugin`, filed
 under this epic.
 
@@ -245,6 +297,15 @@ under this epic.
   and out, so it measures how much of the internet link the television
   system's data uses. Live channels arrive on the coax and never cross
   any router.
+- **Two forms of it, and the survey chooses.** In one, the provider's
+  router still addresses the set-top boxes and routes for them, so the
+  new router sees the television system as one device. In the other, it
+  only bridges the coax to the wired network, and the new router
+  addresses each box on the television segment itself. They differ in
+  the segment's addressing, its firewall rules, how much of the
+  television traffic is visible and what the live test checks. The
+  on-site survey chooses between them, and the choice is part of the
+  decision record below.
 - **A live test decides it.** The cutover includes a planned test on a
   chosen date, with a backout to the previous working state. Its
   acceptance is full function on every set: live channels, guide, on
