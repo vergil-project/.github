@@ -18,7 +18,7 @@ both today's gate and the new one (Tasks 2, 7–13). vergil-actions stops
 listing the mypy report and is released (Tasks 3–4). vergil-tooling then
 changes the gate, fixing its own violations in the same PR (Task 5), with
 its docs (Task 6). After the human's quiet-period attestation, the human
-releases vergil-tooling (Task 14), and every repo is swept against the
+releases vergil-tooling (Tasks quiet-period and 14), and every repo is swept against the
 released gate, removing mypy from it (Tasks 15–21). The plugin and
 containers mentions are removed alongside (Tasks 22–23).
 
@@ -35,8 +35,9 @@ are to it.
 - **ty gate command** (§5.1), exactly, in this order:
   `ty check --error-on-warning --config analysis.respect-type-ignore-comments=false`
   followed by one `--error <rule>` per raised rule (the [rule
-  decisions](#ty-rule-decisions), in the order listed there), then
-  `src tests`.
+  decisions](#ty-rule-decisions), in the order listed there, each under the
+  name the installed ty knows: see [Renamed or removed
+  rules](#renamed-or-removed-rules)), then `src tests`.
 - **ruff annotation rules** (§5.1): both `ruff check` runs of LINT gain
   `--extend-select ANN001,ANN002,ANN003,ANN201,ANN202,ANN204,ANN205,ANN206`.
   ANN401 is never added. `ruff format --check` is unchanged. Nothing is
@@ -74,7 +75,7 @@ above on each repo's `develop` at planning time. Every one is in `tests/`;
 | --- | --- | --- | --- |
 | vergil-tooling | 405 | 19 | 1.3.0 |
 | vergil-fixture-python-app | 0 | 0 | 1.1.0 |
-| vergil-fixture-python-lib | 0 | 0 | 1.1.0 |
+| vergil-fixture-python-lib | 0 | 0 | 1.3.0 |
 | melete | 58 | 1 | 0.0.69 |
 | mq-gateway-replay-lab | 14 | 1 | 0.0.57 |
 | mq-resiliency-lab-for-linux | 4027 | 5 | 0.0.44 |
@@ -147,14 +148,31 @@ Task 6 writes the accepted gaps into `type-hints.md`.
 
 ### Renamed or removed rules
 
-The gate's raised list and the snapshot track the minimum. When a ty
-release renames or removes a raised rule, the old name is an unknown rule
-to that ty, which reports it as a warning, so with `--error-on-warning`
-every repo on that ty fails. vergil-tooling's own CI meets that ty first,
-through its ordinary dependency update. The update PR then raises
-`TY_MINIMUM_VERSION` to the version with the new name, updates the raised
-list, and regenerates the snapshot, all together. A rule a newer ty only
-adds is raised the same way, never without raising the minimum.
+When a ty release renames or removes a raised rule, the old name is an
+unknown rule to that ty, which reports it as a warning, so with
+`--error-on-warning` it fails the gate. Repos take a newer ty at their own
+pace, through their own dependency updates, so no single moment moves the
+whole fleet. The gate therefore passes each raised rule under the name the
+installed ty knows:
+
+- `TY_RULE_RENAMES` lists each rename as `(version, old name, new name)`:
+  from that ty version on, the gate passes the new name in place of the
+  old. A rule a ty version removes is listed with no new name, and the gate
+  drops it from that version on. The list is empty at 1.3.0.
+- The gate already parses `ty --version` before running ty, and builds the
+  `--error` list from the parsed version.
+- Adding a rename does not move `TY_MINIMUM_VERSION`; repos below the
+  renaming version keep passing under the old name. The PR that adds a
+  rename also adds the snapshot for the renaming version, and the snapshot
+  test checks each new name against it.
+- A rule a newer ty only adds is raised only by raising the minimum, which
+  is a planned cutover like this epic's.
+
+**Accepted risk.** A repo that takes a ty newer than any version
+vergil-tooling has seen, one that renames a raised rule, fails the gate
+until a vergil-tooling release adds the rename. The window lasts from that
+ty release until the tooling release, and affects only repos that have
+updated ty in it. Renames within ty 1.x are expected to be rare.
 
 ## Review Focus
 
@@ -166,11 +184,15 @@ adds is raised the same way, never without raising the minimum.
    anything, and `unused-type-ignore-comment` may report it, so it fails
    the gate. The sweeps remove or convert every one. Task 5 pins that an
    error under a `# type: ignore` still fails.
-3. **A repo whose own ruff configuration selects `ALL`, or ignores `ANN`
-   for tests**: `--extend-select` must not narrow a broader selection, and a
-   repo's ignores still win (§5.5). Task 5 pins the first.
+3. **A repo whose own ruff configuration selects `ALL`, or ignores `ANN`**:
+   `--extend-select` must not narrow a broader selection. ruff applies the
+   command line's selection after the configuration's, so a global
+   `[tool.ruff.lint] ignore` of an ANN code is overridden by the gate;
+   only `per-file-ignores` and `noqa` comments still win (§5.5). Task 5
+   pins all three cases, and Task 6 documents which suppressions work.
 4. **A raised rule name that the repo's ty does not know**: the snapshot
-   test in Task 5 keeps the list inside the minimum version.
+   test in Task 5 keeps the list inside the minimum version, and the rename
+   map passes each rule under the installed ty's name.
 5. **Evidence from a gate that wrote no `quality-mypy.xml`**: vergil-actions
    must stage `python/typecheck` from `quality-ty.log` alone, and pass.
    Task 3 pins it.
@@ -205,7 +227,8 @@ is the `Plan task:` key that `file-tasks` writes.
 | 11e | `logical-minds-foundry/mq-resiliency-lab-for-linux` | task | Prepare: ty at 1.3.0, `# type: ignore` | - | - |
 | 12 | `logical-minds-foundry/mq-resiliency-observability` | task | Prepare: annotations, ty at 1.3.0 | - | - |
 | 13 | `mq-rest-admin-project/mq-rest-admin-python` | task | Prepare (best effort): ty at 1.3.0, `# type: ignore` | - | - |
-| 14 | `vergil-project/vergil-tooling` | deployment | Quiet period, then release vergil-tooling | - | 5, 6, 7, 8, 9, 10, 11a, 11b, 11c, 11d, 11e, 12, 13 |
+| quiet-period | `vergil-project/vergil-tooling` | validation | Quiet period before the vergil-tooling release, attested by the human | - | 5, 6, 7, 8, 9, 10, 11a, 11b, 11c, 11d, 11e, 12, 13 |
+| 14 | `vergil-project/vergil-tooling` | deployment | Release vergil-tooling | - | quiet-period |
 | 15 | `vergil-project/vergil-fixture-python-app` | task | Sweep: pass the released gate, remove mypy | - | 14 |
 | 16 | `vergil-project/vergil-fixture-python-lib` | task | Sweep: pass the released gate, remove mypy | - | 14 |
 | 17 | `mnemosys-project/melete` | task | Sweep: pass the released gate, remove mypy | - | 14 |
@@ -222,9 +245,9 @@ is the `Plan task:` key that `file-tasks` writes.
 flowchart LR
   T2[2 tooling prep] --> T5
   T3[3 actions contract] --> T4[4 release actions] --> T5[5 strict gate] --> T6[6 tooling docs]
-  T5 --> T14
-  T6 --> T14
-  P[7-13 repo prep] --> T14[14 quiet period + release tooling]
+  T5 --> Q
+  T6 --> Q
+  P[7-13 repo prep] --> Q[quiet-period attestation] --> T14[14 release tooling]
   T14 --> S[15-21 sweeps]
   T14 --> T22[22 plugin]
   S --> DR[doc-review]
@@ -241,8 +264,10 @@ flowchart LR
   that report is out. The actions release therefore comes before Task 5
   merges, not merely before the tooling release, and the two cannot ship as
   one group. Task 4 (release actions) blocks Task 5, and the quiet-period
-  attestation that §6 places on the coordinated release task moves to the
-  tooling release, Task 14. In the window between Tasks 4 and 14, the fleet's
+  attestation that §6 places on the coordinated release task moves to a
+  validation task of its own, `quiet-period`, which the human closes before
+  the tooling release, Task 14, and which Task 14 checks was closed first.
+  In the window between Tasks 4 and 14, the fleet's
   gate still writes `quality-mypy.xml` but the evidence no longer lists it,
   which the anti-goal allows.
 - **Preparation tasks are standalone.** Each passes today's gate on its
@@ -253,8 +278,8 @@ flowchart LR
   files the remaining work as a task under mq-rest-admin-python's ad-hoc
   epic (`vrg-issue-create --epic adhoc --repo
   mq-rest-admin-project/mq-rest-admin-python`), records its ref, and closes.
-  Task 14 and the doc review wait only for the task to close, not for the
-  remaining work.
+  The quiet-period task and the doc review wait only for the task to close,
+  not for the remaining work.
 - **No fixture run.** The two Python fixtures are swept directly (Tasks
   15–16), against the released gate, and that sweep is the check a fixture
   run's validation would make.
@@ -277,10 +302,10 @@ flowchart LR
 
 1. **After Task 3 merges (Task 4).** The human releases vergil-actions with
    `vrg-release`.
-2. **Before Task 14.** Once Tasks 5–13 have closed, the human attests the
-   quiet period: no agent is developing in any repo of §3.1, and the
-   other active epics are paused there. Then the human releases
-   vergil-tooling with `vrg-release`.
+2. **The quiet-period task, then Task 14.** Once Tasks 5–13 have closed,
+   the human attests the quiet period on the quiet-period task, which
+   closes. Only then does the human release vergil-tooling with
+   `vrg-release`.
 3. **Tasks 13 and 21, on trouble.** The human confirms that the remaining
    mq-rest-admin-python work moves to its ad-hoc epic.
 
@@ -375,15 +400,22 @@ flowchart LR
 - Produces, in `lib/ty_gate.py`:
   - `TY_MINIMUM_VERSION: tuple[int, int, int] = (1, 3, 0)`
   - `TY_RAISED_RULES: tuple[str, ...]`, the fifteen rules of the [rule
-    decisions](#ty-rule-decisions), in that order
+    decisions](#ty-rule-decisions), in that order, under their 1.3.0 names
+  - `TY_RULE_RENAMES: tuple[tuple[tuple[int, int, int], str, str | None], ...]`,
+    the [rename map](#renamed-or-removed-rules), `(version, old, new)`, new
+    `None` for a removed rule; empty at 1.3.0
   - `ANN_RULES: tuple[str, ...]`, the eight ruff codes
-  - `ty_check_argv() -> list[str]`, the exact command of Global Constraints
+  - `ty_check_argv(version: tuple[int, int, int]) -> list[str]`, the exact
+    command of Global Constraints for the installed ty `version`, each
+    raised rule renamed or dropped by every `TY_RULE_RENAMES` entry at or
+    below `version`
   - `parse_ty_version(text: str) -> tuple[int, int, int]`, raising
     `TyVersionError` on any text that does not match
     `^ty (\d+)\.(\d+)\.(\d+)(?:[ +].*)?$` on its first line
   - `class TyVersionError(ValueError)`
 - `Transcript` gains `min_version: tuple[int, int, int] | None = None`. The
-  Python TYPECHECK transcript sets it to `TY_MINIMUM_VERSION`.
+  Python TYPECHECK transcript sets it to `TY_MINIMUM_VERSION`, and its
+  command is built by `ty_check_argv` from the version the probe parsed.
 
 - [ ] **Step 1: Generate the snapshot.** `scripts/ty_rule_snapshot.py
   <ty-version> <ruff-commit>` reads `ty.schema.json` from the astral-sh/ruff
@@ -397,8 +429,16 @@ flowchart LR
   - `test_raised_rules_exist_in_minimum_snapshot`: every
     `TY_RAISED_RULES` name is a line of the snapshot whose file name carries
     `TY_MINIMUM_VERSION`, and a snapshot for exactly that version exists.
-  - `test_ty_check_argv_exact`: equals the Global Constraints command,
-    `src tests` last.
+  - `test_renames_exist_in_their_snapshot`: for each `TY_RULE_RENAMES`
+    entry, a snapshot for its version exists, its new name (if any) is a
+    line of it and its old name is not.
+  - `test_ty_check_argv_exact`: `ty_check_argv((1, 3, 0))` equals the
+    Global Constraints command, `src tests` last.
+  - `test_ty_check_argv_applies_renames`: with `TY_RULE_RENAMES`
+    monkeypatched to one rename and one removal at `(1, 4, 0)`,
+    `ty_check_argv((1, 3, 0))` passes the old names, and
+    `ty_check_argv((1, 4, 0))` passes the new name and drops the removed
+    rule.
   - `test_parse_ty_version`: `"ty 1.3.0 (abc123 2026-11-30)"` gives
     `(1, 3, 0)`, and so does `"ty 1.3.0"`. `""`, `"ty"`, `"ruff 1.3.0"`
     and `"ty 1.3"` each raise `TyVersionError`.
@@ -407,23 +447,31 @@ flowchart LR
     `error: ty 1.2.9 is older than the minimum 1.3.0 the gate requires`. With
     `ty 1.3.0` it runs the command. With unparseable output it returns 1 and
     prints the text it could not parse.
-  - In `test_languages.py`: Python TYPECHECK is `[ty_check_argv()]` alone.
+  - In `test_languages.py`: Python TYPECHECK is the `ty_check_argv`
+    command alone.
     Both LINT `ruff check` commands carry `--extend-select` with
     `",".join(ANN_RULES)`. `MYPY_REPORT` is gone from `PYTHON_REPORT_FILES`,
     and TYPECHECK in `TOOL_EVIDENCE` is `{"ty": (TY_REPORT,)}`.
   - `test_type_ignore_does_not_suppress` (runs ty when it is installed, as
     `test_report_emission.py` does): a file with `x: int = "a"  # type:
-    ignore` fails under `ty_check_argv()`.
+    ignore` fails under `ty_check_argv(TY_MINIMUM_VERSION)`.
   - `test_extend_select_keeps_select_all`: under a `pyproject.toml` with
     `select = ["ALL"]`, the gate's ruff command still reports an ERA001
     violation, so `--extend-select` narrowed nothing.
+  - `test_extend_select_overrides_global_ignore`: under
+    `[tool.ruff.lint] ignore = ["ANN"]`, the gate's ruff command still
+    reports an unannotated function.
+  - `test_per_file_ignore_still_wins`: under a `per-file-ignores` entry
+    of `ANN` for the file, the gate's ruff command reports nothing for it.
   - `test_gitignore.py`: the frozen python patterns lose `.mypy_cache/`
     and `quality-mypy.xml`.
 - [ ] **Step 3:** Run them; they fail.
 - [ ] **Step 4: Implement.** `languages.py` uses `ty_gate`, the gitignore
   fragment drops both mypy lines, and `_run_transcribed` checks
   `min_version` against the parsed output of the transcript's first version
-  command, before running the command. The probe output is written to the
+  command, before running the command, and builds the TYPECHECK command
+  with `ty_check_argv` from that parsed version. The probe output is
+  written to the
   transcript as today. The parse pins `LC_ALL=C` on the probe. Update the
   remaining mypy tests and the `update_deps` fixture transcript to the ty
   command.
@@ -433,7 +481,10 @@ flowchart LR
   `vrg-container-run -- vrg-validate`, and fix every diagnostic in the code.
   Convert each remaining `# type: ignore` to `ty: ignore[<rule>]` with its
   reason, or remove it. If the fixes are more than one reviewable PR,
-  propose a split.
+  propose a split, in one direction only: vergil-tooling's CI validates its
+  own PR head, so the gate change and every fix it needs land together. A
+  split peels off fix PRs that pass today's gate and land before Task 5,
+  as Task 2 does; the gate PR itself is never split.
 - [ ] **Step 7: Confirm the mapping.** Check that
   `dynamic-function-decorator-return` flags an untyped decorator on a typed
   function, and whether ty 1.3.0 rejects an unknown `[tool.ty]` key. Record
@@ -452,7 +503,9 @@ flowchart LR
 - [ ] **Step 1:** `type-hints.md` states what the gate enforces: ty at its
   strictest with the fifteen raised rules and the warnings-as-errors switch,
   annotations required in `src/` and `tests/` (the eight ANN codes), only
-  `ty: ignore[<rule>]` suppresses, the minimum ty version 1.3.0, and the
+  `ty: ignore[<rule>]` suppresses, the minimum ty version 1.3.0, how a
+  renamed rule is handled, which ruff suppressions still work against the
+  ANN rules (`per-file-ignores` and `noqa`, not a global `ignore`), and the
   accepted gaps of [Strict mypy, mapped](#strict-mypy-mapped), as Task 5's
   PR settled them.
 - [ ] **Step 2:** `ty-migration-plan.md` is marked complete, with a closing
@@ -467,7 +520,10 @@ One task per row of the Delivery table, each in its own repo. Each passes
 today's gate, and lowers no rule.
 
 - [ ] **Step 1:** Raise ty to `>=1.3.0` in the dev group (unless the repo
-  pins: then pin `1.3.0`), and `uv lock`. Not in Tasks 11a–11d.
+  pins: then pin `1.3.0`), and `uv lock`. Not in Tasks 11a–11d. Where the
+  lock is already at 1.3.0 or above (vergil-fixture-python-lib, and
+  vergil-fixture-python-app once its dependency update takes it), the step
+  only adds the `>=1.3.0` floor; Step 2 still runs.
 - [ ] **Step 2:** Run `vrg-container-run -- vrg-validate`, and fix every
   diagnostic the new ty reports, in the code.
 - [ ] **Step 3:** Annotate every function the eight ANN rules report, in
@@ -479,18 +535,41 @@ today's gate, and lowers no rule.
 
 Task 13 is best effort (see Delivery).
 
-### Task 14: Quiet period, then release vergil-tooling (deployment)
+### Task quiet-period: Quiet period before the tooling release (validation)
+
+Filed with `--kind validation` in vergil-project/vergil-tooling, and run
+with `issue-validate`. It has no PR; the human's attestation closes it, and
+its close time is what Task 14 checks the release against.
+
+- **Intro:** the vergil-tooling release turns on the strict gate in every
+  repo on `v2.1` at once. The quiet period keeps new violations from landing
+  between the preparation and the release (§6), and this task records that
+  it began before the release.
+- **Preconditions:**
+  - Tasks 5, 6 and 7–13 are closed
+    (`vrg-gh issue view <ref> --json state`).
+  - Human-attested, as a comment on this task: no agent is developing in
+    any repo of §3.1, vergil-tooling included, and the other active epics
+    are paused there. The pause ends, in each repo, when its sweep (Tasks
+    15–21) merges; in vergil-tooling, which has run the new gate since
+    Task 5 and has no sweep, when Task 14 records the release.
+- **Procedure:** confirm each precondition; nothing else runs.
+- **Acceptance:** every precondition holds; the result names the
+  attestation comment.
+
+### Task 14: Release vergil-tooling (deployment)
 
 - **Intro:** the release turns on the strict gate in every repo on `v2.1`
-  at once. The quiet period keeps new violations from landing between the
-  preparation and the release (§6).
+  at once. It may be cut only after the quiet-period task has closed.
 - **Preconditions:**
   - `vrg-release-record check vergil-project/vergil-tooling#<Task 5>` and
     `#<Task 6>` exit 0.
-  - Tasks 7–13 are closed (`vrg-gh issue view <ref> --json state`).
-  - Human-attested: no agent is developing in any repo of §3.1,
-    vergil-tooling included, and the other active epics are paused there
-    until their repo's sweep merges.
+  - The quiet-period task is closed as completed, and its `closedAt`
+    (`vrg-gh issue view <ref> --json state,stateReason,closedAt`) is
+    earlier than the release's publication time
+    (`vrg-gh release view <tag> --repo vergil-project/vergil-tooling
+    --json publishedAt`). A release published first is an unmet
+    precondition, reported to the human.
 - **Procedure:** the release installs the host and VM tooling; the dev
   image each repo builds is left over.
   1. In the vergil-fixture-python-lib main clone, run
@@ -515,9 +594,24 @@ other epics paused there wait for it.
 - [ ] **Step 3:** Fix every other diagnostic in the code. If the fixes are
   more than one reviewable PR, propose a split.
 - [ ] **Step 4:** Remove mypy from the dev group and the `[tool.mypy]`
-  block, and `uv lock`. The fixtures (Tasks 15–16) also drop mypy from
-  `docs/site/docs/index.md`. Leave the `.gitignore` fence alone: the nightly
-  `vrg-github-repo-config update` sync PR changes it.
+  block, and `uv lock`. Leave the `.gitignore` fence alone: the nightly
+  `vrg-github-repo-config update` sync PR changes it. The live docs already
+  known to name mypy as a Vergil tool are changed in the same PR:
+  - Tasks 15–16 (the fixtures): `docs/site/docs/index.md`.
+  - Task 17 (melete): `docs/repository-standards.md`.
+  - Task 21 (mq-rest-admin-python): `CLAUDE.md`,
+    `docs/site/docs/development/quality-gates.md`,
+    `docs/site/docs/development/developer-setup.md`,
+    `docs/site/docs/development/contributing.md`,
+    `docs/site/docs/ai-engineering.md` and
+    `docs/standards-compliance-gates.md`. If Task 21's work moves to the
+    ad-hoc epic, these files move with it.
+- [ ] **Task 19 only (mq-resiliency-lab-for-linux):**
+  `tests/test_python_pin.py::test_ruff_and_mypy_target_the_floor` reads
+  `[tool.mypy] python_version`, which Step 4 removes. Keep the floor
+  guard: rename the test for ruff and ty, and assert instead that no
+  `[tool.ty.environment] python-version` is set, or that it equals the
+  floor, so ty's target stays the `requires-python` floor.
 - [ ] **Step 5:** `vrg-container-run -- vrg-validate` passes; commit.
 - **Acceptance**, on top of the merged PR: the repo's managed-files sync
   PR, with the fence without the mypy lines, has merged, or the task names
