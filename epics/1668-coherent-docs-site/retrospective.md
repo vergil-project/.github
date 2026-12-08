@@ -114,9 +114,9 @@ between the audit and the enforcement:
 
 ### Counts
 
-- Repos touched: 19 with PRs, across three orgs: 16 in vergil-project
+- Repos touched: 19 with PRs, across three orgs: 13 in vergil-project
   (.github, docs, vergil-tooling, vergil-actions, vergil-claude-plugin,
-  vergil-containers, vergil-vm and the six fixtures), 5 in
+  vergil-containers, vergil-vm and the six fixtures), 4 in
   logical-minds-foundry (.github, docs, mq-resiliency-lab-for-linux,
   mq-resiliency-observability) and 2 in mnemosys-project (.github, docs).
 - Tasks: 62 children besides this retrospective, 42 PRs. The plan filed
