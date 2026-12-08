@@ -7,48 +7,67 @@
 ## 1. Intent
 
 Remove mypy from Vergil entirely and make ty the fleet's only Python type
-checker. ty has reached a production 1.0 release (the fleet locks 1.3.0), and
-its authors recommend it as the way forward. Vergil runs both checkers today,
-but mypy was kept only until ty could replace it, as the Phase 5 cutover of
-the tooling repo's `ty-migration-plan.md` foresaw.
+checker. ty has reached a production 1.0 release, and its authors recommend
+it as the way forward. Vergil runs both checkers today, but mypy was kept
+only until ty could replace it, as the Phase 5 cutover of the tooling repo's
+`ty-migration-plan.md` foresaw.
 
 The cutover must not weaken the gate. Today every Python repo in the fleet
-runs mypy with `strict = true`, which rejects unannotated functions and
-implicit `Any`. ty, run on its defaults, does not enforce that annotations
-are present, and ruff's annotation rules are not enabled. Dropping mypy as
-things stand would loosen the Python gate without anyone deciding to. So the
-epic keeps today's strictness, and moves where it lives: from a setting each
-repo chooses in its own `pyproject.toml` into the gate itself.
+runs mypy with `strict = true`, which rejects unannotated functions. ty, run
+on its defaults, does not enforce that annotations are present, and ruff's
+annotation rules are not enabled in the fleet's own repos. Dropping mypy as
+things stand would loosen the Python gate without anyone deciding to.
+
+The aim is not to make ty behave like mypy. It is to move from mypy at its
+strictest to ty at its strictest: raise the bar as high as ty supports, have
+the gate enforce it, and close a gap with ruff where ruff already covers it.
+The strictness moves from a setting each repo chooses in its own
+`pyproject.toml` into the gate itself.
 
 ## 2. Goals, non-goals, anti-goals
 
 ### Goals
 
 - `vrg-validate`'s Python gate runs no mypy, and ty is its only type checker.
-- The Python gate is at least as strict as strict mypy is today:
-  every function in `src/` annotated, and every ty warning an error.
-- The strictness is enforced by the gate, the same for every Python repo, and
-  no repo can weaken it by editing its own configuration.
-- No live code, configuration, template, hook or human-facing doc in the fleet
+- ty runs at its strictest: every ty rule that is reasonable to enforce is
+  raised to an error, and every warning is an error.
+- ruff's annotation-presence rules require every function in `src/` to be
+  annotated, the gap ty does not cover.
+- The gate turns these rules on itself, the same for every Python repo, and
+  requires a minimum ty version.
+- Every Python repo in scope (§3.1) is brought onto the new gate clean, with
+  no mypy left in it.
+- No live code, configuration, template, hook or human-facing doc in scope
   names mypy as a tool Vergil uses.
 
 ### Non-goals
 
+- Making ty behave like mypy. A strict-mypy check that neither ty nor ruff
+  supports is an accepted gap, not something this epic builds; the plan
+  records each one (§7).
+- Banning explicit `Any` (ruff's ANN401). Strict mypy allows it, and removing
+  it is a large rewrite; it is captured separately as
+  vergil-project/.github#2088.
+- Preventing a repo from lowering the rules through its own configuration or
+  suppression comments (§5.5).
+- Moving Python's dependency management into the gate: each repo keeps
+  managing its ty version in its own `pyproject.toml`.
 - Rewriting history: release notes, changelogs, past epics' specs, plans and
   retrospectives, and completed plans that mention mypy stay as they are.
-- Changing the typing-style rules of the Python standard beyond annotation
-  presence and warning strictness.
 - Moving Python to centrally shipped tool configuration files, as Rust and
   TypeScript use (see §4, option C).
+- Repos outside the scope of §3.1.
 
 ### Anti-goals
 
 - A gate that passes code strict mypy would have rejected for a missing
   annotation.
-- Violations that the stricter rules expose deferred to follow-up issues.
-  They are fixed inside this epic (§5.4).
-- A release in which vergil-actions still requires the mypy report while
-  vergil-tooling no longer writes it.
+- Violations that the stricter rules expose deferred to follow-up issues in a
+  required repo. They are fixed inside this epic (§5.4).
+- A required repo whose `develop` goes red because a tooling release reached
+  it before its fixes did.
+- A release in which vergil-actions requires a report that the
+  vergil-tooling release in use does not write.
 
 ## 3. Context
 
@@ -56,11 +75,42 @@ repo chooses in its own `pyproject.toml` into the gate itself.
 flowchart LR
   T["vergil-tooling<br/>vrg-validate Python gate"] -->|writes reports| R["vergil-actions<br/>reports.sh evidence"]
   P["vergil-claude-plugin<br/>host-container-tools hook"] -.->|lists tools| T
-  F["Python fixtures<br/>python-app, python-lib"] -->|validated by| T
+  F["Python repos in scope<br/>fixtures, melete, LMF labs"] -->|validated by| T
   D["Site and standards docs<br/>tooling, actions, plugin, containers"] -.->|describe| T
 ```
 
-Where mypy lives today (historical documents excluded):
+### 3.1 The Python repos in scope
+
+The gate runs the tools locked in each repo's own environment, and a repo's
+`vergil = "v2.1"` pin in `vergil.toml` floats to every new v2.1 release, so
+every Python repo on it takes the stricter gate with the next tooling
+release. Each repo's ty lock, as found at design time:
+
+| Repo | Scope | ty locked |
+| --- | --- | --- |
+| vergil-project/vergil-tooling | required | 1.3.0 |
+| vergil-project/vergil-fixture-python-app | required | 1.1.0 |
+| vergil-project/vergil-fixture-python-lib | required | 1.1.0 |
+| mnemosys-project/melete | required | 0.0.69 |
+| logical-minds-foundry/mq-gateway-replay-lab | required | 0.0.57 |
+| logical-minds-foundry/mq-resiliency-lab-for-linux | required | 0.0.44 |
+| logical-minds-foundry/mq-resiliency-observability | required | 0.0.59 |
+| mq-rest-admin-project/mq-rest-admin-python | best effort | 0.0.19 |
+
+- **Required:** every Python repo in vergil-project, mnemosys-project and
+  logical-minds-foundry. The plan confirms the list against each org, in case
+  a repo was missed here.
+- **Best effort:** mq-rest-admin-python. Its project is stale. The epic tries
+  to bring it onto the new gate; if that runs into trouble, the remaining
+  work is left as a task under that repo's ad-hoc epic, and the epic does not
+  wait for it.
+- **Out of scope:** diogenes-project/diogenes, which is inactive and still on
+  Vergil v2.0; it gets an ad-hoc task for if and when it is revived. Every
+  repo under `wphillipmoore/` is out of scope.
+
+### 3.2 Where mypy lives in Vergil
+
+Historical documents excluded:
 
 - **vergil-tooling.** `lib/languages.py` runs
   `mypy src/ --junit-xml quality-mypy.xml` and `ty check src tests` in the
@@ -85,10 +135,9 @@ Where mypy lives today (historical documents excluded):
   and `docs/repository-standards.md` name it.
 - **vergil-containers.** `docs/repository-standards.md` and its site copy
   name it.
-- **Python fixtures** (`vergil-fixture-python-app`, `vergil-fixture-python-lib`).
-  Each has mypy in its dev dependency group, a `[tool.mypy]` block with
-  `strict = true`, `.mypy_cache/` in its `.gitignore`, mypy in its lockfile,
-  and mypy named in its site index.
+- **Every Python repo of §3.1** has mypy in its dev dependency group, a
+  `[tool.mypy]` block, `.mypy_cache/` in its `.gitignore` and mypy in its
+  lockfile; the fixtures also name mypy in their site index.
 
 Python has no central configuration today: each repo's `pyproject.toml`
 carries its own ruff and mypy settings, while Rust and TypeScript use config
@@ -99,13 +148,13 @@ files that Vergil ships and passes to the tools.
 Where should the strictness that replaces strict mypy live?
 
 - **A. In the gate (chosen).** `vrg-validate` passes the strict options
-  itself: ty runs with warnings as errors, and ruff's annotation rules run
-  over `src/`. Every Python repo gets the same bar and none can lower it. The
-  rule set lives in tooling code.
-- **B. In each repo's `pyproject.toml`, as today.** Add `ANN` to ruff's
-  `select` and a `[tool.ty]` block in each repo, and write the required
-  settings into the Python standard. Smallest change, but unenforced: a repo
-  can drop the rules and still pass, the same gap `strict = true` has today.
+  itself: ty at its strictest, and ruff's annotation-presence rules over
+  `src/`. Every Python repo gets the same bar by default. The rule set lives
+  in tooling code.
+- **B. In each repo's `pyproject.toml`, as today.** Add the rules to each
+  repo's ruff and ty configuration, and write the required settings into the
+  Python standard. Smallest change, but the bar is a convention: a repo that
+  never adds the rules still passes.
 - **C. Centrally shipped Python config files**, as for Rust and TypeScript.
   Dropped: ruff's `--config` replaces a repo's own configuration rather than
   extending it, which would discard each repo's per-file ignores and calls
@@ -118,20 +167,30 @@ rather than a convention.
 
 ### 5.1 The Python gate
 
-- **TYPECHECK** runs one command, `ty check` over `src` and `tests` with
-  warnings treated as errors (ty's `--error-on-warning` or its equivalent in
-  the locked ty version). mypy's command is removed.
-- **LINT** adds ruff's annotation rules (`ANN`) for `src/` only, matching
-  mypy's current `src/` scope, so tests do not newly need annotations. The
-  preferred form keeps a single ruff run, so the lint evidence stays the one
-  `quality-ruff.json`: the gate extends the selection with `ANN` and exempts
-  the tests from it through ruff's command-line options. If ruff's options
-  cannot express that without overriding a repo's own per-file ignores, the
-  gate runs a second ruff pass scoped to `src/` with only `ANN` selected, and
-  that pass gets its own evidence file under the evidence contract
-  (§5.2).
-- Both options are applied by the gate, after the repo's own configuration,
-  so a repo cannot switch them off.
+- **TYPECHECK** runs one command, `ty check` over `src` and `tests`, at ty's
+  strictest: warnings are errors (ty's `--error-on-warning` or its
+  equivalent), and every ty rule that is off or below warning by default and
+  reasonable to enforce is raised to an error by the gate (ty's
+  `--error <rule>` or its equivalent). The plan lists the rules, from the
+  documentation of the minimum ty version, and names any it leaves off with
+  the reason. mypy's command is removed.
+- **Minimum ty version.** The gate requires the repo's ty to be at or above a
+  minimum version, set in tooling code at the 1.x release this epic is
+  verified against, and fails with a message naming both versions when it is
+  older. The TYPECHECK transcript already runs `ty --version`. The repos keep
+  managing ty in their own `pyproject.toml`, and the ordinary dependency
+  updates keep moving it forward; a repo may pin a version, at or above the
+  minimum, when a newer ty cannot be adopted yet.
+- **LINT** adds ruff's annotation-presence rules for `src/` only: ANN001,
+  ANN002, ANN003, ANN201, ANN202, ANN204, ANN205 and ANN206 (and ANN401 is
+  not among them). The `src/` scope matches mypy's, so tests do not newly
+  need annotations. The preferred form keeps a single ruff run, so the lint
+  evidence stays the one `quality-ruff.json`: the gate extends the selection
+  with these rules and exempts the tests from them through ruff's
+  command-line options. If ruff's options cannot express that without
+  overriding a repo's own per-file ignores, the gate runs a second ruff pass
+  scoped to `src/` with only these rules selected, and that pass gets its own
+  evidence file (§5.2).
 
 ### 5.2 The evidence contract
 
@@ -139,12 +198,19 @@ rather than a convention.
   `TOOL_EVIDENCE`. The TYPECHECK evidence is `quality-ty.log` from `ty`.
 - vergil-actions' `reports.sh` drops `quality-mypy.xml` and `mypy` from its
   `python/typecheck` entries, its header table and its tests.
-- If §5.1 needs a second ruff pass, its report file joins the `python/lint`
-  entry on both sides, under the same contract.
-- **Release order:** vergil-actions releases its contract change before
-  vergil-tooling releases the gate change, because `reports.sh` fails on a
-  listed report that is missing. The epic plans this as a coordinated
-  release with that order.
+- `reports.sh` fails on a listed report that is missing, so removing a report
+  and adding one need opposite orders: actions stops listing a report before
+  tooling stops writing it, and tooling starts writing a report before
+  actions lists it.
+- **With a single ruff run** (the preferred form), only the mypy report is
+  removed: vergil-actions releases its contract change before vergil-tooling
+  releases the gate change.
+- **With a second ruff pass,** its report also joins the `python/lint` entry
+  on both sides, in this order: vergil-tooling releases the gate change,
+  writing the new lint report and the mypy report; vergil-actions then
+  releases, dropping the mypy report and adding the new one; vergil-tooling
+  then releases again, no longer writing the mypy report.
+- The epic plans the order that applies as a coordinated release.
 
 ### 5.3 Everything else that names mypy
 
@@ -153,36 +219,66 @@ rather than a convention.
   lines; the `vrg_validate.py` comment; and the tests and fixtures that
   assert the mypy command or report.
 - vergil-claude-plugin's host-container-tools list.
-- Both Python fixtures: dev dependencies, `[tool.mypy]`, `.gitignore`,
-  lockfile and site index.
+- Every Python repo of §3.1: dev dependencies, `[tool.mypy]`, `.gitignore`
+  and lockfile, and the fixtures' site index; and its locked ty raised to the
+  minimum version (§5.1) or later.
 - The live site and standards docs in vergil-tooling, vergil-actions,
   vergil-claude-plugin and vergil-containers. The Python `type-hints.md`
-  standard states what the gate now enforces (ty with warnings as errors,
-  annotations required in `src/`). `ty-migration-plan.md` is marked complete
-  and closed out rather than kept as an open plan.
+  standard states what the gate now enforces (ty at its strictest, with the
+  rules it raises; annotations required in `src/`; the minimum ty version).
+  `ty-migration-plan.md` is marked complete and closed out rather than kept
+  as an open plan.
 
 ### 5.4 Fail forward
 
-Turning on the stricter rules will expose violations in vergil-tooling and
-the fixtures that mypy did not report, or that ty reported only as warnings.
-Each one is fixed within this epic, before the gate change merges in its
-repo. None is deferred, suppressed or exempted to get the gate green.
+Turning on the stricter rules will expose violations that mypy did not
+report, or that ty reported only as warnings or not at all. In every required
+repo of §3.1, each one is fixed within this epic, and none is deferred. A
+violation is fixed in the code, not suppressed; a suppression is used only for
+a genuine false positive of the tool, on the one line, with its reason. In
+the best-effort repo, work that runs into trouble moves to that repo's ad-hoc
+epic (§3.1).
+
+### 5.5 Suppressions are exceptions
+
+The gate turns the rules on, but a repo can still lower them: ruff per-file
+ignores or `noqa` comments, ty's `[tool.ty.rules]` and source exclusions, and
+per-line suppressions. Each of these is an exception to the gate's rules.
+Managing exceptions, with a human approving each new one, is planned separate
+work, and this epic does not build a check for them. Until that work lands,
+the risk that an agent lowers a rule through configuration is accepted, and
+review is what catches it.
 
 ## 6. Constraints
 
-- The gate change and the fixes it needs land together in each repo, so no
-  repo's `develop` is ever red under its own gate.
-- No silent loosening at any step: a repo moves from strict mypy plus ty to
-  the strict ty and `ANN` gate in one change, never through a state with
-  neither.
-- External Python repos that use Vergil get the stricter gate when they take
-  the vergil-tooling release; that is the intended outcome.
+- No required repo's `develop` is ever red under its own gate. Because the
+  `v2.1` pin floats, each required repo's violations are fixed, and its ty
+  raised to the minimum, before the tooling release that turns on the
+  stricter gate.
+- A repo removes mypy from its own dependencies and configuration only once
+  the tooling release that stops running mypy is out, since the gate before
+  it still runs mypy from the repo's environment.
+- No silent loosening at any step: the gate moves from strict mypy plus ty to
+  strict ty plus the annotation rules in one release, never through a state
+  with neither.
+- Python repos outside §3.1 that use Vergil get the stricter gate when they
+  take the vergil-tooling release; that is accepted.
 
 ## 7. Left to the plan
 
-- The exact ty and ruff command-line options, checked against the locked
-  versions (§5.1), and so whether lint needs a second pass.
-- How the work splits into tasks and PRs, and the coordinated release task's
-  shape.
+- The exact ty and ruff command-line options, checked against the minimum ty
+  version and the locked ruff versions (§5.1), and so whether lint needs a
+  second pass and which release order applies (§5.2).
+- The ty rules the gate raises to errors, and any it leaves off with the
+  reason.
+- A mapping of each check strict mypy enables (for example
+  `disallow_untyped_defs`, `disallow_any_generics`, `warn_unused_ignores`,
+  `disallow_untyped_calls`) to the ty or ruff rule the gate enforces in its
+  place, or to an accepted gap where neither tool supports it.
+- The minimum ty version.
+- How each repo's violations are found and fixed ahead of the tooling
+  release, using the new gate's commands before they ship.
+- How the work splits into tasks and PRs, the proxy epics for the tasks in
+  other orgs, and the coordinated release task's shape.
 - The size of the fail-forward fixes in each repo, found by running the
-  stricter gate.
+  stricter checks.
