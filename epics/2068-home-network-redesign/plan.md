@@ -17,7 +17,10 @@ by a full rebuild, and two general improvements to the fleet's operational
 skills that let this and later hands-on epics run through the epic cycle.
 
 **Architecture:** three fleet skill changes in `vergil-claude-plugin`
-(tasks 1, 2a and 2b, one batch) are released and loaded first (R1). Every
+(tasks 1, 2a and 2b, one batch) are released and loaded first (R1). A
+tooling change the tasks' bodies need,
+`vergil-project/vergil-tooling#5773`, is released before the tasks are
+filed. Every
 network phase is then an operational task in `vergil-project/.github`: a
 deployment task per phase, and a validation task at each real gate. Public
 text stays general; procedures, evidence and decisions live in the local
@@ -52,16 +55,20 @@ operational task kinds; the local repo (plain files, committed with raw
   dispatches it unattended.
 - **Live-window connectivity** (§7.3): every task that changes the live
   network, or moves the workstation's wired connection, opens with block
-  LW (below). A failure stops the task before its first change.
-- **Path binding** (§7.3): with the default route on the hotspot, every
+  LW (below), and runs it again at the start of every session that resumes
+  the task. A failure stops the task before its first change.
+- **Path binding** (§7.3): with the system's primary default route on the
+  hotspot, every
   speed test and every internet-reach check names the interface it is
   bound to (the wired interface, by interface or source address) in its
   `Host check:`, so it measures the network under test and never the
-  hotspot. A check from the guest wireless network runs on a second
+  hotspot. The wired interface keeps the default route scoped to it,
+  which binding needs; only the primary (unscoped) default route must use
+  the hotspot. A check from the guest wireless network runs on a second
   device (a phone joined to it), as an `Owner:` step whose result the
   owner reports, never by moving the workstation's Wi-Fi.
 - **Rollback time limit** (§5): each owner step's rollback restores the
-  previous working state within 15 minutes; a whole task's `Backout:`
+  previous working state within 15 minutes; a whole task's `## Backout`
   restores the internet link within 30 minutes, never by contacting the
   provider. Two exceptions: the rebuild (W1), with its own limit and F1's
   fallback as its backout; and the provider's own service change in U1,
@@ -74,7 +81,12 @@ operational task kinds; the local repo (plain files, committed with raw
   workstation (outside the projects tree, and not mounted into agent VMs).
   Every check that needs them is a `Host check:` (task 2a): the owner runs
   the command in a host shell and pastes back the output, which the agent
-  judges. No credential is ever written to the local repo or to any issue.
+  judges. Each such command reads its credential from its file under
+  `~/.config/home-network/` inside the command, never on the command line,
+  and never prints it (no verbose or debug output, and no session token
+  in the output); the agent redacts anything credential-shaped in the
+  pasted output before writing it as evidence (task 2a). No credential is
+  ever written to the local repo or to any issue.
 - **Named blocks.** The plan writes two repeated steps once, below, and
   each task names them. `file-tasks` writes each block out in full in
   every body that names it, so each body is self-contained.
@@ -82,8 +94,9 @@ operational task kinds; the local repo (plain files, committed with raw
 
     ```text
     Owner: join the workstation's Wi-Fi to the phone hotspot.
-      Host check: the default route uses the hotspot interface, and the
-        wired interface carries no default route.
+      Host check: `route -n get default` names the hotspot interface (the
+        system's primary default route uses the hotspot; a default route
+        scoped to the wired interface is allowed).
       Rollback: none (no network change).
     ```
 
@@ -96,8 +109,20 @@ operational task kinds; the local repo (plain files, committed with raw
 
 - **Fix tasks** (§7.3, §7.4): a failed operational task is not retried
   without the owner's ruling; the owner rules resume or fail (task 2a),
-  and a failed task's fix is a new deployment task, titled and
-  written in general terms.
+  and a failed task's fix is a new live-change deployment task (the marker,
+  the step form and its own `## Backout`), titled and written in general
+  terms.
+- **Security-class failures** (task 2a): a failed check that is
+  security-class (an isolation probe that answers where it should be
+  blocked, say) keeps the lifecycle's security screening. Because this
+  epic records no advisories, its details go to the private location the
+  owner keeps this epic's security records in, outside the local repo and
+  every agent VM mount and never named in public text; the public fix task
+  says only "security-class failure".
+- **Backout and time limit sections.** The `Backout:` and `Time limit:`
+  entries in the tasks below are filed as the `## Backout` and
+  `## Time limit` sections that `vergil-project/vergil-tooling#5773` adds
+  to `vrg-issue-create`.
 
 ## Review focus
 
@@ -154,7 +179,7 @@ covers on its own:
 | 1 | Operational skills: commit scope for a local repository | vergil-claude-plugin | code | G1 | - |
 | 2a | Operational skills: the live-change mode in `issue-deploy` and `issue-validate` | vergil-claude-plugin | code | G1 | 1 |
 | 2b | Operational skills: planning and dispatching live-change tasks | vergil-claude-plugin | code | G1 | 2a |
-| R1 | Gate: the skill changes and the hook guard are released and loaded | .github | deployment | - | 1, 2a, 2b, vergil-project/vergil-tooling#5757 |
+| R1 | Gate: the skill and tooling changes and the hook guard are released and loaded | .github | deployment | - | 1, 2a, 2b, vergil-project/vergil-tooling#5757, vergil-project/vergil-tooling#5773 |
 | L1 | Turn the local plan's checklists into procedure | .github | deployment | - | R1 |
 | S1 | On-site survey | .github | deployment | - | R1 |
 | B1 | Bench build | .github | deployment | - | S1 |
@@ -180,12 +205,20 @@ covers on its own:
 operational skill files in `vergil-claude-plugin`, and 2a and 2b together
 make one mode, so they ship as one batch PR and one plugin release.
 
-**Cross-repo dependency.** R1 is blocked by
+**Cross-repo dependencies.** R1 is blocked by
 `vergil-project/vergil-tooling#5757`, epic 1996's hook guard task (closed;
-its change is not yet in a release).
+released), and by `vergil-project/vergil-tooling#5773`, which adds the
+`## Backout` and `## Time limit` sections to `vrg-issue-create`.
+
+**A precondition of filing.** `vergil-project/vergil-tooling#5773` is not a
+task of this epic: it is a standalone task in `vergil-tooling`'s ad-hoc
+epic, because this plan's own tasks cannot be filed until it is released.
+`file-tasks` runs only once its release is installed
+(`vrg-release-record check vergil-project/vergil-tooling#5773` exits 0);
+R1 checks it again.
 
 **No coordinated release task.** The plugin and tooling releases need not
-ship together: R1 gates on both, in either order.
+ship together: R1 gates on each, in either order.
 
 **No security advisories** (§7.1). By the owner's decision, review security
 findings are recorded privately outside GitHub.
@@ -198,13 +231,22 @@ through `intake-capture` when they choose.
 
 ## Reset points
 
-1. **R1: the releases.** Once G1 has merged, the owner cuts the plugin
-   release and, if no release yet contains `vergil-tooling#5757`, the
-   tooling release, then reloads the plugin in the session:
+**Before filing: the tooling release.** This stop comes in the planning
+run, before any task exists. Once `vergil-project/vergil-tooling#5773` has
+merged, the owner cuts the tooling release and installs it; `file-tasks`
+waits for it:
+
+```bash
+cd ~/dev/projects/vergil-project/vergil-tooling && vrg-release
+```
+
+The reset points of the epic's run:
+
+1. **R1: the plugin release.** Once G1 has merged, the owner cuts the
+   plugin release, then reloads the plugin in the session:
 
    ```bash
    cd ~/dev/projects/vergil-project/vergil-claude-plugin && vrg-release
-   cd ~/dev/projects/vergil-project/vergil-tooling && vrg-release
    ```
 
 2. **S1: the owner is home.** The survey needs the owner on site.
@@ -218,9 +260,11 @@ through `intake-capture` when they choose.
    in hand.
 7. **V5: the stability period.** At least seven days of elapsed time.
 8. **A1, V6: the secondary area.** Its delivery in hand.
-9. **F1, W1, V7: the rebuild window.** A planned date with low household
+9. **F1, W1: the rebuild window.** A planned date with low household
    impact.
-10. **X1: decommission.** The owner powers off and resets the legacy
+10. **V7: the post-rebuild stability period.** At least seven days of
+    elapsed time after W1.
+11. **X1: decommission.** The owner powers off and resets the legacy
     equipment.
 
 Every network task from S1 on is a human stop in itself (live-change mode):
@@ -279,8 +323,11 @@ the reset points above are where a long run is expected to reset.
      Owner: … / Check: … / Rollback: …   (the step repeated per item)
   ```
 
-  and a task-level `Backout:` section after the procedure: how the whole
-  task is undone, back to the working state before its first change.
+  and two task sections after `## Procedure`, which
+  `vergil-project/vergil-tooling#5773` adds to `vrg-issue-create`:
+  `## Time limit` (optional), and `## Backout`, how the whole task is
+  undone, back to the working state before its first change (required on
+  a live-change deployment task).
 
 - [ ] **Step 1:** Define the mode in the lifecycle reference: the marker,
   the step form, and that every `Owner:` step is followed by its check
@@ -289,7 +336,11 @@ the reset points above are where a long run is expected to reset.
   agent VM): the run gives the owner the command as a paste-ready block,
   the owner runs it in a host shell and pastes back the output, and the
   agent judges it against the stated expected result and writes the raw
-  output where the procedure says. A `For each` step repeats its owner
+  output where the procedure says. A host check that uses a credential
+  reads it from a file inside the command, never from the command line,
+  and never prints it (no verbose or debug output, no session token); the
+  agent redacts anything credential-shaped in the pasted output before it
+  writes the output anywhere. A `For each` step repeats its owner
   step, check and rollback once per item of the named record, each
   repetition checked before the next. In a live-change task, owner steps
   live in `## Procedure` (deployment and validation alike);
@@ -300,7 +351,7 @@ the reset points above are where a long run is expected to reset.
   the owner's attestation verbatim), and records each passing check in
   the task's result comment as it passes. On a failed check, it guides
   the owner through that step's `Rollback:`, then through the task's
-  `Backout:`, confirms the working state from before the task is back,
+  `## Backout`, confirms the working state from before the task is back,
   and stops `waiting: owner ruling`, with no outcome yet.
 - [ ] **Step 3:** The run refuses to start a task with the marker unless
   the owner is present in the session (it asks and waits; a dispatched
@@ -309,16 +360,30 @@ the reset points above are where a long run is expected to reset.
   default: no retry, ever, without the owner's ruling recorded in the
   session. On `waiting: owner ruling` (a failed check, or a time limit
   the procedure names), the owner rules **resume** or **fail**. On
-  **resume**, a later run (another date allowed) starts at the first step
-  with no recorded passing check. On **fail**, the run records
+  **resume**, a later run (another date allowed) starts again from step 1
+  when the stop ran the `## Backout`, since the backout undid every earlier
+  step; only a stop that ran no backout (the session lost, or the owner
+  pausing) resumes at the first step with no recorded passing check. Every
+  session that resumes a task first runs its connectivity checks again,
+  whatever step it resumes at. On **fail**, the run records
   `Outcome: FAILURE`, and the fix task is filed with `--kind deployment`
-  (never an implementation task), its title and body in general terms. A
-  closed live-change task is never reopened, and further work is a new
-  task.
-- [ ] **Step 5:** Each skill's description and invariant list mentions the
+  (never an implementation task), its title and body in general terms; it
+  carries the marker, uses the step form and has its own `## Backout`, so
+  it too runs only with the owner present. A closed live-change task is
+  never reopened, and further work is a new task.
+- [ ] **Step 5:** Security-class failures keep the lifecycle's security
+  screening: a failed check that is security-class is handled as a
+  security item, not written into the result comment or the fix task.
+  Where the task's epic records no advisories (its plan says so), the
+  item's details go to the private location the owner names in the
+  session, outside every tracked and local repository the task names and
+  every agent VM mount, and the public fix task says only "security-class
+  failure"; otherwise it is recorded through `vrg-security-record` as
+  today.
+- [ ] **Step 6:** Each skill's description and invariant list mentions the
   mode in one line, linking to the lifecycle reference.
-- [ ] **Step 6:** `vrg-container-run -- vrg-validate` passes.
-- [ ] **Step 7:** Commit with `vrg-commit`.
+- [ ] **Step 7:** `vrg-container-run -- vrg-validate` passes.
+- [ ] **Step 8:** Commit with `vrg-commit`.
 
 ### Task 2b: Operational skills: planning and dispatching live-change tasks
 
@@ -346,7 +411,7 @@ the reset points above are where a long run is expected to reset.
   ("runs with the owner present"), with the command the owner runs
   (`/vergil:issue-deploy <ref>` or `/vergil:issue-validate <ref>`).
 - [ ] **Step 3:** `side-paths.md`: add the marker, the step form (`Host check:`,
-  `For each`) and the `Backout:` section to the
+  `For each`) and the `## Time limit` and `## Backout` sections to the
   sections it lists, linking to 2a's definition.
 - [ ] **Step 4:** `vrg-container-run -- vrg-validate` passes.
 - [ ] **Step 5:** Commit with `vrg-commit`.
@@ -358,7 +423,7 @@ the reset points above are where a long run is expected to reset.
   (§7.2, §7.3). This task is that gate.
 - **Preconditions:** `vrg-release-record check vergil-project/vergil-claude-plugin#<1>`,
   `#<2a>` and `#<2b>` exit 0; `vrg-release-record check vergil-project/vergil-tooling#5757`
-  exits 0.
+  and `vrg-release-record check vergil-project/vergil-tooling#5773` exit 0.
 - **Procedure:** `vrg-plugin-loaded --task vergil-project/vergil-claude-plugin#<2b>`.
 - **Acceptance:** every check exits 0.
 
@@ -451,7 +516,9 @@ the reset points above are where a long run is expected to reset.
      role covering the checks, otherwise a read-write account named for
      the agent; store each credential under `~/.config/home-network/`.
      Check: the agent writes `decisions/<date>_agent-accounts.md` naming
-     each account's role (never the credential).
+     each account's role (never the credential) and, for each read-only
+     account, the one harmless setting V1's write test changes and that
+     setting's current value.
      Rollback: delete the account.
   7. Owner: export each device's configuration to
      `~/.config/home-network/exports/` on the workstation, outside the
@@ -494,9 +561,12 @@ the reset points above are where a long run is expected to reset.
   1. Host check: the router answers; every segment hands out an address
      and resolves names; every adopted device shows adopted and on its
      recorded firmware.
-  2. Host check: for each account `decisions/<date>_agent-accounts.md`
-     records as read-only, a write attempt with that account (changing
-     one harmless setting) is refused.
+  2. For each account `decisions/<date>_agent-accounts.md` records as
+     read-only:
+     Host check: a write attempt with that account, changing the harmless
+     setting the record names, is refused.
+     Rollback: if the write was accepted, the owner restores the setting
+     to the value the record gives, with the owner's admin account.
   3. Agent: `runbooks/rebuild.md` covers every device in `config/home.yml`.
   4. Block COMMIT (`evidence/V1/`).
 - **Acceptance:** every check passes; the result gives counts only (for
@@ -705,24 +775,45 @@ the reset points above are where a long run is expected to reset.
 ### Task F1: Prove the rebuild fallback (deployment, live-change)
 
 - **Intro:** `Mode: live-change`. The rebuild's precondition (§7.3): a
-  fallback to a working network, proven by switching it in.
+  fallback that carries the whole household, its internet link, its
+  Wi-Fi and its room jacks, proven by switching all of it in.
 - **Preconditions:** A1 and V6 are closed; the legacy equipment is still
   in place.
 - **Procedure:**
   1. Block LW.
   2. Agent: write `procedures/F1-offline.md`, which is also the rebuild's
-     fallback procedure.
+     fallback procedure: the gateway, the household Wi-Fi and the room
+     jacks, each with its way back.
   3. Owner: switch in the provider's equipment as a temporary gateway,
      with the hardware address the lease is bound to.
      Host check: an internet address is obtained with no provider
      contact; a speed test bound to the wired interface passes.
      Rollback: switch the new router back in.
-  4. Owner: switch the new router back in.
+  4. Owner: turn on the household Wi-Fi of the provider's router; join a
+     phone to it and open an internet site.
+     Check: Owner attests: "household Wi-Fi reaches the internet through
+     the fallback".
+     Rollback: turn that Wi-Fi off.
+  5. For each room jack in `survey/on-site-survey.md`:
+     Owner: move it from the core switch to the legacy switching.
+     Host check: the jack's device has an address and reaches the
+     internet.
+     Rollback: move that jack back to the core switch.
+  6. For each room jack moved in step 5:
+     Owner: move it back to the core switch.
+     Host check: the jack's device has an address on its recorded segment.
+     Rollback: none (step 5's state is a working fallback).
+  7. Owner: turn off the provider's router's household Wi-Fi and switch
+     the new router back in.
      Host check: V3's speed test passes again.
      Rollback: none.
-  5. Block COMMIT (`procedures/F1-offline.md`, `evidence/F1/`).
-- **Backout:** switch the new router back in, within 30 minutes.
-- **Acceptance:** both switches passed within 30 minutes each.
+  8. Block COMMIT (`procedures/F1-offline.md`, `evidence/F1/`).
+- **Backout:** the new network back in, in the reverse order of the steps
+  done (jacks to the core switch, the provider's Wi-Fi off, the new router
+  in), within 30 minutes.
+- **Acceptance:** the whole fallback (gateway, household Wi-Fi and every
+  room jack) was switched in, and the new network switched back, within
+  30 minutes each.
 
 ### Task W1: Reproducibility rebuild (deployment, live-change)
 
@@ -747,23 +838,46 @@ the reset points above are where a long run is expected to reset.
   4. Block COMMIT (`evidence/W1/gaps.md`, `runbooks/rebuild.md`).
 - **Time limit:** four hours from step 2. At the limit, the run stops as
   for a failed check: the backout, then `waiting: owner ruling`; the
-  owner rules **resume** (on another date, from the first step with no
-  recorded passing check) or **fail** (task 2a, step 4).
-- **Backout:** F1's fallback procedure; the legacy equipment carries the
-  household until the rebuild resumes.
+  owner rules **resume** (on another date, from step 1, since the backout
+  ran) or **fail** (task 2a, step 4).
+- **Backout:** F1's whole fallback procedure: the provider's equipment as
+  gateway, its household Wi-Fi on, and every room jack on the legacy
+  switching, which carry the household until the rebuild resumes.
 - **Acceptance:** the rebuild finished within the time limit.
 
 ### Task V7: Validate the rebuild (validation, live-change)
 
 - **Intro:** `Mode: live-change`. The rebuild proves the documentation
   complete (§4, §7.3).
-- **Preconditions:** W1 is closed.
+- **Preconditions:** W1 is closed; at least seven days have passed since
+  W1 closed.
 - **Procedure:**
-  1. Agent: rerun V3's procedure and V5's record read (from W1 on).
-  2. Agent: `evidence/W1/gaps.md` lists no gap.
-  3. Block COMMIT (`evidence/V7/`).
-- **Acceptance:** V3's acceptance holds again and there were no gaps. A
-  gap is a FAILURE: its fix is a runbook update and a new rebuild task.
+  1. Block LW.
+  2. Host check: a speed test bound to the wired interface, from the
+     trusted segment; raw output in `evidence/V7/`.
+  3. For each less-trusted segment in `decisions/<date>_segmentation.md`:
+     Owner: move the workstation's wired connection into it.
+     Host check: that segment's isolation probes, both directions, and its
+     internet reach, each bound to the wired interface and compared with
+     its expected result; raw output in `evidence/V7/`.
+     Rollback: move the wired connection back.
+  4. Owner: join a phone to the guest wireless network; open an internet
+     site, then the internal addresses the segmentation record lists for
+     the guest probe.
+     Check: Owner attests: "guest: internet reached; no internal address
+     answered".
+     Rollback: none.
+  5. Host check: a read of the router's and the controller's uptime, WAN
+     event log and reboot history since W1 closed; raw output in
+     `evidence/V7/`.
+  6. Agent: `evidence/W1/gaps.md` lists no gap.
+  7. Block COMMIT (`evidence/V7/`).
+- **Backout:** move the wired connection back to the trusted segment.
+- **Acceptance:** the speed meets U1's figure; every probe matches its
+  expected result; guest is internet-only; no unplanned reboot of either
+  device and no WAN loss longer than 5 minutes since W1; and there were no
+  gaps. A gap is a FAILURE: its fix is a runbook update and a new rebuild
+  task.
 
 ### Task X1: Decommission and as-built documentation (deployment, live-change)
 

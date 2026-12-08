@@ -307,11 +307,14 @@ where the change alters a task or a gate.
 
 Two changes to the operational skills in
 `vergil-project/vergil-claude-plugin` (`issue-deploy`, `issue-validate`
-and the shared operational task lifecycle reference). Each is an ordinary
-task, closed by a pull request in `vergil-claude-plugin`, filed under this
-epic. Both are general: operational tasks cover any operational change to
-an environment, and the fleet will run more hands-on work of this kind,
-such as setting up new workstations and rebooting servers, so neither is
+and the shared operational task lifecycle reference), and the tooling
+support the second needs in `vergil-project/vergil-tooling`. The two skill
+changes are ordinary tasks of this epic, closed by a pull request in
+`vergil-claude-plugin`. The tooling change is a standalone task in
+`vergil-tooling`, released before this epic's tasks are filed, since their
+bodies use it. All are general: operational tasks cover any operational change
+to an environment, and the fleet will run more hands-on work of this kind,
+such as setting up new workstations and rebooting servers, so none is
 written for this epic alone.
 
 - **Commit scope.** The skills say that an operational task makes no
@@ -339,6 +342,11 @@ written for this epic alone.
   - its fix is a new operational task, written in the same general terms
     as the evidence, never an implementation task and never the failed
     task reopened.
+- **Backout and time limit as task sections.** A live-change task's
+  whole-task backout and its time limit are proper sections of an
+  operational task's body, which `vrg-issue-create` accepts and checks like
+  its other sections, so the live-change mode has a defined body shape
+  rather than a convention inside the procedure.
 
 ### 7.5 The television service
 
