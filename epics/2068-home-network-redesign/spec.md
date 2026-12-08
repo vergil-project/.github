@@ -94,9 +94,11 @@ physical work starts, and then tracks the execution itself.
   equipment. The agent guides each step, records progress and keeps the
   documentation current.
 - **The household stays online.** Each change is made one at a time, is
-  verified, and has a rollback path to the previous working state. Every
+  verified, and has a rollback path to the previous working state. Each
+  task that changes the live network has a time limit on its window: at
+  the limit the change stops and is backed out. Every
   operational rollback and recovery path brings the internet link back
-  within its task's time limit without contacting the provider (for
+  within a recovery target the plan sets, without contacting the provider (for
   example by reusing the hardware address the provider's lease is bound
   to), and is tested that way. The reproducibility rebuild is the one
   deliberate exception (§7.3). A change made on the provider's side (the
@@ -118,9 +120,10 @@ physical work starts, and then tracks the execution itself.
   router and the controller each have a dedicated account for the
   agent's checks. Where the device offers a simple read-only role that
   covers those checks, the account has it; where it does not, the account
-  is read-write, is named as such in the plan, and is removed at the end
-  of the epic, with its removal checked. The plan records which applies
-  to each device. The credentials are kept outside the local repo and the
+  is read-write and is removed at the end of the epic, with its removal
+  checked. Which applies to each device is decided during the bench build
+  and recorded in a decision record in the local repo; the public plan
+  states only this rule. The credentials are kept outside the local repo and the
   projects tree, and reach the agent's session only as the plan
   specifies.
 
@@ -243,8 +246,8 @@ where the change alters a task or a gate.
   a separate uplink (a phone hotspot over Wi-Fi), so the agent's session
   keeps its model and GitHub access and guides each step and rollback
   live. The workstation's wired connection joins the network under test
-  and never carries the default route; the procedure checks that before
-  its first step.
+  and never carries the primary (unscoped) default route; the procedure
+  checks that before its first step.
 - **The wired connection is the vantage point.** A check that must run
   from a given segment runs with the workstation's wired connection moved
   into that segment. A check that still cannot run from inside the agent's
@@ -307,9 +310,12 @@ where the change alters a task or a gate.
 
 Two changes to the operational skills in
 `vergil-project/vergil-claude-plugin` (`issue-deploy`, `issue-validate`
-and the shared operational task lifecycle reference), and the tooling
-support the second needs in `vergil-project/vergil-tooling`. The two skill
-changes are ordinary tasks of this epic, closed by a pull request in
+and the shared operational task lifecycle reference), the planning and
+dispatch support the second needs in the same plugin (`epic-create`'s
+operational task reference, `epic-implement` and `issue-implement`'s
+side-paths reference), and the tooling support the second needs in
+`vergil-project/vergil-tooling`. The skill changes are ordinary tasks of
+this epic, three tasks shipped as one batch pull request in
 `vergil-claude-plugin`. The tooling change is a standalone task in
 `vergil-tooling`, released before this epic's tasks are filed, since their
 bodies use it. All are general: operational tasks cover any operational change
@@ -342,6 +348,12 @@ written for this epic alone.
   - its fix is a new operational task, written in the same general terms
     as the evidence, never an implementation task and never the failed
     task reopened.
+- **Planning and dispatching live-change tasks.** `epic-create`'s
+  operational task reference says when a plan marks a task live-change and
+  how its body is written; `epic-implement` never dispatches a marked task
+  to an unattended runner, and lists it as a stop for the owner instead;
+  and `issue-implement`'s side-paths reference lists the mode's marker,
+  step form and sections among the operational task body's parts.
 - **Backout and time limit as task sections.** A live-change task's
   whole-task backout and its time limit are proper sections of an
   operational task's body, which `vrg-issue-create` accepts and checks like
