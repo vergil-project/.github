@@ -99,7 +99,11 @@ physical work starts, and then tracks the execution itself.
   within its task's time limit without contacting the provider (for
   example by reusing the hardware address the provider's lease is bound
   to), and is tested that way. The reproducibility rebuild is the one
-  deliberate exception (§7.3). This rule covers recovery paths only: a
+  deliberate exception (§7.3). A change made on the provider's side (the
+  internet service upgrade) is outside this rule, since only the provider
+  can undo it: it is scheduled at a low-impact time, and the on-site
+  equipment is left unchanged so it is not part of the problem. This rule
+  covers recovery paths only: a
   design alternative (§7.5) is a different design, chosen by the owner.
 - **The television service keeps full function.** The household keeps a
   television service whose set-top boxes take live channels from the

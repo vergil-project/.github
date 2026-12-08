@@ -45,31 +45,58 @@ operational task kinds; the local repo (plain files, committed with raw
 - **Commits to the local repo** (§7.2): only after R1 is closed, by the
   agent with raw `git -C <local repo>`, one commit per task step that
   writes files, message `<task-id>: <what changed>`. A task never commits
-  anywhere else.
+  anywhere else. Each task writes it as block COMMIT (below).
 - **Live-change mode** (§7.4): every network task from S1 on carries the
   line `Mode: live-change` in its `## Intro` and the step form task 2a
   defines. It runs with the owner present; `epic-implement` never
   dispatches it unattended.
 - **Live-window connectivity** (§7.3): every task that changes the live
-  network opens with the same two steps: (1) the owner joins the
-  workstation's Wi-Fi to the phone hotspot; (2) a host-session check that
-  the workstation's default route uses the hotspot interface and that the
-  wired interface carries no default route. A failure stops the task
-  before its first change.
+  network, or moves the workstation's wired connection, opens with block
+  LW (below). A failure stops the task before its first change.
+- **Path binding** (§7.3): with the default route on the hotspot, every
+  speed test and every internet-reach check names the interface it is
+  bound to (the wired interface, by interface or source address) in its
+  `Host check:`, so it measures the network under test and never the
+  hotspot. A check from the guest wireless network runs on a second
+  device (a phone joined to it), as an `Owner:` step whose result the
+  owner reports, never by moving the workstation's Wi-Fi.
 - **Rollback time limit** (§5): each owner step's rollback restores the
-  previous working state within 15 minutes; a whole task's backout
+  previous working state within 15 minutes; a whole task's `Backout:`
   restores the internet link within 30 minutes, never by contacting the
-  provider. The rebuild (W1) is the one exception, with its own limit.
+  provider. Two exceptions: the rebuild (W1), with its own limit and F1's
+  fallback as its backout; and the provider's own service change in U1,
+  which only the provider can undo, scheduled at a low-impact time.
 - **Offline procedure** (§7.3): every task that changes the live network
   has `procedures/<task-id>-offline.md`, written before the task's first
-  live step, which the owner can follow alone, rollback included.
+  live step, which the owner can follow alone, rollback and backout
+  included.
 - **Agent credentials** (§5): kept under `~/.config/home-network/` on the
   workstation (outside the projects tree, and not mounted into agent VMs).
-  Every check that needs them runs from a host session, named in the task
-  as "host-session check". No credential is ever written to the local repo
-  or to any issue.
+  Every check that needs them is a `Host check:` (task 2a): the owner runs
+  the command in a host shell and pastes back the output, which the agent
+  judges. No credential is ever written to the local repo or to any issue.
+- **Named blocks.** The plan writes two repeated steps once, below, and
+  each task names them. `file-tasks` writes each block out in full in
+  every body that names it, so each body is self-contained.
+  - **Block LW** (live-window connectivity):
+
+    ```text
+    Owner: join the workstation's Wi-Fi to the phone hotspot.
+      Host check: the default route uses the hotspot interface, and the
+        wired interface carries no default route.
+      Rollback: none (no network change).
+    ```
+
+  - **Block COMMIT** (`<files>`, `<what changed>` filled per task):
+
+    ```text
+    Agent: git -C /Users/pmoore/dev/projects/wphillipmoore/home-network add <files>
+      && git -C /Users/pmoore/dev/projects/wphillipmoore/home-network commit -m "<task-id>: <what changed>"
+    ```
+
 - **Fix tasks** (§7.3, §7.4): a failed operational task is not retried
-  without the owner's ruling; its fix is a new deployment task, titled and
+  without the owner's ruling; the owner rules resume or fail (task 2a),
+  and a failed task's fix is a new deployment task, titled and
   written in general terms.
 
 ## Review focus
@@ -134,7 +161,7 @@ covers on its own:
 | B2 | Router records for the stability gate | .github | deployment | - | B1 |
 | V1 | Validate the bench build | .github | validation | - | B1, B2 |
 | U1 | Internet service upgrade | .github | deployment | - | V1 |
-| T1 | Television live test | .github | deployment | - | S1, V1 |
+| T1 | Television live test | .github | deployment | - | S1, V1, U1 |
 | V2 | Validate the television test and record the decision | .github | validation | - | T1 |
 | C1 | Core cutover | .github | deployment | - | V1, U1, V2 |
 | V3 | Validate the cutover | .github | validation | - | C1 |
@@ -244,30 +271,50 @@ the reset points above are where a long run is expected to reset.
 
   ```text
   1. Agent: <what the agent runs>
-  2. Owner: <the physical or manual action>
-     Check: <the agent's check> | Owner attests: <fixed text>
+  2. Host check: <what is checked, the command and the expected result>
+  3. Owner: <the physical or manual action>
+     Check: <the agent's check> | Host check: <…> | Owner attests: <fixed text>
      Rollback: <how the action is undone>
+  4. For each <item> in <local record>:
+     Owner: … / Check: … / Rollback: …   (the step repeated per item)
   ```
 
+  and a task-level `Backout:` section after the procedure: how the whole
+  task is undone, back to the working state before its first change.
+
 - [ ] **Step 1:** Define the mode in the lifecycle reference: the marker,
-  the step form, and that every `Owner:` step is followed by its `Check:`
-  and its `Rollback:`. In a live-change task, owner steps live in
-  `## Procedure` (deployment and validation alike); `## Human-run steps`
-  is not used.
+  the step form, and that every `Owner:` step is followed by its check
+  and its `Rollback:`. A `Host check:` is a check that needs the owner's
+  host (credentials or the host's own network link, never mounted into an
+  agent VM): the run gives the owner the command as a paste-ready block,
+  the owner runs it in a host shell and pastes back the output, and the
+  agent judges it against the stated expected result and writes the raw
+  output where the procedure says. A `For each` step repeats its owner
+  step, check and rollback once per item of the named record, each
+  repetition checked before the next. In a live-change task, owner steps
+  live in `## Procedure` (deployment and validation alike);
+  `## Human-run steps` is not used.
 - [ ] **Step 2:** The run, for a task with the marker: works the
   procedure strictly in order; at each `Owner:` step, hands the action to
-  the owner and waits for their report; then runs the `Check:` (or records
-  the owner's attestation verbatim); on a failed check, guides the owner
-  through that step's `Rollback:`, confirms the previous check passes
-  again, and records `Outcome: FAILURE`.
+  the owner and waits for their report; then runs the check (or records
+  the owner's attestation verbatim), and records each passing check in
+  the task's result comment as it passes. On a failed check, it guides
+  the owner through that step's `Rollback:`, then through the task's
+  `Backout:`, confirms the working state from before the task is back,
+  and stops `waiting: owner ruling`, with no outcome yet.
 - [ ] **Step 3:** The run refuses to start a task with the marker unless
   the owner is present in the session (it asks and waits; a dispatched
   run with no owner ends `waiting: owner` with no outcome).
 - [ ] **Step 4:** Failure handling for a task with the marker replaces the
   default: no retry, ever, without the owner's ruling recorded in the
-  session; the fix task is filed with `--kind deployment` (never an
-  implementation task), its title and body in general terms; a closed
-  live-change task is never reopened, and further work is a new task.
+  session. On `waiting: owner ruling` (a failed check, or a time limit
+  the procedure names), the owner rules **resume** or **fail**. On
+  **resume**, a later run (another date allowed) starts at the first step
+  with no recorded passing check. On **fail**, the run records
+  `Outcome: FAILURE`, and the fix task is filed with `--kind deployment`
+  (never an implementation task), its title and body in general terms. A
+  closed live-change task is never reopened, and further work is a new
+  task.
 - [ ] **Step 5:** Each skill's description and invariant list mentions the
   mode in one line, linking to the lifecycle reference.
 - [ ] **Step 6:** `vrg-container-run -- vrg-validate` passes.
@@ -298,7 +345,8 @@ the reset points above are where a long run is expected to reset.
   never dispatched to a task-runner; it is listed as a stop for the human
   ("runs with the owner present"), with the command the owner runs
   (`/vergil:issue-deploy <ref>` or `/vergil:issue-validate <ref>`).
-- [ ] **Step 3:** `side-paths.md`: add the marker and the step form to the
+- [ ] **Step 3:** `side-paths.md`: add the marker, the step form (`Host check:`,
+  `For each`) and the `Backout:` section to the
   sections it lists, linking to 2a's definition.
 - [ ] **Step 4:** `vrg-container-run -- vrg-validate` passes.
 - [ ] **Step 5:** Commit with `vrg-commit`.
@@ -328,7 +376,7 @@ the reset points above are where a long run is expected to reset.
      "saved configs" (now §7.3's rule, as W1 gives it) and the request to
      the provider to release the lease at the swap (now §5's hardware
      address reuse).
-  3. Agent: commit.
+  3. Block COMMIT (`plans/2027-01_implementation_plan.md`).
 - **Acceptance:** no checkbox remains in the file (`grep -c '\[[ x]\]'`
   prints 0); every phase names its task ID; the commit exists.
 
@@ -362,7 +410,7 @@ the reset points above are where a long run is expected to reset.
   6. Owner: buy the patch cables for the counted jacks.
      Check: Owner attests: "patch cables in hand".
      Rollback: none.
-  7. Agent: commit.
+  7. Block COMMIT (`survey/on-site-survey.md`, `decisions/<date>_tv-design.md`).
 - **Acceptance:** the survey record covers every item of steps 1–3; the
   television decision record names the chosen form and holds a baseline
   section; the commit exists.
@@ -381,8 +429,7 @@ the reset points above are where a long run is expected to reset.
      records the part number in `config/home.yml`.
      Rollback: replace the memory module and repeat.
   2. Owner: install the current router operating system release.
-     Check: host-session check that the router's admin interface answers
-     on the bench.
+     Host check: the router's admin interface answers on the bench.
      Rollback: reinstall.
   3. Agent: finalise `decisions/<date>_segmentation.md` from the local
      draft and the survey: each segment, its purpose, the rules between
@@ -391,14 +438,13 @@ the reset points above are where a long run is expected to reset.
      less-trusted segment expected blocked (§7.3).
   4. Owner: configure the segments, addressing, name resolution and
      firewall rules from that record, guided step by step.
-     Check: host-session check that each segment's interface is up and
-     hands out an address.
+     Host check: each segment's interface is up and hands out an address.
      Rollback: restore the previous step's state from the runbook.
   5. Owner: for each switch, access point and the controller, as each
      arrives: bring it up, adopt it, update its firmware, build the
      wireless networks mapped to segments.
-     Check: host-session check of its adoption status; the agent records
-     its firmware in `config/home.yml`.
+     Host check: its adoption status; the agent records its firmware in
+     `config/home.yml`.
      Rollback: factory-reset the device and repeat.
   6. Owner: create the agent's account on the router and on the
      controller: read-only where the device offers a simple read-only
@@ -407,12 +453,15 @@ the reset points above are where a long run is expected to reset.
      Check: the agent writes `decisions/<date>_agent-accounts.md` naming
      each account's role (never the credential).
      Rollback: delete the account.
-  7. Owner: export each device's configuration to the workstation, outside
-     the local repo (§5 secrets).
-     Check: Owner attests: "exports stored outside the repo".
+  7. Owner: export each device's configuration to
+     `~/.config/home-network/exports/` on the workstation, outside the
+     projects tree and every agent VM mount (§5 secrets).
+     Check: Owner attests: "exports stored under ~/.config/home-network/exports/".
      Rollback: none.
   8. Agent: `runbooks/rebuild.md` holds every step done above, in order,
-     with no step that depends on an export; commit.
+     with no step that depends on an export.
+  9. Block COMMIT (`config/home.yml`, `decisions/<date>_segmentation.md`,
+     `decisions/<date>_agent-accounts.md`, `runbooks/rebuild.md`).
 - **Acceptance:** each step's check passed; `config/home.yml`, the
   segmentation and agent-account records and the runbook are committed;
   the result names every device as "adopted" by count only.
@@ -424,15 +473,15 @@ the reset points above are where a long run is expected to reset.
   least seven days, or add the router's own persistent logging.
 - **Preconditions:** B1 is closed.
 - **Procedure:**
-  1. Agent: host-session check of how far back the router's uptime, WAN
-     event log and reboot history, and the controller's, are kept; write
-     the answer to `evidence/B2/retention.md`.
+  1. Host check: how far back the router's uptime, WAN event log and
+     reboot history, and the controller's, are kept; the agent writes the
+     answer to `evidence/B2/retention.md`.
   2. Owner (only if either keeps less than seven days): enable the
      router's persistent logging of those three, as the agent guides.
-     Check: host-session check that a test event is written and survives
-     a reboot.
+     Host check: a test event is written and survives a reboot.
      Rollback: disable it.
-  3. Agent: add the step to `runbooks/rebuild.md`; commit.
+  3. Agent: add the step to `runbooks/rebuild.md`.
+  4. Block COMMIT (`evidence/B2/`, `runbooks/rebuild.md`).
 - **Acceptance:** both devices' records are shown to cover at least seven
   days.
 
@@ -442,13 +491,14 @@ the reset points above are where a long run is expected to reset.
   network.
 - **Preconditions:** B1 and B2 are closed.
 - **Procedure:**
-  1. Agent: host-session checks: the router answers; every segment hands
-     out an address and resolves names; every adopted device shows
-     adopted and on its recorded firmware.
-  2. Agent: for each account `decisions/<date>_agent-accounts.md` records
-     as read-only, a host-session write attempt with that account
-     (changing one harmless setting) is refused.
+  1. Host check: the router answers; every segment hands out an address
+     and resolves names; every adopted device shows adopted and on its
+     recorded firmware.
+  2. Host check: for each account `decisions/<date>_agent-accounts.md`
+     records as read-only, a write attempt with that account (changing
+     one harmless setting) is refused.
   3. Agent: `runbooks/rebuild.md` covers every device in `config/home.yml`.
+  4. Block COMMIT (`evidence/V1/`).
 - **Acceptance:** every check passes; the result gives counts only (for
   example "segments: all addressed; devices: all adopted; read-only
   writes refused: 2 of 2").
@@ -461,20 +511,23 @@ the reset points above are where a long run is expected to reset.
   equipment.
 - **Preconditions:** V1 is closed; the owner has the quote from S1.
 - **Procedure:**
-  1. The live-window connectivity steps (Global constraints).
-  2. Owner: order the upgrade and the Ethernet handoff from the provider.
+  1. Block LW.
+  2. Owner: order the upgrade and the Ethernet handoff from the provider,
+     for a low-impact time.
      Check: Owner attests: "provider confirms upgrade and handoff date".
      Rollback: none (no on-site change).
-  3. Owner: on the date, after the provider's change, run a wired speed
-     test at the current router.
-     Check: the result is at least 80% of the new tier; raw output in
-     `evidence/U1/`.
+  3. Agent: write `procedures/U1-offline.md` (the power-cycle recovery,
+     and when to call the provider).
+  4. Owner: on the date, after the provider's change, connect the
+     workstation's wired connection at the current router.
+     Host check: a speed test bound to the wired interface is at least
+     80% of the new tier; raw output in `evidence/U1/`.
      Rollback: if the link is down, the current router is unchanged, so
      power-cycle the provider's terminal and the router. If that does not
-     restore it, recovery needs the provider: this is the one step whose
-     change is the provider's own, so the owner schedules it at a
-     low-impact time and the offline procedure says so.
-  4. Agent: commit.
+     restore it, recovery needs the provider: the provider's own change is
+     the stated exception to the rollback rule (Global constraints).
+  5. Block COMMIT (`procedures/U1-offline.md`, `evidence/U1/`).
+- **Backout:** step 4's rollback; nothing on site has changed.
 - **Acceptance:** the speed check passed and the Ethernet handoff is
   confirmed enabled.
 
@@ -483,27 +536,29 @@ the reset points above are where a long run is expected to reset.
 - **Intro:** `Mode: live-change`. For one evening, put the bench-built
   router in front of the provider's router in the form S1 chose (§7.5),
   observe every set, then back out.
-- **Preconditions:** S1 and V1 are closed; a planned date with every set
-  available, recorded in a comment.
+- **Preconditions:** S1, V1 and U1 are closed (the Ethernet handoff is
+  enabled); a planned date with every set available, recorded in a
+  comment.
 - **Procedure:**
-  1. The live-window connectivity steps.
+  1. Block LW.
   2. Agent: write `procedures/T1-offline.md` (the setup, the observation
      list, the backout).
   3. Owner: re-cable so the new router sits between the provider's
      terminal and the provider's router, reusing the hardware address the
      provider's lease is bound to.
-     Check: host-session check that the new router has an internet address.
-     Rollback: restore the previous cabling (the backout), within 30 minutes.
+     Host check: the new router has an internet address.
+     Rollback: the backout.
   4. Owner: on every set, try live channels, the guide, on demand and the
      recorder.
      Check: the owner's per-set observations, written by the agent to
      `evidence/T1/observations.md`.
      Rollback: the backout.
   5. Owner: the backout.
-     Check: the agent confirms the internet link is back through the old
-     path.
+     Host check: the internet link is back through the old path.
      Rollback: none.
-  6. Agent: commit.
+  6. Block COMMIT (`procedures/T1-offline.md`, `evidence/T1/`).
+- **Backout:** restore the previous cabling, the provider's router back
+  directly on the provider's terminal, within 30 minutes.
 - **Acceptance:** the observations exist for every set; the backout
   passed. The verdict is V2's.
 
@@ -518,7 +573,7 @@ the reset points above are where a long run is expected to reset.
   1. Agent: write the dated decision into `decisions/<date>_tv-design.md`:
      the design confirmed, or the design alternative the owner chooses
      with each §5 constraint it relaxes named.
-  2. Agent: commit.
+  2. Block COMMIT (`decisions/<date>_tv-design.md`).
 - **Acceptance:** the attestation comment exists and the decision record
   is dated and committed. A failed test with no alternative chosen is a
   FAILURE; any re-test is a new task.
@@ -527,33 +582,42 @@ the reset points above are where a long run is expected to reset.
 
 - **Intro:** `Mode: live-change`. Move the household onto the new core,
   one action at a time.
-- **Preconditions:** V1, U1 and V2 are closed; the core switch, the access
-  points and the battery backup are delivered (owner attests in a comment);
-  a planned date.
+- **Preconditions:** V1, U1 and V2 are closed; the decision record
+  confirms the design, or, for a design alternative, this plan and this
+  task's body have been corrected for it (§7.2); the core switch, the
+  access points and the battery backup are delivered (owner attests in a
+  comment); a planned date.
 - **Procedure:**
-  1. The live-window connectivity steps.
+  1. Block LW.
   2. Agent: write `procedures/C1-offline.md`.
   3. Owner: install the battery backup, the router and the core switch in
      the closet; load-test the battery backup.
-     Check: Owner attests: "battery backup load test passed"; host-session
-     check that the router and switch answer.
+     Check: Owner attests: "battery backup load test passed".
+     Host check: the router and switch answer.
      Rollback: power down the new equipment; nothing live has moved.
   4. Owner: move the provider's terminal to the new router, reusing the
      hardware address the lease is bound to.
-     Check: the new router has an internet address; a wired speed test
-     meets U1's figure.
+     Host check: the new router has an internet address; a speed test
+     bound to the wired interface meets U1's figure.
      Rollback: restore the old path, within 30 minutes.
-  5. Owner: move room jacks to the core switch, one at a time.
-     Check: host-session check that the jack's device has an address on
-     its recorded segment.
+  5. For each room jack in `survey/on-site-survey.md`:
+     Owner: move it to the core switch.
+     Host check: the jack's device has an address on its recorded segment.
      Rollback: move that jack back.
-  6. Owner: connect each access point to its jack.
-     Check: host-session check that it is adopted and broadcasting.
+  6. For each access point in `config/home.yml`:
+     Owner: connect it to its jack.
+     Host check: it is adopted and broadcasting.
      Rollback: disconnect it.
   7. Owner: place the provider's router per the decision record.
-     Check: host-session check that the television segment is up.
+     Host check: the television segment is up.
      Rollback: return it to its old position.
-  8. Agent: update `runbooks/rebuild.md` and `config/home.yml`; commit.
+  8. Agent: update `runbooks/rebuild.md` and `config/home.yml`.
+  9. Block COMMIT (`procedures/C1-offline.md`, `runbooks/rebuild.md`,
+     `config/home.yml`, `evidence/C1/`).
+- **Backout:** return the provider's router, every moved jack and the
+  provider's terminal to the old equipment, in the reverse order of the
+  steps done, within 30 minutes; the new equipment stays powered but
+  carries nothing.
 - **Acceptance:** every step's check passed; the old equipment is kept
   untouched for F1.
 
@@ -563,15 +627,23 @@ the reset points above are where a long run is expected to reset.
   segment (§7.3).
 - **Preconditions:** C1 is closed.
 - **Procedure:**
-  1. The live-window connectivity steps.
-  2. Agent: wired speed test from the trusted segment.
+  1. Block LW.
+  2. Host check: a speed test bound to the wired interface, from the
+     trusted segment.
   3. For each less-trusted segment in `decisions/<date>_segmentation.md`:
      Owner: move the workstation's wired connection into it.
-     Check: run that segment's isolation probes, both directions, and
-     compare each with its expected result; raw output in `evidence/V3/`.
+     Host check: that segment's isolation probes, both directions, and its
+     internet reach, each bound to the wired interface and compared with
+     its expected result; raw output in `evidence/V3/`.
      Rollback: move the wired connection back.
-  4. Agent: from the guest wireless network, internet reaches out and
-     nothing internal answers.
+  4. Owner: join a phone to the guest wireless network; open an internet
+     site, then the internal addresses the segmentation record lists for
+     the guest probe.
+     Check: Owner attests: "guest: internet reached; no internal address
+     answered".
+     Rollback: none.
+  5. Block COMMIT (`evidence/V3/`).
+- **Backout:** move the wired connection back to the trusted segment.
 - **Acceptance:** the speed meets U1's figure; every probe matches its
   expected result (for example "isolation: 24 of 24 as expected"); guest
   is internet-only.
@@ -591,9 +663,11 @@ the reset points above are where a long run is expected to reset.
 - **Intro:** `Mode: live-change`. Stability is measured, not judged (§7.3).
 - **Preconditions:** V3 and V4 are closed; at least seven days have passed
   since C1 closed.
-- **Procedure:** Agent: host-session read of the router's and the
-  controller's uptime, WAN event log and reboot history over the period;
-  raw output in `evidence/V5/`.
+- **Procedure:**
+  1. Host check: a read of the router's and the controller's uptime, WAN
+     event log and reboot history over the period; raw output in
+     `evidence/V5/`.
+  2. Block COMMIT (`evidence/V5/`).
 - **Acceptance:** no unplanned reboot of either and no WAN loss longer
   than 5 minutes in the period.
 
@@ -604,16 +678,20 @@ the reset points above are where a long run is expected to reset.
 - **Preconditions:** V5 is closed; the secondary area's switch and access
   point are delivered (owner attests in a comment).
 - **Procedure:**
-  1. The live-window connectivity steps.
+  1. Block LW.
   2. Agent: write `procedures/A1-offline.md`.
   3. Owner: replace the old switch with the new one on the existing uplink.
-     Check: host-session check that it is adopted and each recorded wired
-     device has an address on its segment.
+     Host check: it is adopted and each recorded wired device has an
+     address on its segment.
      Rollback: put the old switch back.
   4. Owner: mount and connect the access point.
-     Check: host-session check that it is adopted and broadcasting.
+     Host check: it is adopted and broadcasting.
      Rollback: disconnect it.
-  5. Agent: update the runbook and `config/home.yml`; commit.
+  5. Agent: update the runbook and `config/home.yml`.
+  6. Block COMMIT (`procedures/A1-offline.md`, `runbooks/rebuild.md`,
+     `config/home.yml`).
+- **Backout:** put the old switch back on the uplink and disconnect the
+  new access point, within 30 minutes.
 - **Acceptance:** every check passed.
 
 ### Task V6: Validate Wi-Fi coverage in each room (validation, live-change)
@@ -631,17 +709,19 @@ the reset points above are where a long run is expected to reset.
 - **Preconditions:** A1 and V6 are closed; the legacy equipment is still
   in place.
 - **Procedure:**
-  1. The live-window connectivity steps.
+  1. Block LW.
   2. Agent: write `procedures/F1-offline.md`, which is also the rebuild's
      fallback procedure.
   3. Owner: switch in the provider's equipment as a temporary gateway,
      with the hardware address the lease is bound to.
-     Check: an internet address is obtained with no provider contact; a
-     wired speed test passes.
+     Host check: an internet address is obtained with no provider
+     contact; a speed test bound to the wired interface passes.
      Rollback: switch the new router back in.
   4. Owner: switch the new router back in.
-     Check: V3's speed test passes again.
+     Host check: V3's speed test passes again.
      Rollback: none.
+  5. Block COMMIT (`procedures/F1-offline.md`, `evidence/F1/`).
+- **Backout:** switch the new router back in, within 30 minutes.
 - **Acceptance:** both switches passed within 30 minutes each.
 
 ### Task W1: Reproducibility rebuild (deployment, live-change)
@@ -654,7 +734,7 @@ the reset points above are where a long run is expected to reset.
 - **Preconditions:** F1 is closed; a planned date, recorded in a comment
   with a four-hour time limit.
 - **Procedure:**
-  1. The live-window connectivity steps.
+  1. Block LW.
   2. Owner: factory-reset the router, the switches, the access points and
      the controller.
      Check: Owner attests: "all devices reset".
@@ -663,9 +743,14 @@ the reset points above are where a long run is expected to reset.
      The agent records each gap (a step needed but not written) in
      `evidence/W1/gaps.md`.
      Check: each runbook step's own check.
-     Rollback: at the time limit, F1's fallback procedure; the task stays
-     open and resumes on another date.
-  4. Agent: commit the gaps list.
+     Rollback: F1's fallback procedure.
+  4. Block COMMIT (`evidence/W1/gaps.md`, `runbooks/rebuild.md`).
+- **Time limit:** four hours from step 2. At the limit, the run stops as
+  for a failed check: the backout, then `waiting: owner ruling`; the
+  owner rules **resume** (on another date, from the first step with no
+  recorded passing check) or **fail** (task 2a, step 4).
+- **Backout:** F1's fallback procedure; the legacy equipment carries the
+  household until the rebuild resumes.
 - **Acceptance:** the rebuild finished within the time limit.
 
 ### Task V7: Validate the rebuild (validation, live-change)
@@ -676,6 +761,7 @@ the reset points above are where a long run is expected to reset.
 - **Procedure:**
   1. Agent: rerun V3's procedure and V5's record read (from W1 on).
   2. Agent: `evidence/W1/gaps.md` lists no gap.
+  3. Block COMMIT (`evidence/V7/`).
 - **Acceptance:** V3's acceptance holds again and there were no gaps. A
   gap is a FAILURE: its fix is a runbook update and a new rebuild task.
 
@@ -690,10 +776,11 @@ the reset points above are where a long run is expected to reset.
      Rollback: none.
   2. Owner: delete every account `decisions/<date>_agent-accounts.md`
      records as read-write.
-     Check: host-session login with each deleted account is refused.
+     Host check: a login with each deleted account is refused.
      Rollback: none.
   3. Agent: update `config/home.yml` to as-built (models, serials,
-     firmware, port maps, segments, addressing); commit.
+     firmware, port maps, segments, addressing).
+  4. Block COMMIT (`config/home.yml`).
 - **Acceptance:** every check passed; `config/home.yml` is committed.
 
 ### Task doc-review: Documentation review: home-network-redesign
