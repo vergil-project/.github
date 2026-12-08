@@ -33,4 +33,3 @@ jobs:
     with:
       language:
       run-security: ${{ inputs.run-security != 'false' }}
-      run-codeql: false
