@@ -161,7 +161,8 @@ GitHub-specific limit or shape, and Forgejo allows a better way, the better way 
     these, and `vrg-vm` says so in one line. The `fj` binary is installed in every Lima
     agent VM by the template, and holds no credential without a forge account. The same
     change guards the Mac's forge port for every identity, forge account or not (§5.1):
-    every Lima agent VM ignores the forge's port in its port forwards, `vrg-vm` refuses a
+    every Lima agent VM's template ignores every automatic port forward (`RESOLUTION` in the
+    decision record), which includes the forge's port, `vrg-vm` refuses a
     repository's port forward on that port, and every Lima VM on the Mac is rebuilt once,
     or kept stopped until it is, when the change is released.
   - The hook guard decides whether raw `git` is refused from the repository the command acts

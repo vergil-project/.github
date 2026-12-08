@@ -493,6 +493,8 @@ retrospective is then blocked by nothing but doc-review.
 
 ### Task 1: Spike: runtimes, VM network and firewall, name resolution, the data disk, forge capabilities
 
+Task 1 is complete. Its decisions are in `docs/decisions/0001-bootstrap-spike.md` in vergil-project/vergil-services, and where this task's text below differs from that record or the rulings on vergil-project/vergil-services#1 (comment 7522918650), the record governs; the 2026-12-08 evolution entry lists the changes.
+
 The spike answers the questions §7 leaves to the builder, by trying each on the MacBook
 Pro's Lima, and records the answers as the design every later task builds on. Its deliverable
 is a decision record, not running code. **Any question with no answer that meets the spec's
@@ -1927,9 +1929,11 @@ by the human's scope change, and it carries the host session's rules:
 
 - only the listed commands and resources;
 - the human approves anything else that changes state;
-- no git or GitHub writes;
+- no code changes (no commits, pushes, PRs, repository file edits or issue edits), which stay the coordinator's alone; issue comments are allowed and are how it reports;
 - it stops when anything is unexpected;
 - it never posts a secret.
+
+(Superseded by the 2026-12-08 entry below: issue comments are allowed.)
 
 The host session prints one compact result block. The human posts it as their own comment
 on the task, and that trusted comment is the run's evidence. A security finding is only
@@ -2073,9 +2077,9 @@ this epic; and that Time Machine must exclude the disk.
 - The forge work directory only holds checkouts: no session is started and no work is done
   there, and each `git` command names its checkout (the global constraints; Task 7b; D2,
   V1, V2, V3, U1). The guard's early return for a session outside every Vergil tree stays.
-- The agent VMs' `FORGE_PORT` ignore rule is set at creation, so D2 rebuilds every Lima VM
+- The agent VMs' ignore-all forward rule is set at creation, so D2 rebuilds every Lima VM
   on the Mac, of every identity, or keeps it stopped until it is rebuilt; a later change of
-  `FORGE_PORT` needs the same rebuild (the global constraints; Task 7; D2).
+  the rule or of `FORGE_PORT` needs the same rebuild (the global constraints; Task 7; D2).
 - D1 waits for Task 6b and installs the backup schedule, so the forge is backed up
   automatically from its first day; V3 checks the schedule's latest run (spec §5.6; the
   Delivery table; D1; V3).
