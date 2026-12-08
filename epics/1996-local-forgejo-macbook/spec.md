@@ -335,8 +335,11 @@ network between the two Macs, but it follows the rules that keep that design ope
   VMs of one host by name, and managed networks give VMs addresses the host can reach, with a
   bridged mode for reaching other machines
   ([Lima networking](https://lima-vm.io/docs/config/network/)). The builder chose `user-v2`
-  (the record's `NETWORK_MODE` section), which needs no root-installed helper. The mode must
-  have a path to services on another Mac; whether `user-v2` gives one is not shown, since it
+  (the record's `NETWORK_MODE` section), which needs no root-installed helper. The services
+  template pins the VM's MAC address, so its shared-network address (`SERVICES_ADDRESS`,
+  192.168.104.1 by default) does not depend on Lima's derivation or on which Mac runs it. The
+  value is chosen in the build (plan Task 2) and shown at its template check and at the VM's
+  first start (plan D1). The mode must have a path to services on another Mac; whether `user-v2` gives one is not shown, since it
   is local to one Mac, and that question moves to the follow-on move
   (vergil-project/.github#2060). That path is a design constraint only; nothing in this epic
   is configured to use it. Only the VMs of an identity with a forge account (today only
@@ -740,6 +743,10 @@ it travels.
   is done on the Mac before the services host is first deployed.
 
 ## 7. Left to the builder
+
+The Task 1 spike has settled the items below. Its answers are in the decision record,
+`docs/decisions/0001-bootstrap-spike.md` in `vergil-project/vergil-services`, which governs
+where it and this section differ. The items are kept as written, unchanged.
 
 - **Container runtime for the runner.** Forgejo's runner expects a Docker-compatible API, and
   the VMs use `nerdctl`. Settle this first, as a spike: it is the main technical risk. The
