@@ -282,22 +282,30 @@ review is what catches it.
   - **Preparation.** Before the release, each Python repo of §3.1 lands the
     fixes that pass both gates: annotations on its functions in `src/` and
     `tests/`, its locked ty raised to the minimum version (§5.1) with the
-    diagnostics that exposes fixed, and each `# type: ignore` removed by
-    fixing the code it suppresses, where that is straightforward. The
-    preparation only adds strictness: it lowers no rule and adds no
-    suppression.
-  - **Quiet period.** Once every repo's preparation has merged, and before
-    the release is cut, the human attests that no agent is doing
-    development in any Python repo of §3.1, vergil-tooling included, and
-    coordinates it across the other active epics, so no new violation lands
-    between the preparation and the release. The coordinated release task
-    records the attestation as a precondition.
+    diagnostics that exposes fixed, each `# type: ignore` removed by
+    fixing the code it suppresses, where that is straightforward, and every
+    diagnostic the stricter gate's ty command already reports whose fix
+    also passes today's gate. That command runs today, before the gate
+    exists. The preparation only adds strictness: it lowers no rule and
+    adds no suppression.
+  - **Quiet period.** Once every repo's preparation has merged, the human
+    attests that no agent is doing development in any Python repo of §3.1,
+    vergil-tooling included, and coordinates it across the other active
+    epics, so no new violation lands between the preparation and the
+    release. The one exception is the gate change itself in vergil-tooling.
+    The coordinated release task records the attestation as a
+    precondition.
+  - **The gate merges only once it can ship.** There is no way to hold
+    vergil-tooling's releases, and any release cut after the gate change
+    merges carries it. So the gate change merges only after the quiet
+    period has begun, and the release follows it directly.
   - **Sweep.** Immediately after the release, every Python repo of §3.1 has
     its `develop` validated against the released gate, and each one that
     fails gets its fix PR within this epic. What is left is the work only
     the new gate allows: converting the remaining `# type: ignore` comments
     to `ty: ignore[<rule>]` (mypy still needs them until the release), and
-    fixing what only the rules the gate raises report.
+    fixing whatever the stricter gate reports that the preparation could
+    not fix under today's gate.
   - **Other epics pause.** Another epic whose work in such a repo hits the
     new gate before the sweep has fixed that repo waits for the fix.
 - A repo removes mypy from its own dependencies and configuration only once
