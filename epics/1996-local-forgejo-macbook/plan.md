@@ -2041,10 +2041,10 @@ task that builds the forge.
 
 **Why.** Epic vergil-project/.github#2053 renders Mermaid diagrams in the fleet's docs.
 Forgejo refuses to render a Mermaid source longer than `[markup]
-MERMAID_MAX_SOURCE_CHARACTERS`, whose default is 5000 characters. The fleet's largest
-generated task graph is longer than that, so the fleet's Forgejo must render Mermaid
-sources as large as that graph. The forge's `app.ini` therefore sets
-`[markup] MERMAID_MAX_SOURCE_CHARACTERS` as needed, above the default.
+MERMAID_MAX_SOURCE_CHARACTERS`, whose default is 5000 characters. So the fleet's Forgejo
+must render Mermaid sources as large as the largest generated task graph. The forge's
+`app.ini` sets `[markup] MERMAID_MAX_SOURCE_CHARACTERS` as needed, raising it above the
+default when the graph needs it.
 
 **What changes.** Epic vergil-project/.github#2053 changes nothing in the Forgejo build
 itself; the requirement is a setting in the forge's configuration only. It is carried to
