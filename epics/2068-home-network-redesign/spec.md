@@ -69,8 +69,8 @@ physical work starts, and then tracks the execution itself.
 - The observability and operations platform for the network, the
   workstations and the development fleet. That is a later, separate epic,
   in which the network is one data source (§7.7).
-- Any change to the fleet's code repositories, other than the skill-text
-  clarification in §7.4.
+- Any change to the fleet's code repositories, other than the fleet skill
+  changes in §7.4.
 
 ### Anti-goals
 
@@ -95,10 +95,12 @@ physical work starts, and then tracks the execution itself.
   documentation current.
 - **The household stays online.** Each change is made one at a time, is
   verified, and has a rollback path to the previous working state. Every
-  rollback and fallback brings the internet link back within its task's
-  time limit without contacting the provider (for example by reusing the
-  hardware address the provider's lease is bound to), and is tested that
-  way. The reproducibility rebuild is the one deliberate exception (§7.3).
+  operational rollback and recovery path brings the internet link back
+  within its task's time limit without contacting the provider (for
+  example by reusing the hardware address the provider's lease is bound
+  to), and is tested that way. The reproducibility rebuild is the one
+  deliberate exception (§7.3). This rule covers recovery paths only: a
+  design alternative (§7.5) is a different design, chosen by the owner.
 - **The television service keeps full function.** The household keeps a
   television service whose set-top boxes take live channels from the
   provider's coax and depend on the provider's own router for their data
@@ -108,11 +110,15 @@ physical work starts, and then tracks the execution itself.
   the workstation, whose Time Machine backup is a local drive the owner
   controls. That storage is accepted for secrets, and is the owner's
   responsibility, not this epic's.
-- **The agent's access is read-only.** The router and the controller each
-  have a dedicated read-only account for the agent's checks. Its
-  credentials are kept outside the local repo and the projects tree, and
-  reach the agent's session only as the plan specifies. No administrative
-  credential is ever available to the agent's session.
+- **The agent's access is least privilege where that is simple.** The
+  router and the controller each have a dedicated account for the
+  agent's checks. Where the device offers a simple read-only role that
+  covers those checks, the account has it; where it does not, the account
+  is read-write, is named as such in the plan, and is removed at the end
+  of the epic, with its removal checked. The plan records which applies
+  to each device. The credentials are kept outside the local repo and the
+  projects tree, and reach the agent's session only as the plan
+  specifies.
 
 ## 6. Approaches
 
@@ -179,11 +185,15 @@ where the change alters a task or a gate.
   delivers for running raw `git` in a directory outside every
   Vergil-managed tree: its hook guard task, which decides raw `git`'s
   scope from the command's target. The first task that commits to the
-  local repo is blocked by that task, and its precondition is that a
-  `vergil-tooling` release containing it is installed, checked with
-  `vrg-release-record check` on that task, since the merge alone does not
-  change the agent's guard. If epic 1996 changes that mechanism, this epic
-  follows it.
+  local repo is blocked by that task and by the §7.4 commit-scope task.
+  Its preconditions are that a `vergil-tooling` release containing the
+  hook guard task and a `vergil-claude-plugin` release containing the
+  §7.4 task are both installed, each checked with
+  `vrg-release-record check` on its task, and that the session has loaded
+  the plugin release, checked with `vrg-plugin-loaded --task`. A merge
+  alone changes neither the agent's guard nor its skills, and the two
+  repositories release on their own cadences. If epic 1996 changes that
+  mechanism, this epic follows it.
 - **Until then.** The agent writes files in the local repo but makes no
   commit. Each task's result lists the files it wrote, and the owner
   commits them from a session outside the agent sandbox.
@@ -191,7 +201,8 @@ where the change alters a task or a gate.
 ### 7.3 Task model
 
 - **A deployment task for each phase** of the rollout (on-site survey,
-  bench build, internet service upgrade, core cutover, secondary-area
+  bench build, internet service upgrade, television live test (§7.5),
+  core cutover, secondary-area
   switch swap, reproducibility rebuild, decommission and as-built
   documentation). The remaining ordering-phase items fold into the survey
   task.
@@ -205,15 +216,24 @@ where the change alters a task or a gate.
   validation task.
 - **Each task carries its rollback.** A deployment task that changes the
   live network states its rollback path in its procedure.
-- **Physical work is an ordered owner step.** Inside a task's procedure,
-  each physical action (installing a device, re-patching a jack, mounting
-  an access point) is a step the owner does and attests, followed by its
-  check and its own rollback, so a live change is still made and verified
-  one action at a time. This extends `issue-deploy`'s human-run steps to
-  actions that have no command. Only what must be true before a task
-  starts, such as a delivery, is a precondition. A task's checks are the
-  ones the agent can run from the workstation: reaching a device, its
-  adoption status, a speed test, an isolation probe, a log query.
+- **Live work runs in the live-change mode.** Every deployment or
+  validation task that changes the live network, or needs the owner to
+  act during it, runs in the operational live-change mode that §7.4 adds
+  to the fleet's skills. Inside its procedure, each physical action
+  (installing a device, re-patching a jack, mounting an access point,
+  moving the workstation's wired connection) is an ordered step the owner
+  does and attests, followed by its check and its own rollback, so a live
+  change is still made and verified one action at a time. The task runs
+  with the owner present, never as an unattended dispatch. The first task
+  that runs in the mode is blocked by the §7.4 live-change task, and its
+  preconditions are that a `vergil-claude-plugin` release containing it is
+  installed, checked with `vrg-release-record check`, and loaded, checked
+  with `vrg-plugin-loaded --task`.
+- **Preconditions are what must be true before a task starts,** such as
+  a delivery. The one exception is the attestation-only gates below. A
+  task's checks are the ones the agent can run from the workstation:
+  reaching a device, its adoption status, a speed test, an isolation
+  probe, a log query.
 - **The agent stays online through every live window.** During each task
   that changes the live network, the workstation reaches the internet over
   a separate uplink (a phone hotspot over Wi-Fi), so the agent's session
@@ -229,7 +249,10 @@ where the change alters a task or a gate.
 - **Segment isolation is checked from each segment.** The isolation gate
   runs its probes from inside every less-trusted segment, toward the
   trusted and management segments, and in the reverse direction too. It
-  cannot pass on checks from the workstation's usual segment alone.
+  cannot pass on checks from the workstation's usual segment alone. Each
+  probe's expected result, blocked or allowed, comes from the segmentation
+  decision record in the local repo, and every path into the management
+  segment from a less-trusted segment is expected to be blocked.
 - **An offline procedure is the backstop.** Each task that changes the
   live network also has an offline procedure in the local repo, which the
   owner can run step by step, its rollback included, without the agent if
@@ -237,20 +260,23 @@ where the change alters a task or a gate.
 - **Gates that rest on attestation alone are named.** Where no check the
   agent can run exists, the gate passes on the owner's attestation, and
   the plan names each such gate. At least: full television function on
-  every set (§7.5), and Wi-Fi coverage in each room.
+  every set (§7.5), and Wi-Fi coverage in each room. Each is a validation
+  task whose acceptance is a human-attested precondition in a set form
+  (for example "Owner attests: every set shows live channels, guide, on
+  demand and DVR"). This is the one exception to the precondition rule
+  above.
 - **Evidence is published in general terms.** Each task's acceptance
   names its evidence in general terms ("isolation check passed: 12 of 12
   probes blocked"). Raw output (addresses, segment layout, device
   identities) is written only to the local repo and cited by path in the
   result comment.
-- **A failed gate produces hands-on work, not a code fix.** The fix for a
-  failed validation is a deployment task, or the phase's task reopened,
-  with its procedure in general terms; it is never a task closed by a pull
-  request. A deployment task that changes the live network is never
-  retried without the owner's ruling. Every fix task the epic files,
-  whether by hand or by the lifecycle, is titled and written in the same
-  general terms as the evidence. Raw failure detail is written to the
-  local repo and cited by path.
+- **A failed gate produces hands-on work, not a code fix.** The
+  live-change mode (§7.4) handles a failure: the task is not retried
+  without the owner's ruling, and its fix is a new operational task, never
+  a task closed by a pull request and never the failed task reopened.
+  Every fix task the epic files, whether by hand or by the lifecycle, is
+  titled and written in the same general terms as the evidence. Raw
+  failure detail is written to the local repo and cited by path.
 - **Stability is measured, not judged.** The stability gate after the
   cutover is met from what the router and the controller already record
   over the period: their uptime, the WAN event log and the reboot history.
@@ -273,20 +299,42 @@ where the change alters a task or a gate.
   procedures and acceptance, in general terms, citing local files for the
   detail.
 
-### 7.4 Skill-text clarification
+### 7.4 Fleet skill changes
 
-The `issue-deploy` and `issue-validate` skills (in
-`vergil-project/vergil-claude-plugin`) say that an operational task makes
-no commits. That rule keeps code changes in `issue-implement`, where they
-get a branch, review and a pull request. It is clarified to say that it
-forbids commits through the Vergil tooling to a tracked repository, and
-that ad hoc commits (working notes, documentation, decision records and
-raw evidence) are allowed only to a local repository with no `vergil.toml`
-in its ancestry and no remote, named in the task's procedure, by the
-route §7.2 names. The clarification is made wherever the rule is stated:
-both skills and the shared operational task lifecycle reference. This is one
-ordinary task, closed by a pull request in `vergil-claude-plugin`, filed
-under this epic.
+Two changes to the operational skills in
+`vergil-project/vergil-claude-plugin` (`issue-deploy`, `issue-validate`
+and the shared operational task lifecycle reference). Each is an ordinary
+task, closed by a pull request in `vergil-claude-plugin`, filed under this
+epic. Both are general: operational tasks cover any operational change to
+an environment, and the fleet will run more hands-on work of this kind,
+such as setting up new workstations and rebooting servers, so neither is
+written for this epic alone.
+
+- **Commit scope.** The skills say that an operational task makes no
+  commits. That rule keeps code changes in `issue-implement`, where they
+  get a branch, review and a pull request. It is clarified to say that it
+  forbids commits through the Vergil tooling to a tracked repository, and
+  that ad hoc commits (working notes, documentation, decision records and
+  raw evidence) are allowed only to a local repository with no
+  `vergil.toml` in its ancestry and no remote, named in the task's
+  procedure, by the route §7.2 names. The clarification is made wherever
+  the rule is stated.
+- **A live-change mode.** Today's operational skills assume work that is
+  safe to re-run and whose failures are fixed in code: they run the agent's
+  steps before the human-run steps, define a human-run step as a command,
+  retry a failed deploy, and file a failure's fix as an implementation
+  task. A task that changes a live environment through the owner's hands
+  needs a mode of its own, which a task opts into and which
+  `issue-deploy` and `issue-validate` both support:
+  - its procedure is a list of ordered steps, each either an agent step or
+    an owner action that may have no command, and each owner action is
+    followed by its check and its own rollback;
+  - it runs with the owner present, step by step, and is never completed
+    by an unattended dispatch;
+  - a failed task is not retried without the owner's ruling;
+  - its fix is a new operational task, written in the same general terms
+    as the evidence, never an implementation task and never the failed
+    task reopened.
 
 ### 7.5 The television service
 
@@ -306,13 +354,17 @@ under this epic.
   television traffic is visible and what the live test checks. The
   on-site survey chooses between them, and the choice is part of the
   decision record below.
-- **A live test decides it.** The cutover includes a planned test on a
-  chosen date, with a backout to the previous working state. Its
-  acceptance is full function on every set: live channels, guide, on
-  demand and DVR. The guide's ordinary instability under the current setup
-  is recorded before the test, so the test can tell it apart from a
-  failure the new setup causes.
-- **The fallbacks, in order.** If the design cannot be made to work:
+- **A live test decides it.** The live test is its own task, between the
+  on-site survey and the cutover. On a chosen date, the bench-built
+  router is put in front of the provider's router for one evening, and
+  then backed out to the previous working state. Its acceptance is full
+  function on every set: live channels, guide, on demand and DVR. The
+  guide's ordinary instability under the current setup is recorded before
+  the test, so the test can tell it apart from a failure the new setup
+  causes.
+- **The design alternatives, in order.** If the design cannot be made to
+  work, the owner chooses one of these, and the decision record names
+  each §5 constraint the choice relaxes:
   1. the provider's router as a peer of the new router, both fed from the
      provider's terminal, which needs the provider to hand out a second
      address and gives no visibility into the television traffic;
@@ -322,7 +374,7 @@ under this epic.
      provider's own gateway in front of, or beside, the new router.
 - **The decision is recorded.** The on-site survey and the live test feed
   a dated decision record in the local repo, and the cutover task is
-  blocked on it. The research behind the fallbacks, the provider
+  blocked on it. The research behind the alternatives, the provider
   comparison included, is kept in the local repo.
 
 ### 7.6 Bookends
@@ -331,17 +383,21 @@ under this epic.
   spec and the plan.
 - **Documentation review**, filed in `vergil-project/.github`: checks that
   the local repo describes the network as built (inventory, configuration
-  and the rebuild runbook), and that the §7.4 clarification has landed.
-  The public site documentation has nothing to change.
+  and the rebuild runbook), and that both §7.4 changes have landed. The
+  live-change mode is a new way of running operational tasks, so the
+  review spawns a doc task in `vergil-claude-plugin` wherever that
+  repository's documentation of operational tasks does not yet describe
+  it.
 - **Retrospective**, filed in `vergil-project/.github`: the terminal task.
 
 ### 7.7 Follow-on
 
-The operations and observability work is a known next epic. The plan
-includes a task, unblocked once the bench build passes, that captures it
-as a planning issue carrying the requirements the local repo already
-records. Its design can start once the router runs on the bench, as those
-requirements say; this epic does not wait for it.
+The operations and observability work is a known next epic. It is not a
+task of this epic: the owner captures it with `intake-capture` whenever
+they choose, carrying the requirements the local repo already records,
+and the retrospective records it. Its design can start once the router
+runs on the bench, as those requirements say; this epic does not wait for
+it.
 
 ### 7.8 Reset points
 
