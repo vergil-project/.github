@@ -187,8 +187,12 @@ rather than a convention.
   command is removed.
 - **The raised rules track the minimum version.** Every rule the gate raises
   exists in the minimum ty version: raising a rule that is newer than the
-  minimum raises the minimum with it, and a tooling test checks every raised
-  rule name against the minimum version's rule list. A rule that a newer ty
+  minimum raises the minimum with it. The minimum version's rule names are
+  kept in vergil-tooling as a checked-in snapshot, regenerated whenever the
+  minimum moves, and a tooling test checks every raised rule name against
+  that snapshot, never against the ty installed in tooling's own
+  environment, which the ordinary dependency updates move past the
+  minimum. A rule that a newer ty
   renames or removes is handled when tooling adopts that ty, and the plan
   says how.
 - **Minimum ty version.** The gate requires the repo's ty to be at or above a
@@ -269,17 +273,31 @@ review is what catches it.
 - vergil-tooling is brought onto the stricter gate first: its own CI runs
   the new gate from the moment the gate change merges, so its violations
   are fixed in that change, before the release.
-- The other Python repos are fixed after the release, not before it.
-  Because the `v2.1` pin floats, the vergil-tooling release that turns on
-  the stricter gate can turn a repo's `develop` red, and that is accepted:
-  - **Quiet period.** Before that release is cut, the human attests that no
-    agent is doing development in any Python repo of §3.1, vergil-tooling
-    included, and coordinates it across the other active epics. The
-    coordinated release task records the attestation as a precondition.
+- The other Python repos are prepared before the release and finished after
+  it. Because the `v2.1` pin floats, the vergil-tooling release that turns
+  on the stricter gate reaches every repo at once and can turn a repo's
+  `develop` red. That is accepted, but most of each repo's work passes
+  today's gate as well as the new one, so it lands first and the window
+  after the release stays small:
+  - **Preparation.** Before the release, each Python repo of §3.1 lands the
+    fixes that pass both gates: annotations on its functions in `src/` and
+    `tests/`, its locked ty raised to the minimum version (§5.1) with the
+    diagnostics that exposes fixed, and each `# type: ignore` removed by
+    fixing the code it suppresses, where that is straightforward. The
+    preparation only adds strictness: it lowers no rule and adds no
+    suppression.
+  - **Quiet period.** Once every repo's preparation has merged, and before
+    the release is cut, the human attests that no agent is doing
+    development in any Python repo of §3.1, vergil-tooling included, and
+    coordinates it across the other active epics, so no new violation lands
+    between the preparation and the release. The coordinated release task
+    records the attestation as a precondition.
   - **Sweep.** Immediately after the release, every Python repo of §3.1 has
     its `develop` validated against the released gate, and each one that
-    fails gets its fix PR within this epic, with its ty raised to the
-    minimum.
+    fails gets its fix PR within this epic. What is left is the work only
+    the new gate allows: converting the remaining `# type: ignore` comments
+    to `ty: ignore[<rule>]` (mypy still needs them until the release), and
+    fixing what only the rules the gate raises report.
   - **Other epics pause.** Another epic whose work in such a repo hits the
     new gate before the sweep has fixed that repo waits for the fix.
 - A repo removes mypy from its own dependencies and configuration only once
@@ -297,6 +315,8 @@ review is what catches it.
   version and the locked ruff versions (§5.1), including the option that
   stops ty honouring `# type: ignore`.
 - How a raised rule that a newer ty renames or removes is handled (§5.1).
+- How the minimum version's rule-name snapshot is generated, and how the
+  test checks the raised rules against it (§5.1).
 - The ty rules the gate raises to errors, and any it leaves off with the
   reason.
 - A mapping of each check strict mypy enables (for example
@@ -304,8 +324,9 @@ review is what catches it.
   `disallow_untyped_calls`) to the ty or ruff rule the gate enforces in its
   place, or to an accepted gap where neither tool supports it.
 - The minimum ty version.
-- The quiet period's precondition and the post-release sweep: how each
-  repo's `develop` is validated against the released gate, and its fix
+- Each repo's preparation before the release, the quiet period's
+  precondition and the post-release sweep: how each repo's `develop` is
+  validated against the released gate, and its fix
   tasks (§6).
 - How the work splits into tasks and PRs, the proxy epics for the tasks in
   other orgs, and the coordinated release task's shape.
