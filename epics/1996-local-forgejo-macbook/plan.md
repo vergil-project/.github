@@ -2123,3 +2123,48 @@ default when the graph needs it.
 itself; the requirement is a setting in the forge's configuration only. It is carried to
 the task that builds the forge, vergil-project/vergil-services#3, by a scope change on
 that issue. This entry records the requirement; it changes no task above.
+
+### 2026-12-08: Task 1's host-trial rulings carried into the spec and plan
+
+**Authority:** the human's `Host trials: results` comment (7522916943) and `Rulings on the host
+trials, round 2` comment (7522918650) on vergil-project/vergil-services#1. The human chose, in
+the epic-implement session on 2026-12-08, this small directed docs change
+(vergil-project/.github#2087) instead of an epic-rebase. The decision record
+`docs/decisions/0001-bootstrap-spike.md` in vergil-project/vergil-services is the authority for
+exact configuration; the tasks point to it rather than copy its values.
+
+**Why.** The round-2 host trials of Task 1 found instructions in the spec and this plan that
+the Mac does not meet. The rulings replaced them, and later tasks must not be driven from the
+instructions they replaced.
+
+**What changed.** The plan now states the following. The 2026-12-04 and 2026-12-08 entries
+stay as written.
+
+- Network: the shared network is Lima `user-v2`, with no root-installed helper. The Mac
+  reaches the forge only through its loopback forward, never at the services VM's
+  shared-network address, and the `NETWORK_MODE` check is a loopback `curl`. The Mac's
+  `/etc/hosts` line is `127.0.0.1 forge.home.arpa` and needs `sudo`. The services template pins
+  the VM's MAC address. Every agent VM's `portForwards` takes the ignore-all rule.
+- Setup: each setup run makes a throwaway site administrator (`forgejo admin user create
+  --admin`), mints its token, and deletes the account with `forgejo admin user delete` on every
+  exit. No `forge-admin` API token is used in setup, tests or validation; the `forge-admin` web
+  UI account stays.
+- Accepted v17 limits: the Actions job token's permissions cannot be lowered. On `push` runs it
+  can write its own repository; on `pull_request` runs it can only read. V2 and every upgrade
+  (U1) re-check that a job cannot push to `main`, merge into it or create a tag, and stop if any
+  succeeds. Tokens have no expiry, and `rotate-agent-token` is the control.
+- `fj`: pinned to v0.7.0 by a trust-on-first-use SHA-256, because upstream publishes no
+  checksum. Its token is set with `fj auth add-token`, the token on stdin.
+- Snapshots: a plain `cp` with the VM stopped (about 280 s at 256 GiB), the source hash taken
+  while it is stopped and the copy's hash after the restart, and a `du -k` size bound (at most
+  1.10 times the source's, plus 64 MiB). Restore is `limactl disk import`, then
+  `tmutil addexclusion`. Time Machine encryption is read as a last-known state only, so D1's
+  attestation is the control.
+- Accepted risk: the flush-durability risk.
+- Sizes: 2 CPUs, 4 GiB of memory and a 20 GiB boot disk; the data disk stays 256 GiB sparse.
+- The Mac reboot trial is taken at a planned restart in V3, not in D1.
+- Ruleset: nftables is loaded by `nftables.service` at boot, in place of Ubuntu's `flush
+  ruleset` file, and the job runtime is matched by `meta skuid` in the `output` chain.
+- Host session: the host session may post issue comments, which is how it reports. Code
+  changes, including commits, pushes, PRs, repository file edits and issue edits, stay the
+  coordinator's alone. This supersedes the 2026-12-04 entry's "no git or GitHub writes" limit.
