@@ -1695,8 +1695,9 @@ from each `git` command's target, and changes nothing else about the guard.
      No root-installed helper is needed (`user-v2`).
   3. List every Lima VM on the Mac, of every identity (`limactl list`). Every one is rebuilt
      on task 7's release (step 3 covers the `user` VMs) or stays stopped until it is rebuilt,
-     so no Lima VM created before task 7 ever runs again and none lacks the `FORGE_PORT`
-     ignore rule (the global constraints). Comment `Lima VMs: <each name>, rebuilt or
+     so no Lima VM created before task 7 ever runs again and none lacks the ignore-all
+     `portForwards` rule, placed after the repository's explicit forwards (the global
+     constraints). Comment `Lima VMs: <each name>, rebuilt or
      stopped until rebuilt`.
 - **Procedure:** in a `user` VM session started in a Vergil repository (the global
   constraints): first confirm the guard's target-based rule, with `~/forge-work/` created
@@ -2081,8 +2082,9 @@ this epic; and that Time Machine must exclude the disk.
 - A backup records the source image's hash, taken while the VM is stopped, and discards
   its snapshot unless the copy's hash matches it (the global constraints; Task 6).
 - The commands that change the forge's accounts, rights and tokens run under the lifecycle
-  lock; a failed deletion of a one-run admin token exits 1 naming it, and `setup-accounts`
-  removes any such token an earlier run left (the global constraints; Task 4).
+  lock; a failed deletion of the throwaway site administrator exits 1 naming it, and
+  `setup-accounts` deletes any throwaway administrator an earlier run left (the global
+  constraints; Task 4).
 - Every tag of a protected repository can be created, moved or deleted only by the
   `release` team (Task 1's `FORGE_CAPABILITIES`; Task 4; V1).
 - The forge work directory only holds checkouts: no session is started and no work is done
@@ -2099,7 +2101,7 @@ this epic; and that Time Machine must exclude the disk.
   bound Task 1 records, and discards a snapshot over it (spec §5.6; the global
   constraints; Task 1's `SNAPSHOT_COPY`; Task 6).
 - The spec now owns the forge port's guard: only the services VM may hold the Mac's forge
-  port, the every-identity ignore rule and the one-time rebuild of every Lima VM are part
+  port, the every-identity ignore-all rule and the one-time rebuild of every Lima VM are part
   of the named `vrg-vm` change, and that rebuild is the one disturbance to GitHub-based
   work (spec §3.3, §5.1, §6).
 - The spec now defines the host session of the 2026-12-04 entry above: its authority, its
