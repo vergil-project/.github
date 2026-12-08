@@ -87,13 +87,14 @@ flowchart LR
 The gate runs the tools locked in each repo's own environment, and a repo's
 `vergil = "v2.1"` pin in `vergil.toml` floats to every new v2.1 release, so
 every Python repo on it takes the stricter gate with the next tooling
-release. Each repo's ty lock, as found at design time:
+release. Each repo's ty lock on `origin/develop` at planning time (the
+ordinary dependency updates keep moving it):
 
 | Repo | Scope | ty locked |
 | --- | --- | --- |
 | vergil-project/vergil-tooling | required | 1.3.0 |
 | vergil-project/vergil-fixture-python-app | required | 1.1.0 |
-| vergil-project/vergil-fixture-python-lib | required | 1.1.0 |
+| vergil-project/vergil-fixture-python-lib | required | 1.3.0 |
 | mnemosys-project/melete | required | 0.0.69 |
 | logical-minds-foundry/mq-gateway-replay-lab | required | 0.0.57 |
 | logical-minds-foundry/mq-resiliency-lab-for-linux | required | 0.0.44 |
@@ -133,9 +134,11 @@ Historical documents excluded:
   **fails when a listed report is missing** from a successful gate. The site
   docs `workflows/ci-quality.md` and `actions/ci-evidence-reports.md` name
   mypy.
-- **vergil-claude-plugin.** `hooks/scripts/lib/host-container-tools.sh` lists
-  mypy among the tools that must run in the container; `docs/site/docs/hooks/index.md`
-  and `docs/repository-standards.md` name it.
+- **vergil-claude-plugin.** `docs/repository-standards.md` names it as a
+  tool. `hooks/scripts/lib/host-container-tools.sh` lists mypy among the
+  tools that must run in the container, and `docs/site/docs/hooks/index.md`
+  describes an earlier, removed hook that ran it; neither says Vergil runs
+  mypy (§5.3).
 - **vergil-containers.** `docs/repository-standards.md` and its site copy
   name it.
 - **Every Python repo of §3.1** has mypy in its dev dependency group, a
@@ -144,9 +147,13 @@ Historical documents excluded:
   the tooling fragment above; the fixtures also name mypy in their site
   index.
 - **`# type: ignore[...]` comments** written for mypy, which ty also honours
-  by default, ignoring the mypy error code. On `origin/develop` at design
-  time: 18 in vergil-tooling, 7 in mq-resiliency-lab-for-linux, 1 each in
-  melete and mq-gateway-replay-lab, and 33 in mq-rest-admin-python.
+  by default, ignoring the mypy error code. In `src/` and `tests/` on
+  `origin/develop` at planning time: 19 in vergil-tooling, 5 in
+  mq-resiliency-lab-for-linux, 1 each in melete and mq-gateway-replay-lab,
+  and 23 in mq-rest-admin-python. Outside those paths, where the gate never
+  looks, mq-resiliency-lab-for-linux has 2 in its separate
+  `components/mq-resiliency-clients` uv project, and mq-rest-admin-python
+  has 10 under `docs/archive/`.
 
 Python has no central configuration today: each repo's `pyproject.toml`
 carries its own ruff and mypy settings, while Rust and TypeScript use config
@@ -217,10 +224,16 @@ rather than a convention.
 - vergil-actions' `reports.sh` drops `quality-mypy.xml` and `mypy` from its
   `python/typecheck` entries, its header table and its tests.
 - `reports.sh` fails on a listed report that is missing, so vergil-actions
-  stops listing the mypy report before vergil-tooling stops writing it:
-  vergil-actions releases its contract change first, then vergil-tooling
-  releases the gate change. No report is added. The epic plans this as a
-  coordinated release (§6).
+  stops listing the mypy report before vergil-tooling stops writing it. No
+  report is added.
+- vergil-tooling's own CI runs its unreleased code under the *released*
+  vergil-actions, so the gate change's own PR passes CI only once a
+  vergil-actions release that no longer lists the mypy report is out. The
+  vergil-actions release therefore comes before the gate change merges, not
+  merely before the tooling release, and the two releases are ordered, not
+  coordinated: the epic has no coordinated release task. Between the two
+  releases the gate still writes `quality-mypy.xml` but the evidence no
+  longer lists it, which the anti-goal allows (§2).
 
 ### 5.3 Everything else that names mypy
 
@@ -232,14 +245,21 @@ rather than a convention.
   vergil-tooling release that stops writing `quality-mypy.xml`. Each repo's
   `.gitignore` then changes only through the managed-files sync, never by
   hand inside the fence.
-- vergil-claude-plugin's host-container-tools list.
+- vergil-claude-plugin's repository standards. Two mentions stay, because
+  neither says Vergil runs mypy: the host-container-tools list, which names
+  tools that must run in the container rather than tools Vergil runs, and
+  keeps warning in repos that still carry mypy; and the hooks page's
+  description of an earlier, removed hook that ran mypy, which is history.
 - Every Python repo of §3.1: dev dependencies, `[tool.mypy]` and lockfile,
   and the fixtures' site index; and its locked ty raised to the minimum
   version (§5.1) or later.
-- Every `# type: ignore` comment in a Python repo of §3.1. Each is first
-  removed by fixing the code it suppresses, where that is straightforward;
-  only where it is not, it is converted to `ty: ignore[<rule>]` with its
-  reason (§5.4).
+- Every `# type: ignore` comment in `src/` and `tests/` of a Python repo of
+  §3.1. Each is first removed by fixing the code it suppresses, where that
+  is straightforward; only where it is not, it is converted to
+  `ty: ignore[<rule>]` with its reason (§5.4). Comments outside those
+  paths (a separate uv project under `components/`, or `docs/archive/`)
+  are out of scope: the gate never checks them, so they neither weaken nor
+  break it.
 - The live site and standards docs in vergil-tooling, vergil-actions,
   vergil-claude-plugin and vergil-containers. The Python `type-hints.md`
   standard states what the gate now enforces (ty at its strictest, with the
@@ -288,13 +308,17 @@ review is what catches it.
     also passes today's gate. That command runs today, before the gate
     exists. The preparation only adds strictness: it lowers no rule and
     adds no suppression.
-  - **Quiet period.** Once every repo's preparation has merged, the human
-    attests that no agent is doing development in any Python repo of §3.1,
-    vergil-tooling included, and coordinates it across the other active
-    epics, so no new violation lands between the preparation and the
-    release. The one exception is the gate change itself in vergil-tooling.
-    The coordinated release task records the attestation as a
-    precondition.
+  - **Quiet period.** Once every repo's preparation has merged and the
+    vergil-actions release is out (§5.2), the human attests that no agent
+    is doing development in any Python repo of §3.1, vergil-tooling
+    included, and coordinates it across the other active epics, so no new
+    violation lands between the preparation and the release. The
+    exceptions are this epic's own work in vergil-tooling that the release
+    needs: the gate change, any fix PR split off it that passes today's
+    gate, and the gate's docs. The attestation is recorded on a validation
+    task of its own, which the gate change waits for. The pause ends in
+    each repo when its sweep merges, and in vergil-tooling, which has no
+    sweep, when the release is recorded.
   - **The gate merges only once it can ship.** There is no way to hold
     vergil-tooling's releases, and any release cut after the gate change
     merges carries it. So the gate change merges only after the quiet
@@ -329,14 +353,16 @@ review is what catches it.
   reason.
 - A mapping of each check strict mypy enables (for example
   `disallow_untyped_defs`, `disallow_any_generics`, `warn_unused_ignores`,
-  `disallow_untyped_calls`) to the ty or ruff rule the gate enforces in its
-  place, or to an accepted gap where neither tool supports it.
+  `disallow_untyped_calls`), and each further check a repo of §3.1 enables
+  beyond strict, to the ty or ruff rule the gate enforces in its place, or
+  to an accepted gap where neither tool supports it.
 - The minimum ty version.
 - Each repo's preparation before the release, the quiet period's
   precondition and the post-release sweep: how each repo's `develop` is
   validated against the released gate, and its fix
   tasks (§6).
 - How the work splits into tasks and PRs, the proxy epics for the tasks in
-  other orgs, and the coordinated release task's shape.
+  other orgs, and the order of the two releases and the quiet-period task
+  (§5.2, §6).
 - The size of the fail-forward fixes in each repo, found by running the
   stricter checks.

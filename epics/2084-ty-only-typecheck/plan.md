@@ -95,6 +95,13 @@ above on each repo's `develop` at planning time. Every one is in `tests/`;
 | mq-resiliency-observability | 199 | 0 | 0.0.59 |
 | mq-rest-admin-python | 0 (selects `ALL`) | 23 | 0.0.19 |
 
+The `# type: ignore` counts cover `src/` and `tests/`, the paths the gate
+checks. The comments outside them are out of scope (§5.3): the 2 in
+mq-resiliency-lab-for-linux's separate uv project
+`components/mq-resiliency-clients` (`src/mqrc/bench_client.py`), which the
+root `pyproject.toml` excludes, and the 10 under mq-rest-admin-python's
+`docs/archive/`. No task touches them.
+
 The diagnostics that ty 1.3.0 and the raised rules add are not counted
 here. Each preparation task counts them first, by running the ty gate
 command of Global Constraints through `vrg-container-run` once its ty is at
@@ -159,6 +166,7 @@ Left off, each for a reason:
 | `extra_checks` | Accepted gap: no ty 1.3.0 rule |
 | `warn_unused_configs` | Accepted gap, unless Task 5 finds that ty already rejects an unknown key in `[tool.ty]` |
 | `var-annotated` (not a flag, an error code) | Accepted gap: ty infers instead of requiring an annotation |
+| `warn_unreachable` (beyond strict; mq-rest-admin-python only) | Accepted gap, unless Task 5 finds a ty 1.3.0 rule that reports unreachable code |
 
 Task 6 writes the accepted gaps into `type-hints.md`.
 
@@ -277,20 +285,16 @@ flowchart LR
   DR --> R[retrospective]
 ```
 
-- **No coordinated release task, and no groups. This departs from §5.2,
-  which planned the two releases as a coordinated release.** vergil-tooling
+- **No coordinated release task, and no groups** (§5.2). vergil-tooling
   dogfoods its own unreleased code under the *released* vergil-actions
   (`ci-quality.yml@v2.1`). Task 5's PR stops writing `quality-mypy.xml`, so
   its own CI passes only once a vergil-actions release that no longer lists
-  that report is out. The actions release therefore comes before Task 5
-  merges, not merely before the tooling release, and the two cannot ship as
-  one group. Task 4 (release actions) comes before Task 5, through the
-  quiet-period task, and the quiet-period attestation that §6 places on the
-  coordinated release task moves to a validation task of its own,
-  `quiet-period`, which the human closes before Task 5 starts, and which
-  Task 14 checks was closed first. In the window between Tasks 4 and 14,
-  the fleet's gate still writes `quality-mypy.xml` but the evidence no
-  longer lists it, which the anti-goal allows.
+  that report is out. Task 4 (release actions) therefore comes before
+  Task 5, through the quiet-period task, and the attestation (§6) is a
+  validation task of its own, `quiet-period`, which the human closes before
+  Task 5 starts, and which Task 14 checks was closed first. In the window
+  between Tasks 4 and 14, the fleet's gate still writes `quality-mypy.xml`
+  but the evidence no longer lists it, which the anti-goal allows.
 - **The strict gate merges only once it can be released.** There is no
   mechanism that holds vergil-tooling releases, and vergil-tooling releases
   often, so a gate merged early would ship with the next routine release.
@@ -353,19 +357,25 @@ flowchart LR
 - Modify: `tests/**/*.py` (the 405 missing annotations)
 - Modify: the `src/` and `tests/` files carrying `# type: ignore`
 
-- [ ] **Step 1:** Run the eight ANN rules over the repo, through
+The ANN run and the strict ty command are this task's failing checks: RED
+is their recorded counts, GREEN is both reporting nothing that today's gate
+lets the task fix. No refactor step is required: the annotations are
+mechanical, and shared type aliases across them would only widen the diff.
+
+- [ ] **Step 1 (RED):** Run the eight ANN rules over the repo, through
   `vrg-container-run`, and confirm the count is about 405, all of them in
-  `tests/`.
-- [ ] **Step 2:** Annotate every reported function. Fixtures and helpers
+  `tests/`. Record the count in the PR body.
+- [ ] **Step 2 (GREEN):** Annotate every reported function. Fixtures and helpers
   get real types, never `Any`, wherever the type is known. ruff's unsafe
   fixes may add `-> None`; check each one.
 - [ ] **Step 3:** For each `# type: ignore`, try to fix the code so mypy
   no longer needs it, and remove the comment. Leave in place any whose fix
   is not straightforward: Task 5 converts it.
-- [ ] **Step 4: The strict ty diagnostics.** Run the ty gate command of
-  Global Constraints, for ty 1.3.0, through `vrg-container-run`. Fix in the
-  code every diagnostic whose fix passes today's gate. Record in the PR body
-  the count of what is left for Task 5 (diagnostics under a `# type: ignore`
+- [ ] **Step 4: The strict ty diagnostics.** RED: run the ty gate command
+  of Global Constraints, for ty 1.3.0, through `vrg-container-run`, and
+  record its count. GREEN: fix in the code every diagnostic whose fix
+  passes today's gate. Record in the PR body the count of what is left for
+  Task 5 (diagnostics under a `# type: ignore`
   that Step 3 left, and any whose fix today's gate rejects). If the fixes are
   more than one reviewable PR, propose a split.
 - [ ] **Step 5:** `vrg-container-run -- vrg-validate` passes (today's gate,
@@ -395,7 +405,10 @@ flowchart LR
   `python  typecheck  quality-ty.log*  ty`.
 - [ ] **Step 4:** The suite passes; the two site pages name ty alone for
   Python typecheck.
-- [ ] **Step 5:** `vrg-container-run -- vrg-validate` passes; commit.
+- [ ] **Step 5: Refactor.** Fold the `reports.test.sh` cases that now
+  differ only in the mypy file they once listed, and remove any fixture no
+  case uses. The suite still passes.
+- [ ] **Step 6:** `vrg-container-run -- vrg-validate` passes; commit.
 
 ### Task 4: Release vergil-actions (deployment)
 
@@ -559,6 +572,12 @@ flowchart LR
   remaining mypy tests and the `update_deps` fixture transcript to the ty
   command.
 - [ ] **Step 5:** The tests pass.
+- [ ] **Step 5a: Refactor.** Leave one probe path: `_run_transcribed`
+  takes its probes only from the `PreparedCommand`, with no probing of its
+  own left beside `_prepare_transcribed`. The `Transcript` fields and the
+  `ty_gate` constants each have a single source, with no copy of the rule
+  list, the ANN codes or the minimum version elsewhere. The tests still
+  pass.
 - [ ] **Step 6: Fix tooling under its new gate.** Remove mypy from
   `pyproject.toml` and `uv.lock` (`uv lock`). Run
   `vrg-container-run -- vrg-validate`, and fix every diagnostic in the code.
@@ -572,8 +591,9 @@ flowchart LR
   gate PR itself is never split.
 - [ ] **Step 7: Confirm the mapping.** Check that
   `dynamic-function-decorator-return` flags an untyped decorator on a typed
-  function, and whether ty 1.3.0 rejects an unknown `[tool.ty]` key. Record
-  the two answers in the PR body for Task 6.
+  function, whether ty 1.3.0 rejects an unknown `[tool.ty]` key, and
+  whether any ty 1.3.0 rule reports unreachable code (`warn_unreachable`).
+  Record the three answers in the PR body for Task 6.
 - [ ] **Step 8:** `vrg-container-run -- vrg-validate` passes, and writes no
   `quality-mypy.xml`. Commit.
 
@@ -607,7 +627,10 @@ flowchart LR
 ### Tasks 7–13: Prepare each Python repo
 
 One task per row of the Delivery table, each in its own repo. Each passes
-today's gate, and lowers no rule.
+today's gate, and lowers no rule. As in Task 2, the ANN run and the strict
+ty command are the failing checks: RED is their recorded counts (Steps 3
+and 5 record them before fixing), GREEN is the fixes. No refactor step is
+required, for the same reason.
 
 - [ ] **Step 1:** Raise ty to `>=1.3.0` in the dev group (unless the repo
   pins: then pin `1.3.0`), and `uv lock`. Not in Tasks 11a–11d. Where the
@@ -616,15 +639,16 @@ today's gate, and lowers no rule.
   only adds the `>=1.3.0` floor; Step 2 still runs.
 - [ ] **Step 2:** Run `vrg-container-run -- vrg-validate`, and fix every
   diagnostic the new ty reports, in the code.
-- [ ] **Step 3:** Annotate every function the eight ANN rules report, in
-  the files the task names (Tasks 9, 10, 11a–11d and 12).
+- [ ] **Step 3:** Run the eight ANN rules over the files the task names
+  (Tasks 9, 10, 11a–11d and 12), record the count in the PR body, and
+  annotate every function they report.
 - [ ] **Step 4:** Remove each `# type: ignore` whose fix is straightforward
   (Tasks 9, 10, 11e and 13). Leave the rest for the sweep.
 - [ ] **Step 5: The strict ty diagnostics** (not in Tasks 11a–11d, whose
   ty is not yet at the minimum; Task 11e, which follows them, runs it for
   the whole repo). Run
   the ty gate command of Global Constraints, for ty 1.3.0, through
-  `vrg-container-run`. Fix in the code every diagnostic whose fix passes
+  `vrg-container-run`, and record its count. Fix in the code every diagnostic whose fix passes
   today's gate. Record in the PR body the count of what is left for the
   sweep (diagnostics under a `# type: ignore` that Step 4 left, and any
   whose fix today's gate rejects). If the fixes are more than one
@@ -682,16 +706,19 @@ against.
   in place is checked by each sweep's first step (Tasks 15–21), in its own
   worktree.
 - **Acceptance:** every precondition holds. The result records the release
-  version.
+  version, and names vergil-tooling's own managed-files sync PR that drops
+  `.mypy_cache/` and `quality-mypy.xml` from its `.gitignore` fence: merged,
+  or open, by its ref. Tooling has no sweep, so this task tracks its fence.
 
 ### Tasks 15–21: Sweep each Python repo
 
 One task per repo. Each is the repo's first PR after the release, and the
 other epics paused there wait for it.
 
-- [ ] **Step 1:** In the task's worktree on a fresh `develop`, run
-  `vrg-container-run -- vrg-validate`, and confirm from `quality-ty.log`
-  that it is the released gate.
+- [ ] **Step 1 (RED):** In the task's worktree on a fresh `develop`, run
+  `vrg-container-run -- vrg-validate`, confirm from `quality-ty.log` that
+  it is the released gate, and record what it reports in the PR body. The
+  later steps are GREEN; no refactor step is required.
 - [ ] **Step 2:** Convert each remaining `# type: ignore` to
   `ty: ignore[<rule>]` with its reason, or fix the code and remove it.
 - [ ] **Step 3:** Fix every other diagnostic in the code. If the fixes are
@@ -716,7 +743,10 @@ other epics paused there wait for it.
   `[tool.mypy] python_version`, which Step 4 removes. Keep the floor
   guard: rename the test for ruff and ty, and assert instead that no
   `[tool.ty.environment] python-version` is set, or that it equals the
-  floor, so ty's target stays the `requires-python` floor.
+  floor, so ty's target stays the `requires-python` floor. Write the new
+  assertion first, and show it fails against a `pyproject.toml` whose
+  `[tool.ty.environment] python-version` is set off the floor, before the
+  mypy assertion is removed.
 - [ ] **Step 5:** `vrg-container-run -- vrg-validate` passes; commit.
 - **Acceptance**, on top of the merged PR: the repo's managed-files sync
   PR, with the fence without the mypy lines, has merged, or the task names
