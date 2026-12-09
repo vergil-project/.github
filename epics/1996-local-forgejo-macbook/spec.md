@@ -457,7 +457,11 @@ upgrade falls inside this epic, and each stable release can carry breaking chang
   requests, and which gates stay with the human shrinks as autonomy grows. Some rights are
   expected to stay human for good: creating repositories, and the other architectural decisions
   that expand the fleet, belong to the human, so `agent-user` does not create repositories
-  or organizations, and setup enforces both on the server.
+  or organizations, and setup enforces both on the server. Setup proves the limits by a read-back
+  of `max_repo_creation`, `allow_create_organization` and `is_admin`; `POST /user/repos` and
+  `POST /orgs/home/repos` are named scope refusals (403, because the agent token lacks those
+  scopes), `POST /orgs` is the creation-permission refusal, and V1 proves the server's
+  enforcement with a short-lived write-scoped probe token.
 - **No long-lived admin token.** The setup scripts create accounts and tokens with Forgejo's
   server-side admin command, which needs no account. Where a setup change needs the API, setup
   uses a throwaway site administrator, made with `forgejo admin user create --admin` for that
