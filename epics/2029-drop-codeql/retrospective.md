@@ -27,7 +27,7 @@ allow automated CI analysis. Semgrep and Trivy stay. The removal ran in four
 steps, each released before the next: rulesets, then the job and action,
 then the caller lines and the tooling, then the input.
 
-**What shipped:** all four steps, in order, across 16 repos in three orgs.
+**What shipped:** all four steps, in order, across 18 repos in three orgs.
 No fleet ruleset requires a CodeQL check, `ci-security.yml` has no `codeql`
 job and no `run-codeql` input, vergil-tooling no longer knows about CodeQL
 (`vrg-sarif-evaluate` is gone), no fleet `ci.yml` passes `run-codeql`, and
@@ -35,7 +35,7 @@ the current docs no longer describe CodeQL as fleet tooling. One fixture run
 per language (python, rust, TypeScript) confirmed the released change.
 
 **Counts:** 35 tasks (34 closed by the work, plus this retrospective), 23
-PRs merged (24 with this one), 16 repos touched and 7 releases cut.
+PRs merged (24 with this one), 18 repos touched and 7 releases cut.
 
 | Step | PR | What it did |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ PRs merged (24 with this one), 16 repos touched and 7 releases cut.
 | vergil-tooling v2.1.376 (step 3) | Tue 08 Dec 2026, 18:37 UTC |
 | vergil-actions v2.1.110 (step 4) | Wed 09 Dec 2026, 14:43 UTC |
 
-**Repos touched (16):** vergil-project/.github, docs, packages,
+**Repos touched (18):** vergil-project/.github, docs, packages,
 vergil-actions, vergil-claude-plugin, vergil-containers, vergil-python,
 vergil-services, vergil-tooling, vergil-vm and the three fixtures
 (python-lib, rust-lib, ts-lib); mnemosys-project/.github, docs and melete;
