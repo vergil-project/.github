@@ -1063,8 +1063,9 @@ around (§7, §8).
   carry no expiry, the per-user limit's method, the owner, site-admin and
   job-token behaviour against branch protection, the tag-protection mechanism and who
   bypasses it, that v17 sets no job-token permissions, the protection
-  bodies, that a refused repository creation reads as a 500, that `pmoore` can merge through
-  the API and `agent-user` gets a 405, the private organization's call, the reserved-name results for the account names, and
+  bodies, that the agent token's scopes refuse a repository creation with a 403 before any limit
+  is read, that `pmoore` can merge through the API and `agent-user` gets a 405, the private
+  organization's call, the reserved-name results for the account names, and
   the places where v17 expresses a right more finely than GitHub (§5.3).
   If the record lacks any of them, stop for the human before writing any code. The record
   confirms only the account deletion path, which needs no password. It does not settle how
@@ -1079,9 +1080,12 @@ around (§7, §8).
     the `forgejo admin user create` call for `pmoore` carries no `--admin`, and only
     `forge-admin`'s and the throwaway administrators' do; the one token minted in a setup run
     is for a throwaway administrator, and no call uses `forge-admin`'s token;
-    a `POST /user/repos` as `agent-user` returns 500 with the limit message, which the check
-    reads as the limit working, and any 201 fails it; `POST /orgs/<org>/repos` returns 403
-    (Review focus 17);
+    the limit is proved by a read-back of `agent-user`'s `max_repo_creation` (0),
+    `allow_create_organization` (false) and `is_admin` (false), not by a 500 from
+    `POST /user/repos`, which the agent token's scopes refuse with a 403 before the limit is
+    read; `POST /user/repos` and `POST /orgs/<org>/repos` return their named scope refusals
+    (403), `POST /orgs` returns the creation-permission refusal (403, the doer's name as its
+    message), and any 201 fails the check (Review focus 17);
     `agent-user`'s repository limit is set to `0` and the instance-wide limit is not; the
     token file is mode `0600`; a second run, with a forge whose token matches the file,
     creates nothing and leaves the token file unchanged; a token file whose last 8
@@ -2196,3 +2200,84 @@ stay as written.
   `portForwards` rules first-match-wins. The ignore-all rule then catches only automatic
   forwards, so an agent VM forwards only what its repository lists. An explicit forward that
   uses `FORGE_PORT` is still refused by `vrg-vm` with exit 1, naming the port.
+
+### 2026-12-08: D1's findings carried into the plan
+
+**Authority:** the human's requests and approvals on D1's findings, cited per item in the list
+under **What changed**: D1 comment 7530541668 (the stack directory collision, the fix asked for
+by the human), coordinator comment 7530693391 (the human approved filing
+vergil-project/vergil-services#24), and the human's requests and rulings on the other items
+listed there, each cited by its ref.
+
+**Why.** D1 is the first run of the services host on the Mac, and its findings showed that
+parts of the spec and this plan did not match the machine. The stack directory name collided
+with `/etc/services`. The VM's MAC address pin is not applied under `user-v2`. The
+`limactl list --json` keys the plan relied on are not the ones the tool reports. The firewall
+and the forge networks' subnets needed fixing in step with each other.
+
+**What changed.** The plan now records the following. The 2026-12-08 entries above stay as
+written; where an item below says it supersedes one of them, the item governs.
+
+- vergil-project/vergil-services#23: the stack directory collided with `/etc/services` (D1
+  comment 7530541668). The human asked for the fix.
+- vergil-project/vergil-services#24: the MAC pin is not applied under `user-v2` (coordinator
+  comment 7530693391). The human approved filing it. This supersedes the 2026-12-08 entry's
+  "The services template pins the VM's MAC address": D1 records the guest's `eth0` MAC and
+  `leases.json` instead.
+- vergil-project/vergil-services#26: the `limactl list --json` keys (`dir`, `hostAgentPID`).
+  The human asked for the fix.
+- vergil-project/vergil-services#27: a firewall fix for the internal network. The human asked
+  for it and ruled on its item.
+- vergil-project/vergil-services#30: filed to keep the forge networks' subnets in step with the
+  firewall. The human approved filing it.
+- The check changes: D1's MAC pin check became the leases check. V3 gained the address-stability
+  check after a reboot, and the deferred live check of Time Machine encryption. V2 gained the
+  per-rule DNS test.
+- The intake items vergil-project/.github#2086 (upstream candidates) and #2092 (`fj` on amd64).
+
+### 2026-12-09: D1's fixes, resumed runs and new tasks
+
+**Authority:** the human asked for, approved or ruled on each D1 fix listed below, as the
+issue that records them states. The resumed runs follow the human's scope changes on
+vergil-project/vergil-services#7. The new tasks were asked for by the human, or ruled to
+belong to this epic, as cited under **What changed**.
+
+**Why.** D1's fixes were found by running D1, and each one changes what the plan or its
+tasks must say. The resumed runs and the new tasks follow from D1's outcome and the scope
+the human set. The entry records them so that the plan matches the merged code.
+
+**What changed.** The plan now records the following. Where an item says it supersedes a
+2026-12-08 phrase, that earlier entry stays as written.
+
+- The D1 fixes:
+  - vergil-project/vergil-services#32: the runner secret's newline.
+  - #33: the ruleset is loaded at boot by `services-firewall.service` without flushing other
+    tables, and `nftables.service` is masked. This supersedes the 2026-12-08 entry's
+    "nftables is loaded by `nftables.service` at boot".
+  - #36: `setup-accounts` creates `forge-admin` first, and deletes a throwaway administrator
+    only once another exists. This refines the 2026-12-08 entry's "deletes the account ... on
+    every exit".
+  - #37 and #41: the live-check scripts.
+  - #38: the container networks.
+  - #44: nerdctl's `host` and `none` networks.
+  - #46: the teams' unit permissions.
+  - #48: the agent's limits proved by read-back. The human accepted N0.9 and N0.10, and the
+    server-enforcement probe moved to V1.
+  - #50: `upgrade` reads `Config.Image` and the real version line.
+  - #51: `status` service lines.
+  - #52: the VM's listeners.
+- D1's resumed runs: two rebuilds, each with one down-then-up restart check, and no second
+  backup (the human's scope changes on vergil-project/vergil-services#7). D1 records subnets,
+  not addresses, and V1 and V2 read addresses live. The `192.168.104.3` probe moved to V1. D1
+  closed SUCCESS at vergil-services `aa0abc0`. Its issue body's step 2 (a root-installed
+  helper) was replaced by PR #2090.
+- vergil-project/vergil-services#55: a new task, the services host architecture diagram, with
+  the human, alongside the documentation review, after V3 and epic vergil-project/.github#2053's
+  image tooling. The human asked for it.
+- vergil-project/vergil-services#56: the `agent-audit` Ops job and the hook shim, from the
+  hoshin review of 2026-12-09, which the human ruled belongs to this epic. The human created
+  the repo's `automation` environment and its App secrets. Tooling intake:
+  vergil-project/vergil-tooling#5841. Before the epic closes: a green nightly Ops run including
+  `agent-audit`, and the security records re-checked.
+- vergil-project/vergil-services#30 and #51 (batch, PR #59): the subnets are pinned from one
+  definition, and `status` refuses a mismatch.
