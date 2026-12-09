@@ -649,3 +649,7 @@ and not from the plan.
   retrospective`, title `Retrospective: epic-visuals`), blocked by the
   documentation review. Authored with `epic-retrospective`; its merge
   closes the epic.
+
+## Evolution during execution
+
+**2026-12-09: a security-class task added to unblock Task 3's release.** Task vergil-project/vergil-containers#1115 ("Suppress the two new tar-8-only node-tar findings in .trivyignore", merged as vergil-containers PR #1116) was added under the epic to unblock Task 3's vergil-containers release, after its release PR failed the image vulnerability gate on a newly published finding unrelated to this epic. Authority: the human's ruling recorded on the epic, `Human ruling: security: 1 findings: file — vergil-project/vergil-containers#1115`, <https://github.com/vergil-project/.github/issues/2053#issuecomment-7523264681> (2026-12-08T16:19:59Z).
