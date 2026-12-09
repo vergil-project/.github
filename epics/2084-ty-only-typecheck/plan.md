@@ -823,3 +823,46 @@ Two mentions stay, on purpose:
   retrospective`, title `Retrospective: ty-only-typecheck`), blocked by the
   documentation review. Authored with `epic-retrospective`; its merge
   closes the epic.
+
+## Evolution during execution
+
+**2026-12-08: mq-rest-admin-project leaves the epic.** The org has been
+inactive for months, so the epic keeps to vergil-project, mnemosys-project
+and logical-minds-foundry. Tasks 13 and 21
+(mq-rest-admin-project/mq-rest-admin-python#538 and #539) close as moved,
+and one task carries their work under the repo's ad-hoc epic:
+mq-rest-admin-project/mq-rest-admin-python#540. That task is blocked by the
+vergil-tooling release and also needs the repo's CLAUDE.md template sync
+first, since the task-dispatch hook refused Task 13 for missing template
+markers. Authority: the human's ruling N0.1 on the epic,
+<https://github.com/vergil-project/.github/issues/2084#issuecomment-7531003930>
+(plan reset point 4).
+
+**2026-12-08: three filelock bump tasks added.** filelock 4.2.4 in `uv.lock`
+failed the audit stage on develop in the three logical-minds-foundry repos,
+blocking Tasks 10, 11a-11d and 12. One lock-only task per repo was added
+under logical-minds-foundry/.github#443:
+logical-minds-foundry/mq-gateway-replay-lab#361,
+logical-minds-foundry/mq-resiliency-lab-for-linux#1778 and
+logical-minds-foundry/mq-resiliency-observability#107. Each repo's
+preparation tasks ran only after its bump merged. Authority: the human's
+ruling N0.2 on the epic, the same comment as above
+(<https://github.com/vergil-project/.github/issues/2084#issuecomment-7531003930>).
+
+**2026-12-08: the ty gate command runs through uv in the container.** `ty` is
+not on the container PATH, so the plan's command runs as
+`vrg-container-run -- uv run ty check ...` with the same arguments.
+Authority: the human's ruling N0.2 on vergil-project/vergil-fixture-python-app#115.
+The wording fix itself is a documentation-review item on
+vergil-project/vergil-tooling#5814.
+
+**2026-12-09: the up-front quiet period becomes two short windows.**
+vergil-tooling cannot be paused for long while other epics fix bugs there,
+and the preparation left almost nothing for the sweeps. The new windows are
+a vergil-tooling freeze from the human's confirmation on Task 5 until Task 14
+records the release, and, in each other in-scope repo, a pause from the
+release until its sweep merges. The quiet-period task closed on the human's
+scope change, and Task 5 started before the freeze. Its run stops before
+merge review until the human confirms the freeze, then rebases and fixes
+what landed meanwhile. Authority: the human's Scope change comments on
+vergil-project/vergil-tooling#5812 and vergil-project/vergil-tooling#5809.
