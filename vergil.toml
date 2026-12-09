@@ -11,5 +11,10 @@ integration-tests = false
 release = false
 docs = false
 
+[container]
+# Temporary: dev images until the prod publish returns; revert per vergil-project/.github#2098.
+prefix = "dev"
+env-prefixes = []
+
 [dependencies]
 vergil = "v2.1"
