@@ -9,8 +9,10 @@
 Cut the wall-clock time and runner time of the fleet's CI/CD gates without
 lowering their coverage or security bars. The work is a refactor of the shared
 CI/CD layout in `vergil-actions` on GitHub Actions, and of the parts of
-`vergil-tooling` that generate the callers and the rulesets. Its shape should
-move to Forgejo Actions later as an incremental change, not a rebuild.
+`vergil-tooling` that generate the callers and the rulesets. It also removes
+the CI evidence archival system, which costs jobs, artifacts and tooling on
+every run and has no consumer. Its shape should move to Forgejo Actions later
+as an incremental change, not a rebuild.
 
 ## 2. Why
 
@@ -43,6 +45,13 @@ uses a fresh baseline taken before phase 1 lands (section 7.3).
 `vergil-tooling` is the most complex caller, so it was the one profiled. The
 same overheads apply to every caller in proportion to the jobs it runs.
 
+The CI evidence system (each gate uploads a `ci-evidence-<gate>` artifact, a
+`<gate> / evidence` job asserts it, and the release harvests, attests and
+attaches a bundle of them) was built for audits that nobody runs. It adds a
+job and artifact steps to every gate workflow, a release-time gate, and a set
+of name-keyed tables in the tooling that every change to the check names must
+keep in step.
+
 ## 3. Context
 
 ```mermaid
@@ -62,18 +71,21 @@ flowchart LR
     V["ci-version-bump"]
     P["ci-package"]
     CD["cd-release, cd-docs"]
+    EV["evidence actions<br/>(removed)"]
   end
 
   subgraph tooling["vergil-tooling"]
     GEN["vrg-github-repo-init:<br/>ci.yml template"]
     RS["vrg-github-repo-config:<br/>required checks"]
     TS["test suite<br/>(retry backoff sleeps)"]
+    CE["vrg-ci-evidence and the<br/>evidence-gate tables (removed)"]
   end
 
-  subgraph images["vergil-containers: images on GHCR"]
+  subgraph images["vergil-containers"]
     BASE["base"]
     LANG["python, rust, ts-node, ...<br/>(FROM base)"]
     PKG["pkg-ubuntu, pkg-rhel"]
+    CI["ci-images.yml<br/>(evidence job removed)"]
   end
 
   RUN["Runner: GitHub-hosted today,<br/>Forgejo self-hosted later.<br/>Each job: fresh VM, image pull, checkout"]
@@ -85,16 +97,20 @@ flowchart LR
   S & D --> BASE
   P --> PKG
   CD --> BASE & LANG & PKG
+  CD -. harvested .-> CE
   BASE --> LANG
   actions --> RUN
   TS -. critical path .-> T
 ```
 
-Three repos change: `vergil-actions` (the reusable workflows and composite
-actions), `vergil-tooling` (the `ci.yml` template, the ruleset's required
-checks, the release evidence harvester, the CI-gate producibility
-cross-check, and the test suite), and the callers, which pick up the change through
-the managed-file sync. `vergil-containers` keeps its images as they are.
+Four repos change: `vergil-actions` (the reusable workflows and composite
+actions, and the removal of the evidence actions and the release's evidence
+steps), `vergil-tooling` (the `ci.yml` template, the ruleset's required
+checks, the CI-gate producibility cross-check, the removal of
+`vrg-ci-evidence` and the evidence-gate tables, and the test suite),
+`vergil-containers` (its `ci-images.yml` loses its evidence job; its images
+stay as they are), and the callers, which pick up the change through the
+managed-file sync.
 
 ## 4. Goals, non-goals and anti-goals
 
@@ -103,6 +119,7 @@ the managed-file sync. `vergil-containers` keeps its images as they are.
 - Lower CI and CD wall-clock time and runner time across the whole fleet.
 - About 3 min median CI wall-clock on `vergil-tooling`, from 6.0 min. This is
   an aim, not a hard requirement.
+- Remove the CI evidence archival system, producers and consumers alike.
 - Measure the effect after each phase, on `vergil-tooling` and a sample of
   the fixtures.
 
@@ -112,11 +129,12 @@ the managed-file sync. `vergil-containers` keeps its images as they are.
 - Changing the packaging images or the packaging jobs, beyond running them in
   parallel with the gates. Packaging stays: the capability is still wanted.
 - Cutting gates. Semgrep stays, and so do the per-PR package install-tests.
+- Holding full gate coverage during the rollout (section 5).
 
 **Anti-goals** (failures even if the gates get faster).
 
-- Losing a gate's own report or its evidence.
-- Any drop in coverage or in the security bar.
+- Losing a gate's own report: its log, its job summary or its SARIF upload.
+- Any drop in coverage or in the security bar once the rollout is done.
 - A core design that depends on a mechanism only GitHub has, which would
   turn the Forgejo move into a rebuild.
 
@@ -127,18 +145,18 @@ the managed-file sync. `vergil-containers` keeps its images as they are.
   check (section 7.2 lists them all). Changing them is a change to the
   tooling's ruleset, released together with the `vergil-actions` release that
   emits the new names.
-- Two more tooling consumers read the current layout. The release gate,
-  `vrg-ci-evidence harvest`, works per gate: it finds each gate's
-  `<gate> / evidence` job and downloads its `ci-evidence-<gate>` artifact. The
-  CI-gate producibility cross-check (`_reusable_pr_contexts`) lists the
-  contexts each reusable workflow emits.
+- The CI-gate producibility cross-check (`_reusable_pr_contexts`, with
+  `_PRODUCIBLE_GATE_CATALOG`) lists the contexts each reusable workflow emits,
+  and changes with the check names.
 - Each caller's `ci.yml` is a thin caller generated by `vrg-github-repo-init`
   and kept in step by the managed-file sync. Callers move to a new layout by
   a template change and a sync, not by hand.
 - Callers pin the reusable workflows by release line (`@v2.1`), so a change to
   the job layout reaches them only through a `vergil-actions` release.
-- The CI evidence design (`vergil-actions#836` and its successors) stays: each
-  gate writes its own report, and the evidence is assembled from them.
+- A temporary gap in the gates during the rollout is acceptable: a window in
+  which a repo requires fewer checks than it runs, or merges with a check
+  missing, while the ruleset and the workflows change in turn. The plan
+  sequences the cut-over; no transition mechanism is built for it.
 - The repos are public. A fork's PR has no token that can write to the
   registry.
 - `vergil-tooling` currently runs on `dev` container images, temporarily
@@ -154,10 +172,10 @@ Three approaches were weighed. Each carried the same quick wins (section 7.1).
 | **B. Fewer, merged jobs.** The quick gates become separate steps of one `checks` job; `test` and `docs` stay separate. | Cuts about 11 pulls and installs to about 3–4, needs no new infrastructure and matches how `vrg-validate` runs locally, but changes the required check names fleet-wide and shows a failure as a failed step rather than a red check per gate. |
 | **C. Both: B first, then A's image under B's jobs.** | The fewest pulls and close to no setup per job, so wall-clock becomes mostly the test job. Carries both sets of costs, phased so the larger and simpler win lands first and is measured. |
 
-**Chosen: C**, delivered as B, then a measurement, then A. Forgejo ships a
-container registry, and a self-hosted runner that keeps images cached makes
-the reused image nearly free there (a judgment, to be checked during the
-Forgejo work).
+**Chosen: C**, delivered as B, then a measurement, then A as a follow-up
+(section 7.4). Forgejo ships a container registry, and a self-hosted runner
+that keeps images cached makes the reused image nearly free there (a
+judgment, to be checked during the Forgejo work).
 
 ## 7. Design
 
@@ -178,9 +196,10 @@ Independent changes, each its own task.
   `fetch-depth: 0` to a blobless clone (`filter: blob:none`) or a targeted
   fetch. The saving of each is measured before it is switched, since the
   `.git` of `vergil-tooling` is 766 MB.
-- **CD duplicates.** CD runs its nav check on the site it deploys instead of
-  building the site a second time for the check, and runs `docs / report`
-  without a container.
+- **CD duplicates.** CD builds the docs site once, runs its nav check on that
+  build, and publishes only if the check passes: the build and the push are
+  separate steps, so nothing is published before the check. It also runs
+  `docs / report` without a container.
 - **Skip release back-merge CI on a tested tree plus the version bump.** A
   `release/post-*` PR whose head is a tree that has already passed CI plus
   exactly the next-version bump (a diff that touches only the version files,
@@ -189,65 +208,84 @@ Independent changes, each its own task.
   Any other difference runs the full CI. The check is exact, so nothing
   untested passes.
 
-### 7.2 Phase 2: fewer jobs
+### 7.2 Phase 2: fewer jobs, no evidence
 
-A new reusable CI layout in `vergil-actions` with these jobs:
+**Removing the CI evidence system.** Every part of it goes:
+
+- in `vergil-actions`, each gate workflow's `evidence` job and its
+  `ci-evidence-<gate>` artifact uploads, the `actions/ci/evidence/` actions,
+  and `cd-release`'s evidence gate and attach steps;
+- in `vergil-containers`, the `evidence` job of `ci-images.yml`;
+- in `vergil-tooling`, `vrg-ci-evidence`, its library, the evidence-gate
+  tables in `github_config.py` (`classify_evidence_gate` and the tables it
+  reads, `_EVIDENCE_GATE_ORDER`, `_MATRIXED_EVIDENCE_GATES`) and every caller
+  of them, and the CI evidence convention guide and the docs that point to it.
+
+A release is then gated by the required checks on its release PR, as every
+merge already is. Each gate keeps its own report: its log, its job summary
+and, for the scanners, its SARIF upload.
+
+**The new layout.** A new reusable CI layout in `vergil-actions` with these
+jobs:
 
 - **`resolve`.** Replaces the per-workflow `matrix`, `setup` and
   `container-prefix` jobs: it resolves the version matrix, the image and every
   output the other jobs need, once.
-- **`checks`.** Runs the quick gates as separate steps, each producing its own
-  report as today: lint, typecheck, common, custom, build, audit,
-  design-guard and version-bump. It runs on the language image. Every step
-  runs whatever an earlier step did, each gate's result is recorded, and the
-  job fails at the end if any gate failed, so every gate reports on every
-  run.
+- **`checks`.** A matrix over the repo's supported versions, one leg per
+  version, each on that version's language image. Each leg runs the quick
+  gates as separate steps, each producing its own report as today. The
+  per-version gates (lint, typecheck, build and audit, as each language
+  declares them) run on every leg. The repo-level gates (common, custom,
+  design-guard and version-bump) and each language's run-once kinds (today
+  C++ lint and audit, and TypeScript lint, audit and typecheck) run on the
+  primary version's leg only. Which gate runs per version is as the current
+  workflows define it. A single-version repo has one leg. Within a leg, every
+  step runs whatever an earlier step did, each gate's result is recorded,
+  and the leg fails at the end if any gate failed, so every gate reports on
+  every run.
 - **`security`.** Runs semgrep, on the language image (built from `base`, so
-  the `base` image is no longer pulled for it). It runs no repository code,
-  so nothing from the PR runs in the same job as the scanner.
+  the `base` image is no longer pulled for it). It installs its tooling as
+  semgrep's job does today. In `vergil-tooling`, that install is the PR's
+  own code, so the PR's version of the scan and SARIF-filter commands runs in
+  the job that judges it; this is an accepted risk.
 - **`trivy`.** Stays its own job on the bare runner, as today, with its
   SARIF upload.
-- **`test`.** The unit tests, still a job of its own because it is the
-  critical path.
+- **`test`.** The unit tests, a matrix over the supported versions as today,
+  still a job of its own because it is the critical path.
 - **`docs`.** The docs build, on the language image.
-- **One evidence job,** which assembles the evidence from the jobs' reports.
-  Reports produced within one job no longer need to be uploaded and
-  downloaded to cross a job boundary.
 - **Packaging** keeps its jobs and images, and runs in parallel with the
   gates.
 
-A gate that must run on every language version (typecheck and unit tests in
-some repos) keeps a matrix over versions; a run-once gate runs on the primary
-version only. Which gates are which is the builder's call, from what the
-current workflows do.
+Where a job matrix's legs vary by repo, a small aggregate job may stand in as
+the single required check for it; it carries no artifact.
 
 The required checks change as follows. Each check is required today only
 where the condition holds; the new layout keeps the same conditions.
 
 | Required today | Condition | In the new layout |
 |---|---|---|
-| `quality / evidence` | always | the evidence of `checks` |
-| `audit / evidence` | the language has a dependency audit | the evidence of `checks` (its audit step) |
-| `version / version-bump` | the repo releases | the evidence of `checks` (its version-bump step) |
+| `quality / evidence` | always | the `checks` legs |
+| `audit / evidence` | the language has a dependency audit | the `checks` legs (their audit step) |
+| `version / version-bump` | the repo releases | the `checks` primary leg (its version-bump step) |
 | `security / semgrep` | always | the `security` job |
 | `security / trivy` | always | the `trivy` job, unchanged |
 | GHAS `Trivy` | always | kept, unchanged |
 | `docs / docs` | the repo publishes docs | the `docs` job |
-| `test / evidence` | the language has unit tests | the evidence of `test` |
+| `test / evidence` | the language has unit tests | the `test` legs |
 | `test / integration / <v>` | integration tests are enabled | unchanged |
-| `package / evidence` | the repo packages | unchanged |
-| `images / evidence` | the repo builds PR images (`vergil-containers`) | unchanged |
+| `package / evidence` | the repo packages | the packaging jobs |
+| `images / evidence` | the repo builds PR images (`vergil-containers`) | the image build jobs of `ci-images.yml` |
 
-The new check names are the builder's call. Two tooling consumers change
-with them: `vrg-ci-evidence harvest` reads the evidence of the new layout,
-and the producibility cross-check lists the contexts the new workflow emits.
+The new check names are the builder's call. The producibility cross-check
+lists the contexts the new workflows emit.
 
-The change ships as a `vergil-actions` release and a `vergil-tooling` release
-(the ruleset's required checks, the `ci.yml` template, the harvester and the
-cross-check), coordinated so no repo is left requiring checks that no longer
-run, and then a fleet-wide managed-file sync. No other release runs while
-these releases are in progress. CD (`cd-docs`, `cd-release`) gets the same
-treatment where it has the same pattern.
+The change ships as a `vergil-actions` release, a `vergil-tooling` release
+(the ruleset's required checks, the `ci.yml` template, the cross-check and
+the evidence removal) and a `vergil-containers` change, then a fleet-wide
+managed-file sync. The old reusable workflows stay in the `@v2.1` release line
+until every caller has synced. No other release runs while these releases
+are in progress. CD (`cd-docs`, `cd-release`) gets the same treatment where
+it has the same pattern.
 
 ### 7.3 Measurement
 
@@ -258,27 +296,29 @@ and CD wall-clock and runner time per run, by bucket) on runs after
 the epic. The result decides how much phase 3 is worth and where it should
 focus.
 
-### 7.4 Phase 3: the reused CI image
+### 7.4 Phase 3: the reused CI image (a follow-up)
 
-- The image is `language image + vergil-tooling + project dependencies`,
-  tagged by a key that covers every input that affects its build.
+Phase 3 is not built in this epic. Once the phase 2 measurement is recorded,
+a follow-on task opens a phase 3 epic, or records that it is not worth doing.
+This section is the direction that epic starts from:
+
+- The image is the language image plus released `vergil-tooling` plus the
+  project's third-party dependencies, tagged by a key that covers every
+  input that affects its build. A project's own code is never in the image:
+  every job installs the repo's own package from the PR checkout, so
+  `vergil-tooling` tests its PR's code and still reuses the image.
 - Only trusted content builds it: a push to `develop` or `main` builds and
   pushes the image for its key when none exists. A PR run never builds or
   pushes one, and needs no registry write access.
 - `resolve` looks up the image for the run's key. When it exists, `checks`,
-  `security`, `test` and `docs` run in it and skip installing
-  `vergil-tooling` and the dependencies. When it does not (a PR that changes
-  a lockfile, or a PR from a fork), the jobs install inside themselves, as
-  today.
+  `test` and `docs` run in it and skip installing the dependencies. When it
+  does not (a PR that changes a lockfile, or a PR from a fork), the jobs
+  install inside themselves, as today.
 - Old tags are removed by a retention cleanup.
-
-Then measure again, as in 7.3.
 
 ## 8. Left to the builder
 
-- Which gates need every language version and which run once.
 - The order of the steps inside `checks`.
 - The new reusable workflow's name and the new check names.
-- The registry namespace of the CI image, its key's format and its retention.
 - The order of the coordinated releases and the fleet sync.
 - The per-test durations budget's value.
