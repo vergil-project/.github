@@ -14,10 +14,15 @@
 | Planning | Mon 7 Dec 2026, 23:21 UTC | Tue 8 Dec 2026, 20:31 UTC | 21 h 10 min |
 | Implementation | Tue 8 Dec 2026, 20:31 UTC | Wed 9 Dec 2026, 21:07 UTC | 1 d 0 h 35 min |
 
+Elapsed times are computed from the queried timestamps to the second, and
+the table shows start and end truncated to the minute, so a row can look a
+minute longer than its elapsed time. Implementation, for example, ran from
+20:31:54 to 21:07:32, which is 1 d 0 h 35 min 38 s.
+
 The implementation window starts with the spec-and-plan PR. The strict
 gate itself was on vergil-tooling's `develop` for 40 minutes before its
-release: Task 5 merged at 17:10 UTC on Wed 9 Dec and v2.1.380 was
-published at 17:51 UTC. The six sweeps then merged between 18:35 and
+release: Task 5 merged at 17:10:53 UTC on Wed 9 Dec and v2.1.380 was
+published at 17:51:33 UTC. The six sweeps then merged between 18:35 and
 18:40 UTC, so no in-scope repo was paused for more than 49 minutes.
 
 ## 0. At a glance
@@ -277,7 +282,7 @@ Task 6 re-verified them on ty 1.3.0 and ruff 0.15.4/0.17.6.
 
 ## 4. New problems & opportunities
 
-**Unaddressed-findings sweep.** 33 tasks swept (every child but this one),
+**Unaddressed-findings sweep.** 34 tasks swept (every child but this one),
 along with their 28 merged PRs, the epic issue and planning issue
 vergil-project/.github#2071. No untrusted item was skipped. Every
 `Awaiting a ruling` item on a task or on the epic has a closing ruling,
