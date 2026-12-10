@@ -200,13 +200,6 @@ Independent changes, each its own task.
   build, and publishes only if the check passes: the build and the push are
   separate steps, so nothing is published before the check. It also runs
   `docs / report` without a container.
-- **Skip release back-merge CI on a tested tree plus the version bump.** A
-  `release/post-*` PR whose head is a tree that has already passed CI plus
-  exactly the next-version bump (a diff that touches only the version files,
-  in the form the release tooling's bump writes) skips the gates. The skip
-  path still produces every required check, the GHAS `Trivy` check included.
-  Any other difference runs the full CI. The check is exact, so nothing
-  untested passes.
 
 ### 7.2 Phase 2: fewer jobs, no evidence
 
@@ -220,6 +213,11 @@ Independent changes, each its own task.
   tables in `github_config.py` (`classify_evidence_gate` and the tables it
   reads, `_EVIDENCE_GATE_ORDER`, `_MATRIXED_EVIDENCE_GATES`) and every caller
   of them, and the CI evidence convention guide and the docs that point to it.
+  One part of the library is not about evidence and stays:
+  `select_passed_attempt`, with what it needs, moves to a module of its own,
+  and the release's `confirm-main` recovery check (`_check_release_ci`) keeps
+  its behaviour of refusing to rerun a failed release run unless the release
+  PR's head has a CI attempt that passed.
 
 A release is then gated by the required checks on its release PR, as every
 merge already is. Each gate keeps its own report: its log, its job summary
@@ -230,7 +228,8 @@ jobs:
 
 - **`resolve`.** Replaces the per-workflow `matrix`, `setup` and
   `container-prefix` jobs: it resolves the version matrix, the image and every
-  output the other jobs need, once.
+  output the other jobs need, once. It also decides the release back-merge
+  skip (below).
 - **`checks`.** A matrix over the repo's supported versions, one leg per
   version, each on that version's language image. Each leg runs the quick
   gates as separate steps, each producing its own report as today. The
@@ -242,7 +241,11 @@ jobs:
   workflows define it. A single-version repo has one leg. Within a leg, every
   step runs whatever an earlier step did, each gate's result is recorded,
   and the leg fails at the end if any gate failed, so every gate reports on
-  every run.
+  every run. A leg has one checkout, of the PR's merge ref, and every gate in
+  it reads that, design-guard included. Design-guard reads the head today;
+  on the merge ref it differs only when `develop` has changed the same epic's
+  spec or plan since the PR branched, which the epic workflow does not do
+  (one session makes an epic's design changes), and then it fails closed.
 - **`security`.** Runs semgrep, on the language image (built from `base`, so
   the `base` image is no longer pulled for it). It installs its tooling as
   semgrep's job does today. In `vergil-tooling`, that install is the PR's
@@ -256,43 +259,69 @@ jobs:
 - **Packaging** keeps its jobs and images, and runs in parallel with the
   gates.
 
-Where a job matrix's legs vary by repo, a small aggregate job may stand in as
-the single required check for it; it carries no artifact.
+**Stable required checks.** A required check never names a matrix leg or
+any other job whose name or number varies by repo, by version or by PR.
+Every matrixed or variable gate (`checks`, `test`, the packaging jobs and the
+image build jobs of `ci-images.yml`) has a stable aggregate job, with no
+artifact, that is the gate's required check. A required check never passes
+because a job it depends on failed or was skipped: each required job,
+aggregate or single (`security`, `docs`), runs whatever its upstream jobs
+did, and fails unless each of them succeeded or was skipped for a stated
+reason (no images selected, the release back-merge skip).
 
 The required checks change as follows. Each check is required today only
 where the condition holds; the new layout keeps the same conditions.
 
 | Required today | Condition | In the new layout |
 |---|---|---|
-| `quality / evidence` | always | the `checks` legs |
-| `audit / evidence` | the language has a dependency audit | the `checks` legs (their audit step) |
-| `version / version-bump` | the repo releases | the `checks` primary leg (its version-bump step) |
+| `quality / evidence` | always | the `checks` aggregate |
+| `audit / evidence` | the language has a dependency audit | the `checks` aggregate (the legs' audit step) |
+| `version / version-bump` | the repo releases | the `checks` aggregate (the primary leg's version-bump step) |
 | `security / semgrep` | always | the `security` job |
 | `security / trivy` | always | the `trivy` job, unchanged |
 | GHAS `Trivy` | always | kept, unchanged |
 | `docs / docs` | the repo publishes docs | the `docs` job |
-| `test / evidence` | the language has unit tests | the `test` legs |
+| `test / evidence` | the language has unit tests | the `test` aggregate |
 | `test / integration / <v>` | integration tests are enabled | unchanged |
-| `package / evidence` | the repo packages | the packaging jobs |
-| `images / evidence` | the repo builds PR images (`vergil-containers`) | the image build jobs of `ci-images.yml` |
+| `package / evidence` | the repo packages | the packaging aggregate |
+| `images / evidence` | the repo builds PR images (`vergil-containers`) | the image build aggregate of `ci-images.yml` |
 
 The new check names are the builder's call. The producibility cross-check
 lists the contexts the new workflows emit.
 
-The change ships as a `vergil-actions` release, a `vergil-tooling` release
-(the ruleset's required checks, the `ci.yml` template, the cross-check and
-the evidence removal) and a `vergil-containers` change, then a fleet-wide
-managed-file sync. The old reusable workflows stay in the `@v2.1` release line
-until every caller has synced. No other release runs while these releases
-are in progress. CD (`cd-docs`, `cd-release`) gets the same treatment where
-it has the same pattern.
+**Skip release back-merge CI on a tested tree plus the version bump.** A
+`release/post-*` PR whose head is a tree that has already passed CI plus
+exactly the next-version bump (a diff that touches only the version files, in
+the form the release tooling's bump writes) skips the gates. `resolve`
+decides the skip, and every required check is still produced, the GHAS
+`Trivy` check included. Any other difference runs the full CI. The check is
+exact, so nothing untested passes.
+
+**Releases.** The callers pin `@v2.1`, so the change ships in this order:
+
+1. A `vergil-actions` release adds the new layout beside the old reusable
+   workflows and removes `cd-release`'s evidence gate and attach steps. The
+   old workflows and the `actions/ci/evidence/` actions stay, so every
+   caller that has not synced keeps working.
+2. A `vergil-tooling` release: the ruleset's required checks, the `ci.yml`
+   template, the cross-check and the evidence removal.
+3. Each repo's ruleset change and managed-file sync, in the order the plan
+   gives.
+4. Once every caller has synced, a `vergil-actions` release removes the old
+   reusable workflows, their evidence jobs and `actions/ci/evidence/`,
+   together with the `vergil-containers` change that removes the `evidence`
+   job of `ci-images.yml`.
+
+No other release runs while these releases are in progress. CD (`cd-docs`,
+`cd-release`) gets the same treatment where it has the same pattern.
 
 ### 7.3 Measurement
 
 Before phase 1 lands, take the baseline: the planning issue's profiling (CI
 and CD wall-clock and runner time per run, by bucket) on runs after
 2026-12-09, on `vergil-tooling` and on a sample of the fixtures. After phase
-2, rerun the same profiling and compare it with that baseline. Record both in
+1 and again after phase 2, rerun the same profiling and compare it with that
+baseline, so each phase's effect is known on its own. Record all three in
 the epic. The result decides how much phase 3 is worth and where it should
 focus.
 
@@ -320,5 +349,6 @@ This section is the direction that epic starts from:
 
 - The order of the steps inside `checks`.
 - The new reusable workflow's name and the new check names.
-- The order of the coordinated releases and the fleet sync.
+- The order of the repos in the ruleset change and the fleet sync (step 3 of
+  the release order in section 7.2).
 - The per-test durations budget's value.
