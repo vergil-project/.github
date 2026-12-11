@@ -354,20 +354,22 @@ network between the two Macs, but it follows the rules that keep that design ope
   Mac is on: no bridged mode in this epic. Every service listens only on the shared VM network
   (and the Mac itself), Forgejo's open registration is off, and a check proves the forge cannot
   be reached from the physical network.
-- **Nothing on the forge is visible without signing in.** Any agent VM, of any identity, can
-  reach the Mac's loopback and so Forgejo's front door. So Forgejo requires sign-in for all
-  viewing, forces every repository private, present and future, and keeps the organization
+- **Nothing on the forge is visible without signing in.** The agent VM template limits what an
+  agent VM can reach at Lima's gateway to DNS, DHCP, Lima's own SSH and the port forwards the
+  VM declares. Forgejo's sign-in requirement stays as defence in depth: it requires sign-in for
+  all viewing, forces every repository private, present and future, and keeps the organization
   private. A check proves that an unauthenticated request, from a VM of an identity with no
   forge account and from a runner job, reads no user, organization or repository content. A
   setting v17 lacks is reported to the human, not worked around.
 - **Only a service's front door is on the shared VM network.** Of the forge, only Forgejo's
   HTTP endpoint is reachable there; Postgres stays on a container network internal to the
   services VM. A check run from an agent VM proves it cannot reach Postgres, the services VM's
-  SSH, the runner or the data disk. The same holds on the Mac's loopback, which agent VMs can
-  reach through Lima's user-mode gateway and the runner's jobs cannot: the services VM forwards
-  only Forgejo's port to the Mac, with Lima's automatic port forwarding turned off, and a
-  check from an agent VM and from a job proves nothing else of the services VM answers
-  there beyond what Lima's own management needs, which accepts only the Mac's Lima key.
+  SSH, the runner or the data disk. The same holds at the Mac's gateway, where the agent VM
+  template allows only DNS, DHCP, Lima's own SSH and the port forwards a VM declares, and the
+  runner's jobs reach nothing: the services VM forwards only Forgejo's port to the Mac, with
+  Lima's automatic port forwarding turned off, and a check from an agent VM and from a job
+  proves nothing else of the services VM answers there beyond what Lima's own management needs,
+  which accepts only the Mac's Lima key.
 - **Plain HTTP, for the bootstrap only.** The forge is reachable only from the owner's own
   machines, and the human's sessions reach it over the Mac's loopback, never across the
   shared VM network (above). The data is treated as golden from the first day (§5.6), so
