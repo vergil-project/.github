@@ -27,8 +27,8 @@ put a reader in that position.
   implementation. The experiment is the *why*; the factory is the *what*.
 - **What it has produced.** Real output, not a toy. The work produced under
   the `logical-minds-foundry` org in about three months was built with Vergil.
-  Since then the factory has mostly been improving itself. How much of any
-  output to describe publicly is decided in the story interview (§5.3).
+  Since then the factory has mostly been improving itself. All of it, Vergil
+  and its output alike, is public and released under the MIT license.
 - **Where it is going.** The forge is moving from GitHub to a self-hosted
   Forgejo, toward a self-sufficient engineering environment at home that is
   built up layer by layer.
@@ -108,8 +108,11 @@ Solid lines exist today; dashed lines are what this epic adds or rewrites.
    (§5.1) for a reader who has never seen the code.
 3. Agents have repeatable tools to capture a story, audit a doc set and check
    it cold, so the follow-on epics for the other orgs are mostly mechanical.
-4. The cold-read check is calibrated: its result on today's docs and on the
-   rewritten docs is recorded, so we know whether to trust it.
+4. The cold-read check gets a first, rough check of whether it can be
+   trusted: its results on today's docs and on the rewritten docs are
+   recorded against the owner's own reading, so we have early evidence
+   before relying on it in the follow-on epics. A few runs is a crude
+   approximation, not a statistical calibration, and the record says so.
 
 ### 3.2 Non-goals
 
@@ -130,12 +133,25 @@ Solid lines exist today; dashed lines are what this epic adds or rewrites.
 
 ### 3.3 Anti-goals
 
-The epic fails, even if every task closes, if the docs:
+The epic fails, even if every task closes, if the front-door surfaces
+(§5.4) or the Start here reading path:
 
-- read as a product, or offer an install path, a quick start or any
-  suggestion that the reader could adopt Vergil as it stands;
+- present Vergil as a product, or offer an install path, a quick start or
+  any suggestion that the reader could adopt Vergil as it stands;
 - read as marketing copy rather than an engineer's account of their work;
 - tell the story differently on different surfaces.
+
+This anti-goal is about how Vergil is presented, not about hiding how it
+runs. Vergil is the owner's own tooling, but what it produces can be
+installable by others: for example, the products the `logical-minds-foundry`
+work was heading toward. The pages that document Vergil's own install
+mechanisms stay, because they describe how the fleet gets the tooling onto
+the macOS host, into the VMs and into the containers. These are the
+`vergil-tooling` README's setup notes, the `vergil-tooling` site's pages and
+the hub's package repository page. Where a front-door surface links to them,
+it presents them as the fleet's internal machinery, never as an invitation.
+The `vergil-tooling` README keeps its setup notes, below the story, under a
+heading that says they are for working on the repository.
 
 ## 4. Approaches considered
 
@@ -201,7 +217,7 @@ three modes. It works for any org in the fleet, not only `vergil-project`.
 
 - **`story <org>`**: interviews the human, one question at a time, to write or
   update the org's story record (§5.3). It asks only what the human alone
-  knows (history, motive, judgment about what to say publicly). It drafts
+  knows (history and motive). It drafts
   everything else from the repositories and the existing docs, for the human
   to correct. Voice-to-text answers are paraphrased into written prose, never
   quoted. The record lands through the normal worktree and PR flow in the
@@ -209,14 +225,19 @@ three modes. It works for any org in the fleet, not only `vergil-project`.
 - **`audit <site or paths>`**: classifies each page as one Diátaxis type (or as
   mixed), lists the front-door questions that no page answers, and reports
   pages that contradict the story record. It reports and never edits.
-- **`cold-read <org>`**: sends a fresh subagent that may read **only the
-  published front-door pages** (the URLs the standard names for that org). It
-  has no repository access and no memory of the conversation, and it answers
-  the front-door questions in its own words. The mode then compares its
-  answers with the story record, question by question, and reports a match,
-  a partial or a miss for each, with the reader's answer quoted. Vergil is
-  new, so the model cannot answer from prior knowledge, which weakens the
-  known concern that persona prompts leak the model's own knowledge.
+- **`cold-read <org>`**: the skill itself fetches the org's published
+  front-door pages, as the org's story record lists them (§5.3), and hands their text alone to a fresh subagent that has
+  **no web, file or shell tools** and no memory of the conversation. The
+  reader therefore cannot reach the repositories, by construction, rather
+  than by a rule in its prompt. The fetched set may include the pages the
+  front door links to directly, so the reader sees what a reader who follows
+  one link would see. The reader answers the front-door questions in its own
+  words. The mode then compares its answers with the story record, question
+  by question, and reports a match, a partial or a miss for each, with the
+  reader's answer quoted. The report lists every page the reader was given.
+  Vergil is new, so the model cannot answer from prior knowledge, which
+  weakens the known concern that persona prompts leak the model's own
+  knowledge.
 
 Before the skill is built, one task reads the six candidate Diátaxis skills
 named in the planning issue (travcunn, moiri-gamboni, keithpatton, oxide,
@@ -225,15 +246,19 @@ Ideas are borrowed only where the licence allows, with attribution.
 
 ### 5.3 The story record
 
-One file per org in the `docs` repo, `story/<org>.md`, **outside** the
-published site: it is agent input, not a page. It holds:
+One file per org, `story/<org>.md`, in **that org's own `docs` repo**: the
+fleet's standard org layout gives every org both a `.github` and a `docs`
+repo. It sits outside the published site: it is agent input, not a page.
+Keeping it with its org keeps the standard org-neutral, so a new org needs no
+`vergil-tooling` release to be documented. It is public like the rest of
+the repository, and holds only what the docs will say. It holds:
 
 - the answer to each front-door question, in the owner's words as paraphrased
   and approved;
 - the positioning: the reader's alternative and the "Unlike X…" line;
 - the transferable ideas, each with a pointer to where it lives;
-- what is **not** to be said publicly, as rules without the detail (for
-  example, "describe the contract work by outcome only");
+- the org's front-door pages, as published URLs: the pages `cold-read`
+  fetches;
 - the date of the last interview.
 
 Every front-door surface is written from the record. When the story changes,
@@ -241,10 +266,13 @@ the record changes first and the surfaces follow.
 
 ### 5.4 The proving pass: the `vergil-project` front door
 
-1. **Baseline.** Run `audit` and `cold-read` on today's front door, before
-   anything is rewritten, and commit the reports to
-   `epics/2151-explanatory-docs/`. The cold read is expected to miss most
-   questions.
+1. **Baseline.** Before anything is rewritten, the owner first records their
+   own reading of today's front door: match, partial or miss for each
+   front-door question, without seeing any reader's answers. Then run
+   `audit` once and `cold-read` three times on the same pages, and commit
+   the owner's reading and the reports, with the per-question spread across
+   the three runs, to `epics/2151-explanatory-docs/`. The cold read is
+   expected to miss most questions.
 2. **Story interview.** Run `story vergil-project` with the owner, producing
    `story/vergil-project.md`.
 3. **Rewrites from the record:**
@@ -265,11 +293,14 @@ the record changes first and the surfaces follow.
 
    The existing Platform and Management pages stay where they are. The
    Explanation section links to them rather than moving them.
-4. **Final cold read.** Run `cold-read vergil-project` again on the published
-   result, commit the report beside the baseline, and compare the two. If the
-   rewritten docs still miss a question, fix the docs; if the check's result
-   disagrees with the owner's own reading, record that the check is not yet
-   trustworthy, and why.
+4. **Final cold read.** On the published result, the owner again records
+   their own reading first, then `cold-read vergil-project` runs three
+   times. Commit both beside the baseline, and compare the runs with each
+   other, with the owner's reading and with the baseline. If the rewritten
+   docs still miss a question, fix the docs. Where the runs disagree with
+   each other or with the owner's reading, record that the check is not yet
+   trustworthy on that question, and why. The comparison is labelled a
+   rough check of a few runs, not a calibration.
 
 ### 5.5 Navigation
 
@@ -285,15 +316,15 @@ When the proving pass is done, one intake item per other fleet org is filed
 (`logical-minds-foundry`, `mnemosys-project`, and each inactive org the owner
 wants documented), each naming this epic's standard and skill as its starting
 point. A further intake item proposes wiring `audit` and `cold-read` into the
-epic documentation review.
+epic documentation review, and another rewrites the `vergil-tooling` site's
+Getting Started page, which today reads as a quickstart for adopting the
+tooling, as a description of the fleet's own procedure.
 
 ## 6. Constraints
 
 - The standard and the skill follow the fleet's existing conventions:
   markdown authoring, the visuals convention, the navigation standard, and
   the plugin's skill layout.
-- Every published sentence is public. The story record's "not to be said"
-  rules are honoured on every surface.
 - All edits go through worktrees and PRs in the repository that owns the file;
   each task lands in its own repo (the placement law).
 
