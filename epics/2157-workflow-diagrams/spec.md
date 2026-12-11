@@ -84,6 +84,8 @@ Two D2 gotchas surfaced while drawing it:
    the iterations that review asks for done within the epic (§7.6).
 6. A **D2 sequence template** in the visuals convention, carrying the
    gotchas of §3.3 (§7.7).
+7. The **documentation-review bookend covers diagrams**, so every later epic
+   that changes a drawn skill updates its diagram too (§7.9).
 
 ## 5. Non-goals
 
@@ -99,6 +101,8 @@ Two D2 gotchas surfaced while drawing it:
 - **Changing the skills.** The diagrams describe the skills as they are. A
   mismatch found while drawing is fixed in the diagram, or raised as a
   separate issue against the skill, never by editing the skill in this epic.
+  The one exception is the documentation-review bookend's wording (§7.9),
+  which this epic changes so that the diagrams stay current.
 - **The visual companion's port forward.** Since vergil-project/vergil-tooling#5694,
   Lima agent VMs forward no automatic ports, so the companion is reached
   through an SSH tunnel for now. Restoring a standard forward is
@@ -112,7 +116,8 @@ Two D2 gotchas surfaced while drawing it:
 - **A picture that replaces the text.** The prose stays complete without the
   diagram; the D2 source is committed and readable.
 - **A diagram that disagrees with its skill.** The skill text is the source of
-  truth; the diagram is checked against it, stage by stage.
+  truth; the diagram is checked against it, stage by stage, when it is drawn,
+  and kept in step afterwards by every epic's documentation review (§7.9).
 - **Acceptance by a green PR alone.** A diagram is done when the human has
   looked at it on the rendered site and is satisfied.
 
@@ -122,8 +127,8 @@ The context of the change, across the fleet's repos:
 
 ```mermaid
 flowchart LR
-  plugin["vergil-claude-plugin<br/>epic-create, epic-implement,<br/>epic-rebase skills<br/>(what is drawn)"]
-  tooling["vergil-tooling<br/>visuals convention,<br/>vrg-diagram render,<br/>NEW: D2 sequence template"]
+  plugin["vergil-claude-plugin<br/>epic-create, epic-implement,<br/>epic-rebase skills<br/>(what is drawn)<br/>CHANGED: doc-review covers diagrams"]
+  tooling["vergil-tooling<br/>visuals convention,<br/>vrg-diagram render,<br/>NEW: D2 sequence template,<br/>CHANGED: tier guidance"]
   containers["vergil-containers<br/>pinned D2 binary"]
   docs["docs<br/>management/workflow.md<br/>NEW: three sequence diagrams,<br/>refreshed prose"]
   github[".github<br/>this epic's spec and plan"]
@@ -166,7 +171,10 @@ flowchart LR
 - **The diagram ends with the hand-off** to the next skill in the lifecycle.
 - **No audit-trail column** (§5).
 - **D2, in the shared style,** in a source beside the page it explains, with
-  the SVG rendered from it and committed in the same commit.
+  the SVG rendered from it and committed in the same commit. For a sequence
+  diagram the shared style means the pinned D2 version and its render only:
+  the convention's layer classes (host, VM, containers, forge) do not apply
+  to a sequence's participants and are not used.
 
 ### 7.3 The `epic-create` top layer (approved)
 
@@ -188,8 +196,8 @@ The stages it draws, in order:
    a time until the human approves the design. Output: **spec v1**.
 3. **Spec pushback, round 1..n:** `paad:pushback` in a fresh `paad-delegate`
    sub-agent; `epic-create` walks the human through the findings one at a
-   time, the human accepts or rejects each, the spec is revised and the round
-   committed, and the human decides whether to run another round.
+   time, the human accepts, rejects or drops each, the spec is revised and
+   the round committed, and the human decides whether to run another round.
 4. **Spec review:** the human edits the spec and says it is done. Output:
    **spec final**.
 5. **Plan (autonomous, non-interactive):** `superpowers:writing-plans`.
@@ -200,11 +208,15 @@ The stages it draws, in order:
    the same shape; either or both may be revised.
 8. **Publish and hand off:** with spec and plan final, the tasks and bookends
    are filed, the docs PR passes `vergil:merge-review` and merges, publishing
-   the spec and plan, and the epic is ready for `epic-implement`.
+   the spec and plan, and the epic is ready for `epic-implement`. The
+   diagram draws the usual path, where the agent submits the docs PR and it
+   merges on green; the prose beside it notes the other branch, where a docs
+   repo that forbids agent submits leaves the PR for the human's submit.
 
-The source in this directory is the approved draft. The implementing task
-moves it beside the workflow page and may adjust labels to fit the page, but
-not the structure, without the human.
+The source in this directory is the approved draft, and stays here as the
+draft of record. The implementing task copies it beside the workflow page;
+the `docs` copy is the maintained one. The task may adjust labels to fit the
+page, but not the structure, without the human.
 
 ### 7.4 The `epic-implement` and `epic-rebase` top layers
 
@@ -243,19 +255,31 @@ The diagrams' home is `docs` `docs/site/docs/management/`, beside
 ### 7.6 Acceptance by the rendered site, and iteration
 
 A diagram task's PR merging is not its acceptance. Once it merges, the `docs`
-site redeploys from `develop`, and the human reviews the rendered page. If the
-human asks for changes, they are made in a follow-up task of this epic, and
-the cycle repeats until the human is satisfied. The plan provides for this
-iteration explicitly rather than treating it as a surprise.
+site redeploys from `develop`, and the human reviews the rendered page.
+
+Acceptance is carried by one `validation` task per diagram, blocked by that
+diagram's task. The human closes it only once they accept the rendered page.
+A change the human asks for is filed from it as a follow-up task of this
+epic, and the validation task stays open until a later review of the
+rendered page passes. So the epic's closing bookends cannot become runnable
+before every diagram is accepted, and the cycle repeats until the human is
+satisfied.
 
 ### 7.7 A D2 sequence template
 
-Add a D2 sequence template to the visuals convention in vergil-tooling:
-`visuals-templates/sequence.d2`, its rendered `.svg` and a page describing it,
-listed beside the existing Mermaid sequence template. It encodes §7.2's
+Add a D2 sequence template to the visuals convention in vergil-tooling, as
+`visuals-templates/sequence-d2.d2`, its rendered `sequence-d2.svg` and its
+page `sequence-d2.md`, listed beside the existing Mermaid sequence template
+(`sequence.md`), which stays, for small inline sequences. The distinct stem
+keeps the convention's one page per template. The template encodes §7.2's
 conventions (three columns, stage frames, a rounds frame, artifact notes) in
-the shared style, and its page records the gotchas of §3.3. The Mermaid
-sequence template stays, for small inline sequences.
+the shared style as §7.2 defines it for sequences, and its page records the
+gotchas of §3.3.
+
+The convention's tier guidance in `standards/visuals.md` ("Two tiers and
+placement"), which lists sequences as a Mermaid use, is updated in the same
+change: Mermaid for a small inline sequence, D2 for a sequence with stage
+frames or one too rich for Mermaid.
 
 ### 7.8 Further diagrams found along the way
 
@@ -263,6 +287,19 @@ Reviewing the pages is expected to surface other places where a diagram would
 explain better than prose. Each is captured as a follow-on, not drawn in this
 epic: a follow-on task of this epic when it is small and the human wants it
 now, otherwise an intake item. The retrospective records them.
+
+### 7.9 Keeping the diagrams current
+
+The diagrams live in `docs`, and the skills they draw live in
+vergil-claude-plugin, so a skill change can leave its diagram behind without
+any check noticing. Every epic already ends with a documentation-review
+bookend that sweeps the docs its changes touch. This epic changes how that
+bookend is specified, wherever the plugin specifies it (in `epic-create`'s
+bookend description, and in any skill or reference that restates it): the
+sweep treats diagrams as documentation, so a change to the text a diagram
+illustrates, or to the process it draws, updates the diagram and its
+rendered image in the same sweep. This is the only skill change in the epic
+(§5), and it is small enough to ship inside it rather than as separate work.
 
 ## 8. Left to the builder
 

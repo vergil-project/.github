@@ -22,7 +22,7 @@ spec: "Spec pushback: round 1, 2, ... n (usually 2+, no limit)" {
   ec -> skills: "paad:pushback on spec\n(fresh paad-delegate sub-agent)"
   skills -> ec: findings
   ec -> human: walk findings, one at a time
-  human -> ec: accept / reject each
+  human -> ec: accept / reject / drop each
   ec."spec revised, round committed"
   human -> ec: "another round? (repeat until satisfied)"
 }
@@ -42,7 +42,7 @@ planpb: "Plan pushback: round 1, 2, ... n (usually 2+, no limit)" {
   ec -> skills: "paad:pushback on plan\n(fresh paad-delegate sub-agent)"
   skills -> ec: findings
   ec -> human: walk findings, one at a time
-  human -> ec: accept / reject each
+  human -> ec: accept / reject / drop each
   ec."plan revised, round committed"
   human -> ec: "another round? (repeat until satisfied)"
 }
@@ -53,7 +53,7 @@ align: "Alignment: round 1, 2, ... n (usually 2+, no limit)" {
   ec -> skills: "paad:alignment on spec + plan\n(fresh paad-delegate sub-agent)"
   skills -> ec: findings
   ec -> human: walk findings, one at a time
-  human -> ec: accept / reject each
+  human -> ec: accept / reject / drop each
   ec."spec and/or plan revised, round committed"
   human -> ec: "another round? (repeat until satisfied)"
 }
