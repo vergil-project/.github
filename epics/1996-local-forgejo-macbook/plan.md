@@ -1765,13 +1765,13 @@ from each `git` command's target, and changes nothing else about the guard.
      http://forge.home.arpa:<FORGE_PORT>/user/sign_up`. Then, with no credential (`curl`
      with no token, and the git credential helper bypassed), read
      `/api/v1/orgs/<org>`, `/api/v1/repos/<org>/playground`, `/api/v1/repos/search`,
-     `/api/v1/users/search`, `/explore/repos` and `/<org>/playground`, both by the forge's
-     name and through `host.lima.internal:<FORGE_PORT>`, the loopback path a VM of an
-     identity with no forge account would use (Review focus 17).
+     `/api/v1/users/search`, `/explore/repos` and `/<org>/playground`, by the forge's
+     name, and then through `host.lima.internal:<FORGE_PORT>`, where the gateway answers only
+     what the agent VM template allows (Review focus 17).
   6. Try Postgres on the services VM's shared-network address, `SERVICES_ADDRESS` (port 5432), its SSH (port 22), and the
-     runner's ports, with `nc -z -w 3`; scan `host.lima.internal` (the Mac's loopback through
-     Lima's user-mode gateway) for the services VM's forwards, expecting only Forgejo's and
-     Lima's SSH forward, which refuses this VM's keys; then add a route to the container subnets (`10.4.0.0/16`, the record's `FIREWALL`)
+     runner's ports, with `nc -z -w 3`; scan `host.lima.internal` (Lima's user-mode
+     gateway), expecting it to answer only what the agent VM template allows: DNS, DHCP, Lima's
+     own SSH, which refuses this VM's keys, and the port forwards this VM declares; then add a route to the container subnets (`10.4.0.0/16`, the record's `FIREWALL`)
      through the services VM's shared-network address (`sudo ip route add`, the container addresses from D1's
      status comment), try Postgres on its container address (port 5432) and Forgejo on its
      container address, and remove the route; and check, with `findmnt` and `lsblk`, that no
@@ -2281,3 +2281,89 @@ the human set. The entry records them so that the plan matches the merged code.
   `agent-audit`, and the security records re-checked.
 - vergil-project/vergil-services#30 and #51 (batch, PR #59): the subnets are pinned from one
   definition, and `status` refuses a mismatch.
+
+### 2026-12-09: D2's outcome
+
+**Authority:** D2 (vergil-project/vergil-tooling#5695), closed SUCCESS (outcome comment
+7567529515), and the owner's scope change on vergil-project/vergil-vm#486.
+
+**Why.** D2 rebuilt the agent VMs on the forge-aware template, and the rebuild failed on two
+vergil-vm releases. The plan must match what D2 settled.
+
+**What changed.** The plan now records the following.
+
+- vergil-project/vergil-vm#486 fixed the v2.1.57 and v2.1.58 rebuild failures forward, in
+  v2.1.59, after the owner rolled `v2.1` back to v2.1.56. The owner narrowed #486's test and
+  its first-boot timing by scope change.
+- The audit-VM token check and the `fj` logout end-to-end test moved to V1.
+
+### 2026-12-10: V1's findings
+
+**Authority:** the owner's decisions and ruling cited per item below, each on the issue that
+records it, and V1 (vergil-project/vergil-services#8), closed SUCCESS (outcome comment
+7603171064).
+
+**Why.** V1 ran the forge, merge model and network boundary checks live, and its findings
+changed what the agent VM, the tooling and the later checks must say.
+
+**What changed.** The plan now records the following.
+
+- **Agent VM host access** (the owner's decision): vergil-project/vergil-vm#491 limits the
+  agent VM's access to the Mac's gateway to what it needs. It is security-related; its
+  details are in a private advisory. The spec's §5.1 and the plan's V1 steps 5 and 6 state the
+  boundary as it now is (vergil-project/.github#2160).
+- **The first-boot rebuild hang** that #491 caused is ad-hoc vergil-project/vergil-vm#496.
+- **`vrg-vm restart`** skipped start stages: ad-hoc vergil-project/vergil-tooling#5846.
+- **The gateway's forge-port allowance** was dropped by the owner's decision:
+  vergil-project/vergil-vm#497. Agents reach the forge directly at the services VM's
+  shared-network address.
+- All are live in vergil-vm v2.1.61 and vergil-tooling v2.1.381.
+- **The host checks' step 3 and 4 deviations:** the repository-limit refusal is an HTTP 500
+  with an empty body, and Mermaid's own size limit caps sources below the configured 100000
+  characters.
+- **The off-device network probe** moved to V3, by the owner's ruling
+  (vergil-project/vergil-services#10, comment 7587613363).
+
+### 2026-12-10: after V1
+
+**Authority:** the owner's decisions on vergil-project/vergil-services#60 and #62, and the
+follow-ups filed outside the epic as cited below.
+
+**Why.** V1 and V2's early runs found a runner name that was never applied and an Actions
+access gap. Each was fixed by a task under this epic.
+
+**What changed.** The plan now records the following.
+
+- **The runner's name.** vergil-project/vergil-services#60 (PR #61): the runner was stored as
+  `runner`, because Forgejo's `--secret-stdin` flag takes a value. The owner's decision.
+- **Actions access.** vergil-project/vergil-services#62 (PR #63): the `agents` team gets the
+  Actions unit at write, so agents read logs and re-run or cancel their jobs. V2 found agents
+  could not read job logs. The owner chose write over read, as a step towards agent-run
+  releases.
+- **Lint gaps.** Two follow-ups were filed outside the epic: vergil-project/vergil-tooling#5852
+  (shellcheck by shebang) and #5853 (markdownlint scope).
+
+### 2026-12-11: V2's outcome
+
+**Authority:** V2 (vergil-project/vergil-services#9), closed SUCCESS (outcome comment
+7625335209), and the owner's scope change and decision cited per item below.
+
+**Why.** V2 validated the runner and its job isolation. Its findings changed the runner's
+registration and added a check to V3.
+
+**What changed.** The plan now records the following.
+
+- **The runner's labels.** After the nightly restart the runner took no jobs: `up`
+  re-registered it with image-form labels. vergil-project/vergil-services#64 (PR #65)
+  registers label names only, and checks them in `up` and `status`. It was verified live
+  after a full restart.
+- **Container addresses.** #64's address pinning was dropped by the owner's scope change,
+  because nerdctl 2.4.3 cannot pin a container on two networks. Addresses are documented as
+  dynamic.
+- **The job DNS allowances.** V2's DNS trials (vergil-project/vergil-services#9, comment
+  7625088013) showed `127.0.0.53` is needed for image pulls. They used plain `podman run`
+  containers, not workflow jobs.
+- **The dead nameserver.** vergil-project/vergil-services#66 measured real jobs, found no dead
+  nameserver and no delay, and closed as not needed.
+- **V3's new check.** The job-lookup allowance check with a real workflow job is added to V3
+  by the owner's decision (vergil-project/vergil-services#10, comment 7625931734).
