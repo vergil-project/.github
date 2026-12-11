@@ -3,7 +3,12 @@
 - **Epic:** vergil-project/.github#2143
 - **Planning issue:** vergil-project/.github#2142 (review history is in its
   comments)
-- **Status:** draft
+- **Status:** superseded by vergil-project/.github#1492
+
+**Shelved before implementation.** None of these tasks was filed; see the
+spec's note. Tasks 2 and 3 are tracked as
+vergil-project/vergil-tooling#5854 and
+vergil-project/vergil-tooling#5855.
 
 > **For agentic workers:** each code task is one PR, run with
 > `issue-implement`; each deployment task is run with `issue-deploy`, each

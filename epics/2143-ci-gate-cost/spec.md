@@ -2,7 +2,17 @@
 
 - **Epic:** vergil-project/.github#2143
 - **Planning issue:** vergil-project/.github#2142 (review history is in its comments)
-- **Status:** approved
+- **Status:** superseded by vergil-project/.github#1492
+
+> **Shelved before implementation.** This design was not built on GitHub
+> Actions: the fleet is moving to Forgejo, and building the layout first on
+> GitHub would mean doing the cutover twice. It is kept as input to the
+> Forgejo Actions CI work (vergil-project/.github#1492). Its measured
+> baseline and its layout rules are platform-neutral; its release order,
+> ruleset mechanics and caller list are specific to GitHub and to the fleet
+> as of 2026-12. The two platform-neutral test-suite changes are tracked as
+> vergil-project/vergil-tooling#5854 and
+> vergil-project/vergil-tooling#5855.
 
 ## 1. Intent
 
