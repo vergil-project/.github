@@ -1,0 +1,305 @@
+# Documentation that explains Vergil — design
+
+- **Epic:** vergil-project/.github#2151
+- **Planning issue:** vergil-project/.github#2130 (review history is in its comments)
+- **Status:** draft, in design review
+
+## 1. Intent
+
+The code Vergil's owner publishes is, in practice, the body of work that shows
+what they can do. People who come across it need to be able to tell what it
+is, why it was built and how it works. Today they cannot, because the docs
+don't say.
+
+The readers are **evaluating engineers**: potential employers, coworkers and
+collaborators who arrive cold at the org hub, the org profile or a repository.
+The bar is the experience that started this epic. The owner found a tool on
+GitHub whose docs gave no sense of what it was, and had to ask an agent to read
+its code just to find out whether it mattered to them. Vergil's docs must not
+put a reader in that position.
+
+### 1.1 What the docs have to convey
+
+- **What Vergil is.** It is a working software factory, in daily use for about
+  a year, and also an experiment. The experiment asks whether one engineer
+  can build software almost automatically with AI agents, working at the
+  level of spec, plan, architecture and design without reading or writing the
+  implementation. The experiment is the *why*; the factory is the *what*.
+- **What it has produced.** Real output, not a toy. The work produced under
+  the `logical-minds-foundry` org in about three months was built with Vergil.
+  Since then the factory has mostly been improving itself. How much of any
+  output to describe publicly is decided in the story interview (§5.3).
+- **Where it is going.** The forge is moving from GitHub to a self-hosted
+  Forgejo, toward a self-sufficient engineering environment at home that is
+  built up layer by layer.
+- **What it is not.** It is not a product, and nobody else is meant to install
+  it. It is bespoke tooling, shared the way a company might share parts of its
+  internal platform, so that others can take ideas from its design.
+
+### 1.2 The diagnosis
+
+Recon for this design found three things:
+
+- **The reference is fine.** The `vergil-tooling` site is mostly reference:
+  33 reference pages, 44 standards and the release notes.
+- **The `docs` hub already explains things, but not what or why.** It has
+  explanation-style pages under Platform and Management (architecture with a
+  D2 picture, workflow, epics and tasks, tools and skills). Its home page says
+  what Vergil is in one line ("a fleet-management and repository-governance
+  system") but not why it exists, what it has produced, or how it relates to
+  what the reader already does. Its Getting Started page is a one-line TODO.
+- **The opening lines are stale.** The `vergil-tooling` README is still titled
+  "Standard Tooling" and opens with "shared development tooling for all
+  managed repositories". The `vergil-project` org profile's "a lab, not a
+  product" section is the one place that does position the project.
+
+## 2. Context
+
+```mermaid
+flowchart LR
+  human(["Engineer (Vergil's owner)"])
+  reader(["Evaluating engineer<br/>employer, coworker, collaborator"])
+
+  subgraph plugin["vergil-claude-plugin"]
+    docs["docs skill<br/>modes: story, audit, cold-read"]
+  end
+
+  subgraph tooling["vergil-tooling"]
+    std["Documentation standard<br/>front-door questions, Diátaxis, C4 mapping"]
+    vis["Visuals convention<br/>context / architecture templates"]
+    readme["README<br/>(rewritten)"]
+  end
+
+  subgraph hub["docs repo (org hub)"]
+    record["Story record<br/>story/vergil-project.md"]
+    home["Home page"]
+    start["Start here<br/>(reading path)"]
+    expl["Explanation section<br/>incl. Ideas worth taking"]
+  end
+
+  profile[".github org profile"]
+  intake["Intake: one follow-on<br/>epic per other org"]
+
+  human -->|interviewed by| docs
+  docs -.->|story mode writes| record
+  std -.-> docs
+  vis -.->|C4 levels| std
+  record -.-> home
+  record -.-> start
+  record -.-> expl
+  record -.-> profile
+  record -.-> readme
+  docs -.->|audit / cold-read| hub
+  reader --> home
+  reader --> readme
+  reader --> profile
+  docs -.->|at close| intake
+```
+
+Solid lines exist today; dashed lines are what this epic adds or rewrites.
+
+## 3. Goals, non-goals and anti-goals
+
+### 3.1 Goals
+
+1. The Vergil story is told **once**, in a canonical story record, and every
+   front-door surface is drawn from it.
+2. The `vergil-project` front door (§5.4) answers the front-door questions
+   (§5.1) for a reader who has never seen the code.
+3. Agents have repeatable tools to capture a story, audit a doc set and check
+   it cold, so the follow-on epics for the other orgs are mostly mechanical.
+4. The cold-read check is calibrated: its result on today's docs and on the
+   rewritten docs is recorded, so we know whether to trust it.
+
+### 3.2 Non-goals
+
+- **Other orgs.** `logical-minds-foundry`, `mnemosys-project` and the inactive
+  orgs each have a different purpose, and their docs will look different. Each
+  gets its own follow-on epic, filed as an intake item when this epic closes
+  (§5.6). Work on `logical-minds-foundry` is on hold.
+- **Other member repositories' READMEs** of `vergil-project`, apart from
+  `vergil-tooling`. Once the tools are proven, that is a sweep for a later
+  epic.
+- **A Diátaxis restructure** of the `vergil-tooling` site.
+- **Mechanical prose checks**: Vale and Doc Detective stay deferred. They fix
+  mechanics, not understanding.
+- **Moving the docs to Forgejo.** Hosting is out of scope. The story describes
+  the move as direction, and nothing written here should assume GitHub stays.
+- **Wiring `audit` and `cold-read` into every epic's documentation review.**
+  That is a candidate follow-on once the checks have proven out.
+
+### 3.3 Anti-goals
+
+The epic fails, even if every task closes, if the docs:
+
+- read as a product, or offer an install path, a quick start or any
+  suggestion that the reader could adopt Vergil as it stands;
+- read as marketing copy rather than an engineer's account of their work;
+- tell the story differently on different surfaces.
+
+## 4. Approaches considered
+
+Three ways to build the tooling were considered.
+
+- **A. Three separate skills**: a new story interview, an adopted third-party
+  Diátaxis skill and a new cold-read skill. Rejected: every Diátaxis candidate
+  surveyed is a prompt, not a rule-based tool, so adopting one saves little.
+  It would also add another outside plugin with its own policy doc, as paad
+  and superpowers have.
+- **B. One `docs` skill with modes** (`story`, `audit`, `cold-read`), following
+  the mode pattern of `epic-review` and `summarize`, with the audit mode built
+  from the Diátaxis framework itself. **Chosen.** There is one skill to
+  maintain and no new dependency, and the three modes share the standard and
+  the story record. This departs from the planning issue's initial leaning to
+  adopt a Diátaxis skill; the candidates are still read for ideas (§5.2).
+- **C. Standard plus interview only**, with the audit and cold read as manual
+  procedures written into the standard. Rejected: agents get no repeatable
+  check, and a manual cold read drifts into "it looked fine".
+
+The scope was also chosen from three options: tooling only; tooling plus one
+proving pass over the front door; or tooling plus a full Diátaxis
+restructure. **Tooling plus one proving pass** was chosen, so the tools are
+proven on the pages readers land on first. Tooling alone would leave them
+untested, and a full restructure is several epics in one.
+
+## 5. Design
+
+### 5.1 The documentation standard
+
+A new standard page in the `vergil-tooling` site, under Standards →
+Authoring, beside the markdown and visuals standards. It defines:
+
+1. **The front-door questions** that an org's front door must answer for a
+   cold reader: what it is, why it exists, how it works, what it has produced
+   and where it is going. It also requires the front door to say plainly what
+   the thing is *not*, where that matters (for Vergil: not a product, not
+   installable).
+2. **The four Diátaxis types** (tutorial, how-to, reference, explanation),
+   with a one-line test for each, and the rule that a page is one type.
+   Tutorials and how-tos are optional for an org whose code is not meant to be
+   used by others; reference and explanation are not.
+3. **Positioning against the reader's own practice.** Positioning follows
+   April Dunford's *Obviously Awesome*: a reader understands a new thing by
+   fitting it to what they already do. When nothing is being replaced, the
+   alternative is the reader's current practice (for Vergil, building software
+   with AI coding assistants while reviewing every diff). The opening line
+   follows the Good Docs Project README pattern, "Unlike (alternative),
+   (project) (verb) (noun)…", but the line is about ideas and approach, not
+   adoption.
+4. **The C4 mapping onto the visuals convention.** The convention's *context*
+   template is C4 level 1 (context) and its *architecture* template is C4
+   level 2 (container). The standard says which to use where on a front door.
+   No new diagram tooling is added. arc42 is cited as the checklist for what
+   an architecture explanation covers (goals, constraints, solution strategy,
+   building blocks, decisions), not as a required document structure.
+5. **The story record format** (§5.3).
+
+### 5.2 The `docs` skill
+
+A new skill in `vergil-claude-plugin`, invoked as `/vergil:docs <mode>`, with
+three modes. It works for any org in the fleet, not only `vergil-project`.
+
+- **`story <org>`**: interviews the human, one question at a time, to write or
+  update the org's story record (§5.3). It asks only what the human alone
+  knows (history, motive, judgment about what to say publicly). It drafts
+  everything else from the repositories and the existing docs, for the human
+  to correct. Voice-to-text answers are paraphrased into written prose, never
+  quoted. The record lands through the normal worktree and PR flow in the
+  `docs` repo.
+- **`audit <site or paths>`**: classifies each page as one Diátaxis type (or as
+  mixed), lists the front-door questions that no page answers, and reports
+  pages that contradict the story record. It reports and never edits.
+- **`cold-read <org>`**: sends a fresh subagent that may read **only the
+  published front-door pages** (the URLs the standard names for that org). It
+  has no repository access and no memory of the conversation, and it answers
+  the front-door questions in its own words. The mode then compares its
+  answers with the story record, question by question, and reports a match,
+  a partial or a miss for each, with the reader's answer quoted. Vergil is
+  new, so the model cannot answer from prior knowledge, which weakens the
+  known concern that persona prompts leak the model's own knowledge.
+
+Before the skill is built, one task reads the six candidate Diátaxis skills
+named in the planning issue (travcunn, moiri-gamboni, keithpatton, oxide,
+canonical, anivar) and records, in the epic directory, what each does well.
+Ideas are borrowed only where the licence allows, with attribution.
+
+### 5.3 The story record
+
+One file per org in the `docs` repo, `story/<org>.md`, **outside** the
+published site: it is agent input, not a page. It holds:
+
+- the answer to each front-door question, in the owner's words as paraphrased
+  and approved;
+- the positioning: the reader's alternative and the "Unlike X…" line;
+- the transferable ideas, each with a pointer to where it lives;
+- what is **not** to be said publicly, as rules without the detail (for
+  example, "describe the contract work by outcome only");
+- the date of the last interview.
+
+Every front-door surface is written from the record. When the story changes,
+the record changes first and the surfaces follow.
+
+### 5.4 The proving pass: the `vergil-project` front door
+
+1. **Baseline.** Run `audit` and `cold-read` on today's front door, before
+   anything is rewritten, and commit the reports to
+   `epics/2151-explanatory-docs/`. The cold read is expected to miss most
+   questions.
+2. **Story interview.** Run `story vergil-project` with the owner, producing
+   `story/vergil-project.md`.
+3. **Rewrites from the record:**
+   - the **hub home page**: what Vergil is, the "Unlike…" line, what it has
+     produced and where it is going, ahead of the existing section map, which
+     the navigation standard still requires;
+   - **Start here**, replacing the TODO Getting Started page: a reading path
+     of four or five pages, in order, for an engineer sizing up the work, with
+     no install steps;
+   - a new hub **Explanation** section: why Vergil is built this way (the
+     agent, tooling and human split, design-level engineering, the direction),
+     and **Ideas worth taking**, which lists the transferable designs (the
+     hook guard, the epic and task model, the hōshin cadence and others the
+     interview names), each with a pointer to where it is documented;
+   - the **`vergil-project` org profile** in this repo, aligned with the
+     record;
+   - the **`vergil-tooling` README**, retitled and rewritten from the record.
+
+   The existing Platform and Management pages stay where they are. The
+   Explanation section links to them rather than moving them.
+4. **Final cold read.** Run `cold-read vergil-project` again on the published
+   result, commit the report beside the baseline, and compare the two. If the
+   rewritten docs still miss a question, fix the docs; if the check's result
+   disagrees with the owner's own reading, record that the check is not yet
+   trustworthy, and why.
+
+### 5.5 Navigation
+
+The hub keeps the navigation standard's limits (at most seven top-level
+entries, and a home page that maps every section). Adding Explanation as a
+top-level section brings the hub to seven, so Getting Started is replaced by
+Start here rather than added beside it. If the count cannot hold, Explanation
+goes under an existing section; the plan decides.
+
+### 5.6 Follow-on intake
+
+When the proving pass is done, one intake item per other fleet org is filed
+(`logical-minds-foundry`, `mnemosys-project`, and each inactive org the owner
+wants documented), each naming this epic's standard and skill as its starting
+point. A further intake item proposes wiring `audit` and `cold-read` into the
+epic documentation review.
+
+## 6. Constraints
+
+- The standard and the skill follow the fleet's existing conventions:
+  markdown authoring, the visuals convention, the navigation standard, and
+  the plugin's skill layout.
+- Every published sentence is public. The story record's "not to be said"
+  rules are honoured on every surface.
+- All edits go through worktrees and PRs in the repository that owns the file;
+  each task lands in its own repo (the placement law).
+
+## 7. Left to the builder
+
+- The exact wording of the front-door pages, within the story record.
+- The standard's page name and its place in the Authoring nav.
+- The layout of the audit and cold-read reports.
+- Which four or five pages Start here lists, once the record exists.
