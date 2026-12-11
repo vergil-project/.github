@@ -20,8 +20,9 @@ vergil-actions release A (Task 11) adds `ci-gates.yml` beside the old
 workflows and drops `cd-release`'s evidence steps; the vergil-tooling
 release (Task 16) removes the evidence system and switches the required
 checks, keyed on the layout each repo's `ci.yml` uses; every caller then
-moves to the new layout (Tasks 17a–18n) and the rulesets converge
-(Task 19); vergil-actions release B (Task 22) removes the old workflows and
+moves to the new layout (Tasks 17a–18h) and the rulesets converge
+(Task 19), while the dormant mq-rest-admin-project callers are pinned to
+release A (Tasks 18i–18n); vergil-actions release B (Task 22) removes the old workflows and
 the evidence actions and turns on the release back-merge skip. M2 measures
 phase 2, and Task 25 decides phase 3.
 
@@ -56,13 +57,22 @@ are to it.
   move. Tasks 19 and 20 re-list each org with `vrg-gh repo list <org>
   --no-archived --json name` when they run and add any caller created
   since.
+- **The mq-rest-admin-project callers do not move.** Its six repos are
+  dormant (no change since 2026-07-02), have no `ops.yml` that runs
+  `ops-github-config.yml`, and three of them carry inline integration-test
+  jobs that the rendered `ci.yml` does not have. They stay on the old
+  workflows, pinned to release A's exact `v2.1.x` tag (Tasks 18i–18n), so
+  release B's removal leaves their CI working. Their migration is left to
+  whoever revives them. Tasks 19 and 20 skip this org when they re-list.
 - **No managed-file sync exists.** `vrg-github-repo-config update` rewrites
-  only the `@vX.Y` pins. Callers move by one PR each (Tasks 17a–18n), from
+  only the `@vX.Y` pins. Callers move by one PR each (Tasks 17a–18h), from
   the output of the `vrg-ci-workflow render` command that Task 14 adds.
 - **Release order** (§7.2): Task 11 (vergil-actions A) → Task 16
-  (vergil-tooling) → Tasks 17a–18n and 19 (the callers and the rulesets) →
+  (vergil-tooling) → Tasks 17a–18h and 19 (the callers and the rulesets) →
   Task 22 (vergil-actions B). The `Blocked by` column enforces it. From
-  Task 11 until Task 22 closes, no other release of any fleet repo runs.
+  Task 11 until Task 22 closes, no other release of any fleet repo runs,
+  except a release whose purpose is to fix a problem that blocks the work
+  of Tasks 11 through 22; such a fix is filed as a task under the epic.
 - **A temporary gap in the gates is accepted** (§5). From the Task 16
   release until a repo's sync merges, its CI-gates rulesets require only
   the GHAS `Trivy` check (Task 14's `legacy` layout).
@@ -122,7 +132,8 @@ are to it.
 Every task is filed under the epic, vergil-project/.github#2143, in the
 repo its PR lands in. Tasks 18a–18n are in other orgs: each is filed under
 that org's proxy of the epic (mnemosys-project: 18a–18c;
-logical-minds-foundry: 18d–18h; mq-rest-admin-project: 18i–18n), and its
+logical-minds-foundry: 18d–18h; mq-rest-admin-project: 18i–18n, the
+pins), and its
 `Blocked-by:` refs are full refs. The plan task ID is the `Plan task:` key
 that `file-tasks` writes.
 
@@ -170,14 +181,14 @@ that `file-tasks` writes.
 | 18f | `logical-minds-foundry/mq-gateway-replay-lab` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
 | 18g | `logical-minds-foundry/mq-resiliency-lab-for-linux` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
 | 18h | `logical-minds-foundry/mq-resiliency-observability` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
-| 18i | `mq-rest-admin-project/.github` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
-| 18j | `mq-rest-admin-project/mq-rest-admin-common` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
-| 18k | `mq-rest-admin-project/mq-rest-admin-dev-environment` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
-| 18l | `mq-rest-admin-project/mq-rest-admin-go` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
-| 18m | `mq-rest-admin-project/mq-rest-admin-python` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
-| 18n | `mq-rest-admin-project/mq-rest-admin-rust` | task (proxy) | Move `ci.yml` to `ci-gates` | - | 16 |
-| 19 | `vergil-project/vergil-tooling` | deployment | Converge every caller's rulesets to the new checks | - | 17a, 17b, 17c, 17d, 17e, 17f, 17g, 17h, 17i, 17j, 17k, 17l, 17m, 17n, 17o, 17p, 18a, 18b, 18c, 18d, 18e, 18f, 18g, 18h, 18i, 18j, 18k, 18l, 18m, 18n |
-| 20 | `vergil-project/vergil-actions` | task | Remove the old CI workflows and the evidence actions | - | 19 |
+| 18i | `mq-rest-admin-project/.github` | task (proxy) | Pin `ci.yml` to release A's exact tag | - | 11 |
+| 18j | `mq-rest-admin-project/mq-rest-admin-common` | task (proxy) | Pin `ci.yml` to release A's exact tag | - | 11 |
+| 18k | `mq-rest-admin-project/mq-rest-admin-dev-environment` | task (proxy) | Pin `ci.yml` to release A's exact tag | - | 11 |
+| 18l | `mq-rest-admin-project/mq-rest-admin-go` | task (proxy) | Pin `ci.yml` to release A's exact tag | - | 11 |
+| 18m | `mq-rest-admin-project/mq-rest-admin-python` | task (proxy) | Pin `ci.yml` to release A's exact tag | - | 11 |
+| 18n | `mq-rest-admin-project/mq-rest-admin-rust` | task (proxy) | Pin `ci.yml` to release A's exact tag | - | 11 |
+| 19 | `vergil-project/vergil-tooling` | deployment | Converge every caller's rulesets to the new checks | - | 17a, 17b, 17c, 17d, 17e, 17f, 17g, 17h, 17i, 17j, 17k, 17l, 17m, 17n, 17o, 17p, 18a, 18b, 18c, 18d, 18e, 18f, 18g, 18h |
+| 20 | `vergil-project/vergil-actions` | task | Remove the old CI workflows and the evidence actions | - | 19, 18i, 18j, 18k, 18l, 18m, 18n |
 | 21 | `vergil-project/vergil-actions` | task | `resolve` decides the release back-merge skip | - | 16 |
 | 22 | `vergil-project/vergil-actions` | deployment | Release vergil-actions B | - | 20, 21 |
 | 23 | `vergil-project/vergil-tooling` | task | Retire the legacy layout in the rulesets | - | 22 |
@@ -301,12 +312,12 @@ flowchart TD
     n16 --> n18f
     n16 --> n18g
     n16 --> n18h
-    n16 --> n18i
-    n16 --> n18j
-    n16 --> n18k
-    n16 --> n18l
-    n16 --> n18m
-    n16 --> n18n
+    n11 --> n18i
+    n11 --> n18j
+    n11 --> n18k
+    n11 --> n18l
+    n11 --> n18m
+    n11 --> n18n
     n17a --> n19
     n17b --> n19
     n17c --> n19
@@ -331,13 +342,13 @@ flowchart TD
     n18f --> n19
     n18g --> n19
     n18h --> n19
-    n18i --> n19
-    n18j --> n19
-    n18k --> n19
-    n18l --> n19
-    n18m --> n19
-    n18n --> n19
     n19 --> n20
+    n18i --> n20
+    n18j --> n20
+    n18k --> n20
+    n18l --> n20
+    n18m --> n20
+    n18n --> n20
     n16 --> n21
     n20 --> n22
     n21 --> n22
@@ -362,7 +373,7 @@ flowchart TD
 <!-- /vrg-diagram:task-graph -->
 
 - **No release groups.** Every code task can be released on its own: the
-  new workflow has no callers until Tasks 17a–18n, and the cross-repo
+  new workflow has no callers until Tasks 17a–18h, and the cross-repo
   order is carried by the deployment tasks, as the spec's release order
   needs. Tasks 13 and 14 both change `github_config.py`, so Task 14 waits
   for Task 13 to merge; either is releasable alone.
@@ -381,7 +392,8 @@ flowchart TD
    with `vrg-release`, which moves `v2.1`.
 2. **After Tasks 7–10 merge and M1 closes (Task 11).** The human releases
    vergil-actions (release A). From here until Task 22 closes, no other
-   fleet release runs.
+   fleet release runs, except a fix for a problem that blocks Tasks 11–22
+   (Global Constraints).
 3. **After Tasks 13–15 merge (Task 16).** The human releases
    vergil-tooling. That night's `ops.yml` runs drop every unsynced caller's
    CI-gates rulesets to the GHAS `Trivy` check.
@@ -389,9 +401,12 @@ flowchart TD
    repo the audit still flags (it needs an admin identity).
 5. **After Tasks 20 and 21 merge (Task 22).** The human releases
    vergil-actions (release B).
-6. **During each fixture run (Tasks 24a–24c).** Each run's release task is the
+6. **After Task 23 merges.** The human releases vergil-tooling, so the
+   legacy layout's retirement reaches every caller's nightly `ops.yml`
+   before the documentation review starts.
+7. **During each fixture run (Tasks 24a–24c).** Each run's release task is the
    human's release of the fixture.
-7. **Task 25.** The human decides whether phase 3 is worth an epic.
+8. **Task 25.** The human decides whether phase 3 is worth an epic.
 
 ---
 
@@ -816,9 +831,10 @@ container image must be known before its job starts.
 - **Preconditions:** M1 closed; `vrg-release-record check
   vergil-project/vergil-actions#<T>` exits 0 for Tasks 7, 8, 9 and 10.
 - **Procedure:** the release-record checks; then confirm the release's
-  `cd-release.yml` at the `v2.1` tag has no step that runs
-  `vrg-ci-evidence` (`vrg-git show v2.1:.github/workflows/cd-release.yml |
-  grep -c vrg-ci-evidence` prints `0`).
+  `cd-release.yml` at the `v2.1` tag uses no evidence action
+  (`vrg-git show v2.1:.github/workflows/cd-release.yml | grep -c
+  ci-evidence` prints `0`; today's file prints `4`, from the
+  `ci-evidence-gate` and `ci-evidence-attach` action paths).
 - **Acceptance:** all pass; the result records the release version.
 
 ### Task 12: Move `select_passed_attempt` to its own module (vergil-tooling)
@@ -933,7 +949,10 @@ call `vrg-ci-evidence`.
     in Global Constraints under their conditions; for `"legacy"`, only
     the GHAS `Trivy` check. `desired_ci_gates_rulesets` and
     `compute_desired_state` pass the layout of the committed `ci.yml` on
-    the branch the ruleset protects (`_fetch_ci_workflow`).
+    `develop` (`_fetch_ci_workflow` at `_DEFAULT_BRANCH`, as
+    `_apply_repo` reads it today) for both the `develop` and the `main`
+    ruleset: a PR into `main` runs its head branch's `ci.yml`, which is
+    cut from `develop`.
   - `_reusable_pr_contexts("ci-gates.yml", job)`: exact `{job}/resolve`,
     `checks`, `semgrep`, `trivy`, `test`, `docs`, `package-matrix`,
     `package`, plus `Trivy` and `Semgrep OSS`; prefixes `checks /`,
@@ -943,7 +962,10 @@ call `vrg-ci-evidence`.
     `images / images`.
 - Produces: `render_ci_workflow(ctx)` emits one job, `ci`, `uses:
   vergil-project/vergil-actions/.github/workflows/ci-gates.yml@<series>`,
-  permissions `contents: read` and `security-events: write`, `with:`
+  permissions `contents: read`, `security-events: write`, `actions: read`
+  and `pull-requests: read` (the last two for Task 21's `resolve`:
+  GitHub rejects a reusable workflow at parse time when a job asks for
+  more than its caller grants), `with:`
   `language` and `run-security: ${{ inputs.run-security }}`, plus `docs:
   true` when the repo publishes docs, `package: true` when it packages,
   `version-bump: true` when `release_model != "none"`; the audit secret
@@ -968,6 +990,11 @@ call `vrg-ci-evidence`.
     the `"gates"` required set.
   - `test_render_ci_workflow_gates_layout`: one job `ci`, the `uses:` and
     `with:` keys above.
+  - `test_render_ci_workflow_grants_gates_permissions`: the rendered `ci`
+    job grants exactly the four permissions above.
+  - `test_ci_layout_keys_main_on_develop`: with a `gates` `ci.yml` on
+    `develop` and a `legacy` one on `main`, both rulesets get the
+    `"gates"` required set.
   - `test_vrg_ci_workflow_render` (a `tmp_path` repo with a
     `vergil.toml`) and its missing-toml exit 1.
 - [ ] **Step 2: Run them to see them fail;** make the changes; update the
@@ -1035,7 +1062,7 @@ plus exactly the next-version bump.
   vergil-tooling on the host and every running VM).
 - **Acceptance:** all pass; the result records the release version.
 
-### Tasks 17a–18n: Move a caller's `ci.yml` to `ci-gates`
+### Tasks 17a–18h: Move a caller's `ci.yml` to `ci-gates`
 
 One task per caller (the delivery table), all alike.
 
@@ -1070,7 +1097,21 @@ Per-repo notes:
 - **17d vergil-project/.github, 18c melete:** keep the job permissions the
   old jobs added (`issues: read`; `actions: read`) on the `ci` job.
 - **18c melete:** the old `ci-security.yml@v2.1.3` pin goes with the job.
-- **18a–18n:** proxy tasks; App secrets are not involved.
+- **18a–18h:** proxy tasks; App secrets are not involved.
+
+### Tasks 18i–18n: Pin a dormant mq-rest-admin-project caller
+
+One proxy task per repo (the delivery table), all alike, each blocked by
+Task 11.
+
+- [ ] **Step 1:** in `.github/workflows/`, replace every `@v2.1` pin of a
+  `vergil-project/vergil-actions` workflow or action with release A's
+  exact tag (`v2.1.<z>`, from Task 11's result). Change nothing else: the
+  inline jobs stay as they are.
+- [ ] **Step 2:** `vrg-git grep -nE '@v2\.1([^.0-9]|$)' -- .github`
+  prints nothing.
+- [ ] **Step 3:** commit with `vrg-commit --type ci --scope ci`. The PR's
+  own CI posts today's checks, which its unchanged rulesets require.
 
 ### Task 19: Converge every caller's rulesets (deployment)
 
@@ -1079,10 +1120,11 @@ Filed in vergil-tooling.
 - **Intro:** a caller's CI-gates rulesets require the new checks only once
   its `ci.yml` is on `ci-gates` and `vrg-github-repo-config update` has
   run with the Task 16 tooling.
-- **Preconditions:** Tasks 17a–18n closed; Task 16 closed.
+- **Preconditions:** Tasks 17a–18h closed; Task 16 closed.
 - **Procedure:**
-  1. Re-list each org (Global Constraints) and add any caller missed; stop
-     for the human if one is not on `ci-gates` yet.
+  1. Re-list each org (Global Constraints) but mq-rest-admin-project and
+     add any caller missed; stop for the human if one is not on
+     `ci-gates` yet.
   2. For each caller, wait for an `ops.yml` run created after its sync
      merged (`vrg-gh run list --repo <o>/<r> --workflow ops.yml --limit 1
      --json createdAt,status,conclusion`); a repo with none by the next
@@ -1119,10 +1161,13 @@ Filed in vergil-tooling.
   actions, the security actions).
 
 - [ ] **Step 1: Check that no caller uses the old workflows.** For each
-  caller (re-listed), in its main clone: `vrg-git fetch origin`, then
+  caller (re-listed, mq-rest-admin-project skipped), in its main clone:
+  `vrg-git fetch origin`, then
   `vrg-git show origin/develop:.github/workflows/ci.yml | grep -cE
   'ci-(quality|security|audit|test|docs|package|version-bump)\.yml'`
-  prints `0`; and no fleet repo passes `evidence-enforce` to `cd-release`.
+  prints `0`; for each mq-rest-admin-project repo, the same `ci.yml`
+  pins every `vergil-actions` reference to an exact `v2.1.<z>` tag (Tasks
+  18i–18n); and no fleet repo passes `evidence-enforce` to `cd-release`.
   A missing clone, a failed read or a hit stops the task for the human.
 - [ ] **Step 2: Write the failing test** in `ci-gates.test.sh`: none of the
   deleted files exists, and `vrg-git grep -l -i 'ci-evidence'` over
@@ -1150,7 +1195,8 @@ job summary; a non-zero exit fails `resolve`.
   `trivy` and the aggregate jobs has `needs.resolve.outputs.skip !=
   'true'` in its `if`; `semgrep` and `docs` pass on `skip=true` through the
   aggregate action; `trivy` has no skip condition, so the GHAS `Trivy`
-  check is always produced.
+  check is always produced; and no job in `ci-gates.yml` asks for a
+  permission beyond the four that Task 14's rendered `ci` job grants.
 - [ ] **Step 2: Run them to see them fail;** make the change; run them to
   pass.
 - [ ] **Step 3: Run the gate** and **commit** with `vrg-commit --type feat
@@ -1214,7 +1260,8 @@ Filed in `.github`.
 ### Documentation review and retrospective
 
 - **Documentation review** (`Plan task: doc-review`, vergil-tooling, title
-  `Documentation review: ci-gate-cost`), blocked by Tasks 23, 24a–24c and M2.
+  `Documentation review: ci-gate-cost`), blocked by Tasks 23, 24a–24c and M2,
+  and started once Task 23 is released (reset point 6).
   In vergil-tooling's site docs, rewrite the guides that describe the old
   layout or CI evidence (`guides/ci-architecture.md`,
   `guides/validation-matrix.md`, `guides/releasing.md`,
