@@ -128,7 +128,7 @@ The context of the change, across the fleet's repos:
 ```mermaid
 flowchart LR
   plugin["vergil-claude-plugin<br/>epic-create, epic-implement,<br/>epic-rebase skills<br/>(what is drawn)<br/>CHANGED: doc-review covers diagrams"]
-  tooling["vergil-tooling<br/>visuals convention,<br/>vrg-diagram render,<br/>NEW: D2 sequence template,<br/>CHANGED: tier guidance"]
+  tooling["vergil-tooling<br/>visuals convention,<br/>vrg-diagram render,<br/>NEW: D2 sequence template,<br/>CHANGED: tier guidance, shared style"]
   containers["vergil-containers<br/>pinned D2 binary"]
   docs["docs<br/>management/workflow.md<br/>NEW: three sequence diagrams,<br/>refreshed prose"]
   github[".github<br/>this epic's spec and plan"]
@@ -231,8 +231,23 @@ committed. Each follows §7.2.
 - **`epic-rebase`** refreshes an epic planned and left unbuilt; its diagram
   shows where it sits between `epic-create` and `epic-implement`.
 
-These tasks need the human present for the design. They are not tasks an
-unattended run can finish alone.
+### 7.4.1 Interactive tasks
+
+The three diagram tasks, one per skill, are **interactive**: each needs the
+human present for the design (above) and for the prose review (§7.5). They
+are a special case. The human runs each one with `/vergil:issue-implement
+<ref>` in a main session, working with the agent, and `epic-implement` never
+dispatches one to a `vergil:task-runner` sub-agent. When `epic-implement`
+reaches one, it stops and hands it to the human.
+
+Each interactive task says so in the first lines of its body: that it is run
+interactively with the human, never by a task-runner, and that an agent that
+receives it with no human present stops at once, changes nothing, and hands
+it back to the human. So an agent that reaches one by mistake reads the
+statement before anything else and stops.
+
+The other tasks (the template, the bookend wording, the validation tasks of
+§7.6) run as usual.
 
 ### 7.5 Reviewing the prose first
 
@@ -258,12 +273,15 @@ A diagram task's PR merging is not its acceptance. Once it merges, the `docs`
 site redeploys from `develop`, and the human reviews the rendered page.
 
 Acceptance is carried by one `validation` task per diagram, blocked by that
-diagram's task. The human closes it only once they accept the rendered page.
-A change the human asks for is filed from it as a follow-up task of this
-epic, and the validation task stays open until a later review of the
-rendered page passes. So the epic's closing bookends cannot become runnable
-before every diagram is accepted, and the cycle repeats until the human is
-satisfied.
+diagram's task. Its `## Preconditions` is a human-attested statement: a
+trusted comment by the human on the task saying they have reviewed the
+rendered page, at its URL, and accept it. Until that comment exists, a run of
+the task stops with `blocked: preconditions not met` and closes nothing, so
+the agent never judges the page itself. A change the human asks for is filed
+as a follow-up task of this epic, and the precondition stays unmet until a
+later review of the rendered page passes. So the epic's closing bookends
+cannot become runnable before every diagram is accepted, and the cycle
+repeats until the human is satisfied.
 
 ### 7.7 A D2 sequence template
 
@@ -279,7 +297,10 @@ gotchas of §3.3.
 The convention's tier guidance in `standards/visuals.md` ("Two tiers and
 placement"), which lists sequences as a Mermaid use, is updated in the same
 change: Mermaid for a small inline sequence, D2 for a sequence with stage
-frames or one too rich for Mermaid.
+frames or one too rich for Mermaid. Its "Shared D2 style" section, which has
+every D2 source copy the layer-class block in, is amended in the same change:
+a sequence diagram uses the pinned D2 version and its render only, and does
+not copy the layer classes (§7.2).
 
 ### 7.8 Further diagrams found along the way
 
