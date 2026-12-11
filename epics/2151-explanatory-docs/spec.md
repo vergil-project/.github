@@ -62,12 +62,14 @@ flowchart LR
 
   subgraph plugin["vergil-claude-plugin"]
     docs["docs skill<br/>modes: story, audit, cold-read"]
+    coldreader["cold-reader agent<br/>no tools"]
   end
 
   subgraph tooling["vergil-tooling"]
     std["Documentation standard<br/>front-door questions, Diátaxis, C4 mapping"]
     vis["Visuals convention<br/>context / architecture templates"]
     readme["README<br/>(rewritten)"]
+    site["Site home and Getting Started<br/>(rewritten)"]
   end
 
   subgraph hub["docs repo (org hub)"]
@@ -89,7 +91,10 @@ flowchart LR
   record -.-> expl
   record -.-> profile
   record -.-> readme
+  record -.-> site
+  profile -.->|docs link repointed| home
   docs -.->|audit / cold-read| hub
+  docs -.->|page text only| coldreader
   reader --> home
   reader --> readme
   reader --> profile
@@ -116,14 +121,16 @@ Solid lines exist today; dashed lines are what this epic adds or rewrites.
 
 ### 3.2 Non-goals
 
-- **Other orgs.** `logical-minds-foundry`, `mnemosys-project` and the inactive
-  orgs each have a different purpose, and their docs will look different. Each
-  gets its own follow-on epic, filed as an intake item when this epic closes
-  (§5.6). Work on `logical-minds-foundry` is on hold.
+- **Other orgs.** `logical-minds-foundry` and `mnemosys-project` each have a
+  different purpose, and their docs will look different. Each gets its own
+  follow-on epic, filed as an intake item when this epic closes (§5.6). Work
+  on `logical-minds-foundry` is on hold. The inactive orgs, which have no
+  `docs` repo, are out of scope altogether.
 - **Other member repositories' READMEs** of `vergil-project`, apart from
-  `vergil-tooling`. Once the tools are proven, that is a sweep for a later
-  epic.
-- **A Diátaxis restructure** of the `vergil-tooling` site.
+  `vergil-tooling`. Once the tools are proven, that is a sweep for a
+  follow-on epic (§5.6).
+- **A Diátaxis restructure** of the `vergil-tooling` site, also a follow-on
+  epic (§5.6).
 - **Mechanical prose checks**: Vale and Doc Detective stay deferred. They fix
   mechanics, not understanding.
 - **Moving the docs to Forgejo.** Hosting is out of scope. The story describes
@@ -213,7 +220,12 @@ Authoring, beside the markdown and visuals standards. It defines:
 ### 5.2 The `docs` skill
 
 A new skill in `vergil-claude-plugin`, invoked as `/vergil:docs <mode>`, with
-three modes. It works for any org in the fleet, not only `vergil-project`.
+three modes. It works for any org that follows the fleet's standard org
+layout (§5.3), not only `vergil-project`. The skill and its agents are the
+start of a standing technical-writing capability: machinery applied
+throughout the regular workflow to keep the fleet's public face
+comprehensible, rather than documentation done last. This epic builds and
+proves the first pieces; wiring them into every epic is a follow-on (§3.2).
 
 - **`story <org>`**: interviews the human, one question at a time, to write or
   update the org's story record (§5.3). It asks only what the human alone
@@ -225,11 +237,23 @@ three modes. It works for any org in the fleet, not only `vergil-project`.
 - **`audit <site or paths>`**: classifies each page as one Diátaxis type (or as
   mixed), lists the front-door questions that no page answers, and reports
   pages that contradict the story record. It reports and never edits.
-- **`cold-read <org>`**: the skill itself fetches the org's published
-  front-door pages, as the org's story record lists them (§5.3), and hands their text alone to a fresh subagent that has
-  **no web, file or shell tools** and no memory of the conversation. The
-  reader therefore cannot reach the repositories, by construction, rather
-  than by a rule in its prompt. The fetched set may include the pages the
+- **`cold-read <org>`**: the skill itself packages the org's front-door
+  pages, as the org's story record lists them (§5.3), and hands that package
+  alone to a fresh **cold-reader agent** that has **no web, file or shell
+  tools** and no memory of the conversation. The pages are read from the
+  fleet's local clones, not fetched from the web: each listed path is read
+  verbatim from its repository's clone, fetched first and read at the ref
+  the org's docs publish from, so the package holds exactly the source of
+  what is published, with no summary and no site chrome. A listed path that
+  is missing or empty fails the run. The report records each page's
+  repository, path, ref and size. The reader therefore
+  cannot reach the repositories, by construction, rather than by a rule in
+  its prompt. The cold-reader agent is a deliverable of its own: a new agent
+  in the plugin, alongside the task runner and the merge reviewer. The task
+  that builds it proves that the agent cannot read a file or fetch a page
+  before the skill relies on it; the plan chooses the mechanism. A run fails
+  loudly if the reader attempts a tool call, and the report names the agent
+  type that ran. The package may include the pages the
   front door links to directly, so the reader sees what a reader who follows
   one link would see. The reader answers the front-door questions in its own
   words. The mode then compares its answers with the story record, question
@@ -246,9 +270,10 @@ Ideas are borrowed only where the licence allows, with attribution.
 
 ### 5.3 The story record
 
-One file per org, `story/<org>.md`, in **that org's own `docs` repo**: the
-fleet's standard org layout gives every org both a `.github` and a `docs`
-repo. It sits outside the published site: it is agent input, not a page.
+One file per org, `story/<org>.md`, in **that org's own `docs` repo**. An
+org in scope follows the fleet's standard org layout, which gives it both a
+`.github` and a `docs` repo, so a `docs` repo is a precondition: the skill
+refuses an org without one, naming the missing repo. It sits outside the published site: it is agent input, not a page.
 Keeping it with its org keeps the standard org-neutral, so a new org needs no
 `vergil-tooling` release to be documented. It is public like the rest of
 the repository, and holds only what the docs will say. It holds:
@@ -257,8 +282,9 @@ the repository, and holds only what the docs will say. It holds:
   and approved;
 - the positioning: the reader's alternative and the "Unlike X…" line;
 - the transferable ideas, each with a pointer to where it lives;
-- the org's front-door pages, as published URLs: the pages `cold-read`
-  fetches;
+- the org's front-door pages, each as a repository and a path within it
+  (with its published URL for readers of the record): the pages `cold-read`
+  packages;
 - the date of the last interview.
 
 Every front-door surface is written from the record. When the story changes,
@@ -266,15 +292,16 @@ the record changes first and the surfaces follow.
 
 ### 5.4 The proving pass: the `vergil-project` front door
 
-1. **Baseline.** Before anything is rewritten, the owner first records their
+1. **Story interview.** Run `story vergil-project` with the owner, producing
+   `story/vergil-project.md`. It lists today's front-door pages, which the
+   baseline reads, and it is what the baseline is scored against.
+2. **Baseline.** Before anything is rewritten, the owner first records their
    own reading of today's front door: match, partial or miss for each
    front-door question, without seeing any reader's answers. Then run
    `audit` once and `cold-read` three times on the same pages, and commit
    the owner's reading and the reports, with the per-question spread across
    the three runs, to `epics/2151-explanatory-docs/`. The cold read is
    expected to miss most questions.
-2. **Story interview.** Run `story vergil-project` with the owner, producing
-   `story/vergil-project.md`.
 3. **Rewrites from the record:**
    - the **hub home page**: what Vergil is, the "Unlike…" line, what it has
      produced and where it is going, ahead of the existing section map, which
@@ -289,15 +316,35 @@ the record changes first and the surfaces follow.
      interview names), each with a pointer to where it is documented;
    - the **`vergil-project` org profile** in this repo, aligned with the
      record;
-   - the **`vergil-tooling` README**, retitled and rewritten from the record.
+   - the **`vergil-tooling` README**, retitled and rewritten from the record;
+   - the **`vergil-tooling` site's home page**, whose opening section is
+     rewritten from the record;
+   - the **`vergil-tooling` site's Getting Started page**, retitled and
+     reframed as a description of the fleet's own procedure rather than a
+     quickstart for adopting the tooling;
+   - the org profile's **Documentation link**, repointed from the
+     `vergil-tooling` site to the hub, the org's docs front door.
 
    The existing Platform and Management pages stay where they are. The
    Explanation section links to them rather than moving them.
+
+   **Stale pages found along the way are fixed here, not deferred.** When the
+   audit, a cold read or the rewrites turn up a `vergil-project` page that
+   looks stale or contradicts the standard or the story record, it is a
+   suspect, not a verdict. Pages that each epic's documentation review keeps
+   current are often accurate; pages no recent epic has touched are the
+   likeliest to be stale. Each suspect is checked against the code (and the
+   record) first, and the evidence goes to the owner, who decides whether it
+   is rewritten in this epic, left as it is, or excluded. Nothing is
+   rewritten on the assumption that it is stale.
 4. **Final cold read.** On the published result, the owner again records
    their own reading first, then `cold-read vergil-project` runs three
    times. Commit both beside the baseline, and compare the runs with each
-   other, with the owner's reading and with the baseline. If the rewritten
-   docs still miss a question, fix the docs. Where the runs disagree with
+   other, with the owner's reading and with the baseline. The owner's reading
+   decides whether a question is missed; the cold-read runs inform it but
+   do not decide it. If the owner's reading still misses a question, fix the
+   docs, then repeat the owner's reading and the three cold-read runs. Where
+   the runs disagree with
    each other or with the owner's reading, record that the check is not yet
    trustworthy on that question, and why. The comparison is labelled a
    rough check of a few runs, not a calibration.
@@ -313,12 +360,15 @@ goes under an existing section; the plan decides.
 ### 5.6 Follow-on intake
 
 When the proving pass is done, one intake item per other fleet org is filed
-(`logical-minds-foundry`, `mnemosys-project`, and each inactive org the owner
-wants documented), each naming this epic's standard and skill as its starting
+(`logical-minds-foundry` and `mnemosys-project`), each naming this epic's standard and skill as its starting
 point. A further intake item proposes wiring `audit` and `cold-read` into the
-epic documentation review, and another rewrites the `vergil-tooling` site's
-Getting Started page, which today reads as a quickstart for adopting the
-tooling, as a description of the fleet's own procedure.
+epic documentation review.
+
+Two follow-ons come straight out of this epic's non-goals (§3.2), and are
+filed as planning issues when the proving pass is done, so they are picked
+up at the epic's close rather than lost: the sweep of `vergil-project`'s
+other member READMEs, and the Diátaxis restructure of the `vergil-tooling`
+site.
 
 ## 6. Constraints
 
