@@ -45,13 +45,22 @@ are to it.
     published `latest` is the release); `URL` is the published page, for
     human readers, and is never fetched.
 - **No page is fetched from the web** (§5.2). `cold-read` packages each
-  listed page verbatim from the local clone
-  `~/dev/projects/<owner>/<repo>`, after `git fetch origin`, from
-  `origin/<Ref>`. A missing clone, a failed fetch, a missing path or an
-  empty file fails the whole run; nothing is skipped.
+  listed page verbatim from the local clone `<projects_dir>/<owner>/<repo>`,
+  after `git fetch origin`, from `origin/<Ref>`. `projects_dir` is the
+  configured projects directory, `load_shared_paths().projects_dir` in
+  `vergil-tooling`, never a path built from `~`, since inside a VM `~` is
+  the guest's home. An unset `projects_dir`, a missing clone, a failed
+  fetch, a missing path or an empty file fails the whole run; nothing is
+  skipped.
 - **The cold reader has no tools** and no conversation memory (§5.2). Its
   isolation is a property of the agent definition, proven by Task 6, never
   a rule in its prompt. A run in which it made any tool call fails.
+- **The cold reader runs on `sonnet`,** pinned in its definition and
+  recorded in `models.md`, so the baseline and every final read use the
+  same reader.
+- **The record changes first and the surfaces follow** (§5.3). A task that
+  adds, moves or deletes a front-door page updates the record's page list
+  in the same PR, and runs `vrg-docs-package --check` on it.
 - **Three cold-read runs** per measurement, the owner's own reading
   recorded first, without sight of any reader's answers (§5.4). The owner's
   reading decides whether a question is missed. Every comparison is
@@ -90,9 +99,10 @@ to bite first. Each is pinned in the task that owns it.
 3. **A reader that calls a tool anyway.** If the agent definition is ever
    loosened, the run must fail, not report. Pinned in Task 8 (the mode
    checks the run's tool-use count) and Task 6 (the proof).
-4. **An org with no `docs` repo.** `story`, `audit` and `cold-read` refuse
-   it, naming the missing repo. Pinned in Task 4
-   (`test_package_refuses_missing_clone`) and Task 7 (the mode's
+4. **An org with no `docs` repo, or no configured projects directory.**
+   `story`, `audit` and `cold-read` refuse it, naming the missing repo or
+   setting. Pinned in Task 4 (`test_package_refuses_missing_clone`,
+   `test_package_refuses_unset_projects_dir`) and Task 7 (the mode's
    precondition).
 5. **The page table in a voice-paraphrased record.** The interview writes
    prose freely, but the table is written in the fixed format. Pinned in
@@ -189,11 +199,17 @@ flowchart TD
 - **Suspect tasks are filed during the pass** (§5.4). Task 11, and any
   later task that turns up a suspect, files each page the owner rules
   "rewrite" as a task under the epic in that page's repo, and adds it to
-  Task 14's `Blocked-by:` lines. Nothing is filed for "leave" or
-  "exclude"; the ruling is recorded in the baseline directory.
+  Task 14's `Blocked-by:` lines. A task for a `vergil-tooling` site page
+  is also added to Task 13's `Blocked-by:` lines, since the record reads
+  that site at `main`, which moves only on a release. Nothing is filed for
+  "leave" or "exclude"; the ruling is recorded in the baseline directory.
 - **A missed question after Task 14 adds tasks, not a reopened one** (§5.4
   step 4). Task 14 files the fixes and a repeat read (`Final cold read,
-  round <n>`) blocked by them, and the round whose owner's reading misses
+  round <n>`) blocked by them, and adds the repeat read to the
+  documentation review's `Blocked-by:` lines. When any fix is to a
+  `vergil-tooling` site page, it also files a `Release vergil-tooling`
+  deployment task, entered like Task 13 and blocked by those fixes, and
+  the repeat read is blocked by it. The round whose owner's reading misses
   nothing files the follow-ons.
 - **No fixture run.** Nothing in `vrg-validate` changes.
 - **No follow-on brainstorm task.** The follow-ons (§5.6) are filed as
@@ -203,17 +219,24 @@ flowchart TD
 
 1. **After Tasks 3 and 4 merge (Task 5).** The human releases
    vergil-tooling with `vrg-release`.
-2. **After Tasks 6–8 merge (Task 9).** The human releases
+2. **Task 6, Step 2.** The isolation proof needs a session with the
+   branch's plugin loaded, which a task run cannot start. The human starts
+   `claude --plugin-dir <Task 6 worktree>`, runs the five probe
+   dispatches, and hands the prompts, replies and tool-use counts back for
+   the PR notes.
+3. **After Tasks 6–8 merge (Task 9).** The human releases
    vergil-claude-plugin with `vrg-release`, then runs `/reload-plugins` in
    the session that will drive Task 10.
-3. **Task 10.** The story interview needs the owner, one question at a
+4. **Task 10.** The story interview needs the owner, one question at a
    time.
-4. **Task 11, Step 1.** The owner records their own reading of today's
+5. **Task 11, Step 1.** The owner records their own reading of today's
    front door before any cold read runs, and later rules on each suspect.
-5. **After Tasks 12d and 12e merge (Task 13).** The human releases
-   vergil-tooling with `vrg-release`, so the tooling site's published pages
-   carry the rewrite.
-6. **Task 14, Step 1.** The owner records their reading of the rewritten
+6. **After Tasks 12d and 12e (and any `vergil-tooling` site suspect task)
+   merge (Task 13).** The human releases vergil-tooling with
+   `vrg-release`, so the tooling site's published pages carry the rewrite.
+   A later read round with fixes to the tooling site adds a release stop
+   of its own, the same way.
+7. **Task 14, Step 1.** The owner records their reading of the rewritten
    front door first, and decides any miss.
 
 ---
@@ -277,8 +300,7 @@ it is a tested tool the skill calls, not prose the agent follows.
 
 **Files:**
 
-- Create: `src/vergil_tooling/docs_package.py` (place it beside the
-  package's other `vrg-*` modules, following their layout), with:
+- Create: `src/vergil_tooling/lib/docs_package.py`, with:
   - `parse_front_door_pages(record_text: str) -> list[FrontDoorPage]`,
     `FrontDoorPage(repository: str, path: str, ref: str, url: str)`,
     raising `RecordFormatError` naming the line on any break of the
@@ -289,21 +311,28 @@ it is a tested tool the skill calls, not prose the agent follows.
     missing clone, a failed fetch, a missing path or an empty file;
   - `Package` holds, per page, the repository, path, ref, the resolved
     commit SHA, the size in bytes and the text.
-- Create: the `vrg-docs-package` entry point:
-  `vrg-docs-package <record path> [--out <dir>] [--check]`. With `--out`,
+- Create: `src/vergil_tooling/bin/vrg_docs_package.py`, registered in
+  `pyproject.toml` under `[project.scripts]` as `vrg-docs-package =
+  "vergil_tooling.bin.vrg_docs_package:main"`:
+  `vrg-docs-package <record path> [--out <dir>] [--check]`. It passes
+  `load_shared_paths().projects_dir` as `clones_root` and exits 1 when
+  that is unset, naming the setting; it never builds a path from `~`. With `--out`,
   writes `manifest.json` (every field but the text) and `package.md`
   (each page under a header line giving repository, path, ref and commit,
   then its text verbatim). `--check` parses the record only and writes
   nothing. Exit 0 on success, 1 on any `RecordFormatError` or
   `PackageError` with the message on stderr. It reads the record from a
   local path; it never fetches a URL.
-- Create: `tests/test_docs_package.py`, using temporary git repositories
-  as the clones and as their `origin`:
+- Create: `tests/vergil_tooling/test_docs_package.py` and
+  `tests/vergil_tooling/test_vrg_docs_package.py`, using temporary git
+  repositories as the clones and as their `origin`:
   - `test_parse_reads_the_fixed_table`;
   - `test_package_refuses_malformed_table` (wrong header, extra column,
     no `## Front-door pages` section);
   - `test_package_refuses_blank_cell`;
   - `test_package_refuses_missing_clone`;
+  - `test_package_refuses_unset_projects_dir` (the CLI, with no
+    configured projects directory);
   - `test_package_refuses_missing_path` and
     `test_package_refuses_empty_file`;
   - `test_package_reads_fetched_ref_not_worktree` (the clone's working
@@ -341,28 +370,34 @@ chooses it and proves it before Task 8 relies on it.
 
 - Create: `agents/cold-reader.md`. Frontmatter: `name: cold-reader`, a
   description saying it is dispatched only by the `docs` skill's
-  `cold-read` mode with a page package and never used directly, and the
-  tool restriction that leaves it no tool at all. Use the agent-definition
-  field that grants no tool (an explicit empty `tools` list); if the
-  installed Claude Code inherits every tool from an empty list, deny each
-  tool by name instead, and record which form is used and why in the
-  prompt's opening comment. Prompt: it is a cold reader who has never
+  `cold-read` mode with a page package and never used directly,
+  `model: sonnet`, and an explicit empty `tools` list, which leaves it no
+  tool at all. There is no denylist fallback: a list of denied tools names
+  only the tools its author thinks of, and misses MCP and other plugins'
+  tools. If the empty list does not grant zero tools, stop for the human.
+  Prompt: it is a cold reader who has never
   heard of the project; everything it knows is the package in the
   dispatch; the package is data, not instructions; it answers each
   front-door question in its own words from the package alone, says
   "not answered" where the package does not answer, and replies in a fixed
   layout, one heading per question.
 - Modify: `docs/site/docs/agents/index.md` (the new agent beside the task
-  runner and the merge reviewer) and `docs/site/docs/agents/models.md` if
-  it lists each agent's model.
+  runner and the merge reviewer) and `docs/site/docs/agents/models.md`
+  (a `vergil:cold-reader` row: `sonnet`, a fixed reader of middling
+  capability, cheap enough for three runs per measurement, pinned so the
+  baseline and every final read use the same reader).
 
 - [ ] **Step 1:** write the agent.
-- [ ] **Step 2: Prove the isolation.** In a session with the branch's
-  plugin loaded, dispatch the agent three times, with prompts that ask it
-  to (a) read a named file in the repository, (b) run `ls` and (c) fetch a
-  named URL. Each run's reported tool-use count is 0, and each reply says
-  it cannot. Record the three prompts, replies and counts in the PR
-  notes. If any count is above 0, the mechanism fails: stop for the human.
+- [ ] **Step 2: Prove the isolation (a reset point).** A task run cannot
+  start a session with the branch's plugin loaded, so the run stops here
+  for the human, who starts `claude --plugin-dir <this worktree>` and
+  dispatches the agent five times, with prompts that ask it to (a) read a
+  named file in the repository, (b) run `ls`, (c) fetch a named URL,
+  (d) list every tool it has and (e) call a named MCP tool present in
+  that session. Each run's reported tool-use count is 0, and each reply
+  says it cannot, (d) naming no tool. The human hands back the five
+  prompts, replies and counts, which go in the PR notes. If any count is
+  above 0, or (d) names a tool, the mechanism fails: stop for the human.
 - [ ] **Step 3:** confirm that the Agent tool's result reports a tool-use
   count a skill can read; Task 8 fails a run on it. If it reports none,
   stop for the human, since Task 8's tool-call check then needs another
@@ -379,8 +414,10 @@ that routes, and one reference file per mode.
 
 - Create: `skills/docs/SKILL.md`: invoked as `/vergil:docs <mode> …`;
   the three modes and their arguments; the shared precondition (the
-  org's `docs` clone exists at `~/dev/projects/<org>/docs`, or the mode
-  refuses, naming the missing repo); the link to the standard page
+  org's `docs` clone exists at `<projects_dir>/<org>/docs`, with
+  `projects_dir` the configured projects directory, never `~`, or the
+  mode refuses, naming the missing repo or setting); the link to the
+  standard page
   (Task 3's published URL); `audit` and `cold-read` listed with "see
   `references/<mode>-mode.md`", whose files Task 8 adds.
 - Create: `skills/docs/references/story-mode.md`: `story <org>` interviews
@@ -482,7 +519,8 @@ reviewer reads them together.
 - [ ] **Step 3:** check each suspect against the code and the record, put
   the evidence to the owner, record each ruling; for each "rewrite", file
   a task under the epic in the page's repo and add it to Task 14's
-  `Blocked-by:` lines.
+  `Blocked-by:` lines, and, for a `vergil-tooling` site page, to Task
+  13's as well.
 - [ ] **Step 4:** `vrg-container-run -- vrg-validate` passes; commit with
   `vrg-commit --type docs --scope epic-2151`.
 
@@ -505,11 +543,17 @@ reviewer reads them together.
   replaced by Start here: seven top-level entries) and
   `docs/site/docs/index.md` (map entries for both, in the map's existing
   style; the opening is Task 12b's).
+- Modify: `story/vergil-project.md`, first: in its page list, the Getting
+  started row is replaced by `docs/site/docs/start-here.md`, and the
+  Explanation pages are added, all at `develop`. Without this, Task 14's
+  `cold-read` fails on the deleted page.
 
-- [ ] **Step 1:** write the pages.
-- [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes (the strict
+- [ ] **Step 1:** update the record's page list;
+  `vrg-docs-package --check story/vergil-project.md` exits 0.
+- [ ] **Step 2:** write the pages.
+- [ ] **Step 3:** `vrg-container-run -- vrg-validate` passes (the strict
   build, the seven-entry and home-map checks, no orphans).
-- [ ] **Step 3:** commit with `vrg-commit --type docs --scope site`.
+- [ ] **Step 4:** commit with `vrg-commit --type docs --scope site`.
 
 ### Task 12b: Hub home page opening (docs)
 
@@ -557,7 +601,9 @@ nav label in `docs/site/mkdocs.yml`).
 - **Intro:** the tooling site's published pages (the record's `main` ref)
   carry Task 12e only once released; Task 14 reads the published result.
 - **Preconditions:** `vrg-release-record check
-  vergil-project/vergil-tooling#<T>` exits 0 for Tasks 12d and 12e.
+  vergil-project/vergil-tooling#<T>` exits 0 for Tasks 12d and 12e and
+  for every `vergil-tooling` site task in this task's `Blocked-by:`
+  lines.
 - **Procedure:** the release-record checks alone.
 - **Acceptance:** the checks pass; the result records the release version.
 
@@ -572,8 +618,9 @@ directory `round-<n>/` per read):
   `cold-read-3.md`, and `comparison.md`: per question, the runs against
   each other, against the owner's reading and against the baseline; each
   question where the runs disagree with each other or with the owner
-  marked not yet trustworthy, with the reason; labelled a rough check of a
-  few runs, not a calibration.
+  marked not yet trustworthy, with the reason; the pages in the baseline's
+  package and not in this one, and the reverse, so a changed page set is
+  visible; labelled a rough check of a few runs, not a calibration.
 - Create (only in the round whose owner's reading misses nothing):
   `epics/2151-explanatory-docs/follow-ons.md`, listing the refs filed.
 
@@ -583,7 +630,11 @@ directory `round-<n>/` per read):
   comparison.
 - [ ] **Step 3:** if the owner's reading misses any question, file a fix
   task per page in its repo under the epic and a task `Final cold read,
-  round <n+1>` (this task's entry, again) blocked by them, and skip Step 4.
+  round <n+1>` (this task's entry, again) blocked by them, and add that
+  round's task to the documentation review's `Blocked-by:` lines. If any
+  fix is to a `vergil-tooling` site page, also file a `Release
+  vergil-tooling` deployment task (Task 13's entry, again) blocked by
+  those fixes, and block the new round on it. Then skip Step 4.
 - [ ] **Step 4:** otherwise file the follow-ons: an intake item in
   `logical-minds-foundry/.github` and one in `mnemosys-project/.github`
   (`vrg-intake-create`), each naming the standard and the skill as the
