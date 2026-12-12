@@ -54,16 +54,24 @@ are to it.
   the guest's home. An unset `projects_dir`, a missing clone, a failed
   fetch, a missing path or an empty file fails the whole run; nothing is
   skipped.
+- **The record is read the same way** (§5.3). `audit` and `cold-read` read
+  `story/<org>.md` from `<projects_dir>/<org>/docs` at `origin/develop`
+  after a fetch (`vrg-docs-package --org <org>`), never from a session's
+  working directory or a clone's working tree, so a task run from any
+  worktree reads the record as published. Only `story` mode, which has just
+  written the record in its worktree, checks a local copy (`--check
+  <record path>`).
 - **The cold reader has no tools** (§5.2): its definition gives it an empty
   tools list, never a rule in its prompt. That is the whole guard; there is
   no separate isolation proof. If the harness does not treat an empty list
-  as no tools, Task 6 stops for the owner rather than using a denylist. Claude Code
-  still loads some background into every subagent (the user's global
-  instructions, and a working directory's project instructions and git
-  status), so `cold-read` dispatches it from a fresh scratch directory
-  outside any repository, and every report says the reader may carry some
-  background about Vergil. The cold read is a rough check that informs the
-  owner's reading, not a sealed experiment.
+  as no tools, Task 6 stops for the owner rather than using a denylist.
+  Claude Code still loads some background into every subagent (the user's
+  global instructions, and the session's working directory's project
+  instructions and git status), and a subagent runs in the session's
+  working directory: nothing moves it elsewhere. So every report records
+  the working directory the reader ran in, and says the reader may carry
+  that background about Vergil. The cold read is a rough check that
+  informs the owner's reading, not a sealed experiment.
 - **The cold reader runs on `sonnet`,** pinned in its definition and
   recorded in `models.md`, so the baseline and every final read use the
   same reader.
@@ -323,7 +331,9 @@ flowchart TD
     front door, and arc42 as the checklist for an architecture
     explanation (§5.1 item 4), linking `visuals.md` and `architecture.md`;
   - the story record: where it lives, that it is public, what it holds
-    (§5.3), and the page-list format verbatim from Global Constraints.
+    (§5.3), and the page-list format verbatim from Global Constraints;
+    the page list may include pages one link from the front door, so the
+    reader sees what a reader who follows one link would see (§5.2).
 - Modify: `docs/site/mkdocs.yml` (the Authoring nav entry).
 
 - [ ] **Step 1:** write the page.
@@ -352,15 +362,18 @@ it is a tested tool the skill calls, not prose the agent follows.
 - Create: `src/vergil_tooling/bin/vrg_docs_package.py`, registered in
   `pyproject.toml` under `[project.scripts]` as `vrg-docs-package =
   "vergil_tooling.bin.vrg_docs_package:main"`:
-  `vrg-docs-package <record path> [--out <dir>] [--check]`. It passes
+  `vrg-docs-package (--org <org> | <record path>) [--out <dir>]
+  [--check]`. With `--org`, it fetches `<projects_dir>/<org>/docs` and
+  reads `story/<org>.md` with `git show origin/develop:story/<org>.md`;
+  with a record path, it reads that local file (for `story` mode's
+  `--check` of the record it has just written). It passes
   `load_shared_paths().projects_dir` as `clones_root` and exits 1 when
   that is unset, naming the setting; it never builds a path from `~`. With `--out`,
   writes `manifest.json` (every field but the text) and `package.md`
   (each page under a header line giving repository, path, ref and commit,
   then its text verbatim). `--check` parses the record only and writes
   nothing. Exit 0 on success, 1 on any `RecordFormatError` or
-  `PackageError` with the message on stderr. It reads the record from a
-  local path; it never fetches a URL.
+  `PackageError` with the message on stderr. It never fetches a URL.
 - Create: `tests/vergil_tooling/test_docs_package.py` and
   `tests/vergil_tooling/test_vrg_docs_package.py`, using temporary git
   repositories as the clones and as their `origin`:
@@ -376,6 +389,9 @@ it is a tested tool the skill calls, not prose the agent follows.
   - `test_package_reads_fetched_ref_not_worktree` (the clone's working
     tree and local branch differ from the origin's ref; the package holds
     the origin's text and its SHA);
+  - `test_org_reads_fetched_record_not_worktree` (the `docs` clone's
+    working tree holds a stale record whose page list differs from
+    `origin/develop`'s; `--org` packages the origin's page list);
   - `test_package_text_is_verbatim` (bytes in equal bytes out, front
     matter and HTML comments included);
   - `test_manifest_records_repository_path_ref_sha_and_size`.
@@ -472,22 +488,24 @@ reviewer reads them together.
 
 - Create: `skills/docs/references/audit-mode.md`: `audit <org>
   [<paths>]`, under the skill's shared precondition, reads the org's
-  record, `story/<org>.md`, and with no paths audits the pages its page
-  list names; it classifies each page as one Diátaxis type or mixed, using the
+  record as published (`vrg-docs-package --org <org> --out <scratch>`,
+  Global Constraints), and with no paths audits the packaged pages its
+  page list names; it classifies each page as one Diátaxis type or mixed, using the
   standard's one-line tests and the ideas Task 2 marked borrowable;
   lists the front-door questions no page answers; reports pages that
   contradict the record; marks each contradicting or stale-looking page a
   **suspect**, with the evidence for it, for the owner to rule on. It
   reports and never edits.
 - Create: `skills/docs/references/cold-read-mode.md`: `cold-read <org>`
-  runs `vrg-docs-package story/<org>.md --out <scratch>` (a non-zero exit
-  stops the run, with its stderr); dispatches the `cold-reader` agent from
-  a fresh scratch directory outside any repository, with `package.md` as
-  the whole prompt payload; compares each answer with the record,
-  scoring `match`, `partial` or `miss` with the answer quoted; writes a
-  report that lists every page from `manifest.json` (repository, path,
-  ref, commit, size), names the agent type that ran, and says the reader
-  may carry some background about Vergil, so the result is a rough check.
+  runs `vrg-docs-package --org <org> --out <scratch>` (a non-zero exit
+  stops the run, with its stderr); dispatches the `cold-reader` agent with
+  `package.md` as the whole prompt payload; compares each answer with the
+  record, scoring `match`, `partial` or `miss` with the answer quoted;
+  writes a report that lists every page from `manifest.json` (repository,
+  path, ref, commit, size), names the agent type that ran, records the
+  session's working directory (the reader's), and says the reader may
+  carry that directory's project instructions and git status and the
+  user's global instructions, so the result is a rough check.
   `--runs <n>`
   (default 1) repeats the dispatch and adds the per-question spread.
 - Modify: `skills/docs/SKILL.md` (the two modes' routing) and
@@ -522,9 +540,13 @@ reviewer reads them together.
   and Getting started (`docs`, `develop`), the org profile
   (`.github`, `profile/README.md`, `develop`), the `vergil-tooling`
   README (`develop`) and the tooling site's home and Getting Started
-  (`main`), plus any page the owner adds.
+  (`main`), plus any page the owner adds. The owner decides which pages
+  one link from the front door are listed too, and the record says so in
+  a line above the table, so the baseline and every final read package
+  the same kind of page set.
 
-- [ ] **Step 1:** run the interview with the owner.
+- [ ] **Step 1:** run the interview with the owner, including the
+  decision on directly linked pages.
 - [ ] **Step 2:** `vrg-docs-package --check story/vergil-project.md`
   exits 0; `vrg-container-run -- vrg-validate` passes, and the strict
   site build shows `story/` is not part of the site.

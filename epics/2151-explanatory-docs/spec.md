@@ -261,15 +261,19 @@ proves the first pieces; wiring them into every epic is a follow-on (§3.2).
   does not treat an empty list as no tools, the builder stops for the owner
   rather than falling back to a denylist. That list is the whole guard. The
   reader is not sealed: Claude Code loads some background into every
-  subagent (the user's global instructions, and a working directory's
-  project instructions and git status), so the mode dispatches it from a
-  fresh scratch directory outside any repository, and every report says the
-  reader may carry some background about Vergil. The cold read is
-  therefore a rough check that informs the owner's reading (§5.4), not a
-  sealed experiment. The report names the agent type that ran.
+  subagent (the user's global instructions, and the session's working
+  directory's project instructions and git status), and a subagent runs in
+  the session's working directory. So every report records the working
+  directory the reader ran in, and says the reader may carry that
+  background about Vergil. The cold read is therefore a rough check that
+  informs the owner's reading (§5.4), not a sealed experiment. The report
+  names the agent type that ran.
 
   The package may include the pages the front door links to directly, so
-  the reader sees what a reader who follows one link would see. The reader
+  the reader sees what a reader who follows one link would see. Which of
+  them are listed is the owner's decision, made in the story interview and
+  stated in the record, so every measurement packages the same kind of
+  page set. The reader
   answers the front-door questions in its own words. The mode then compares
   its answers with the story record, question by question, and reports a
   match, a partial or a miss for each, with the reader's answer quoted. The
@@ -301,6 +305,12 @@ the repository, and holds only what the docs will say. It holds:
 
 Every front-door surface is written from the record. When the story changes,
 the record changes first and the surfaces follow.
+
+`audit` and `cold-read` read the record as published, from the fleet's local
+clone of the org's `docs` repo, fetched first and read at the branch the
+docs publish from, the same way they read the pages. They never read it from
+whatever directory the session happens to be in, or from a clone's
+unfetched working tree.
 
 ### 5.4 The proving pass: the `vergil-project` front door
 
