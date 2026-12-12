@@ -36,6 +36,9 @@ would leave the lifecycle half drawn.
   interaction doctrine in prose and tables, with no diagram. Its sections
   include "The pipeline", "The interaction doctrine" and "Refreshing a stale
   epic".
+- The page has **no section on `epic-implement`'s development path**. It
+  names the skill only in passing and in "Working the ad-hoc tasks", so an
+  `epic-implement` diagram has no prose to sit in.
 - The `docs` site already carries one D2 diagram: `platform/architecture.d2`
   and its rendered `architecture.svg` beside `architecture.md`, which embeds
   the SVG as an image with descriptive alt text. That is the precedent this
@@ -79,7 +82,8 @@ Two D2 gotchas surfaced while drawing it:
    conventions, designed with the human in its task.
 3. A **top-layer sequence diagram of `epic-rebase`**, the same way.
 4. The **prose around each diagram reviewed and brought up to date** with the
-   human, not left as it stands (§7.5).
+   human, not left as it stands, and written with the human where the page
+   has none (§7.4, §7.5).
 5. Each diagram **accepted by the human's review of the rendered site**, with
    the iterations that review asks for done within the epic (§7.6).
 6. A **D2 sequence template** in the visuals convention, carrying the
@@ -128,8 +132,8 @@ The context of the change, across the fleet's repos:
 
 ```mermaid
 flowchart LR
-  plugin["vergil-claude-plugin<br/>epic-create, epic-implement,<br/>epic-rebase skills<br/>(what is drawn)<br/>CHANGED: doc-review covers diagrams"]
-  tooling["vergil-tooling<br/>visuals convention,<br/>vrg-diagram render,<br/>NEW: D2 sequence template,<br/>CHANGED: tier guidance, shared style"]
+  plugin["vergil-claude-plugin<br/>epic-create, epic-implement,<br/>epic-rebase skills<br/>(what is drawn)<br/>CHANGED: doc-review covers diagrams,<br/>always checks aggregate repos"]
+  tooling["vergil-tooling<br/>visuals convention,<br/>vrg-diagram render,<br/>NEW: D2 sequence template,<br/>CHANGED: tier guidance, shared style,<br/>sweep-scope text"]
   containers["vergil-containers<br/>pinned D2 binary"]
   docs["docs<br/>management/workflow.md<br/>NEW: three sequence diagrams,<br/>refreshed prose"]
   github[".github<br/>this epic's spec and plan"]
@@ -228,7 +232,14 @@ committed. Each follows §7.2.
 - **`epic-implement`** is the more involved one. Its sub-agents work
   asynchronously from the human, and the way it records their progress in the
   issues is the part the human most wants made clear, at the top layer's level
-  of detail. The audit-trail detail itself stays out (§5).
+  of detail. The audit-trail detail itself stays out (§5). The page has no
+  section for it to sit in (§3.1), so its task writes one with the human, at
+  the top layer's level: how `epic-implement` picks runnable tasks and
+  dispatches each to a `vergil:task-runner`, how sub-agents review the work
+  before it merges (`vergil:merge-review` and the rulings it brings to the
+  human), the merge watch and repair, the stops where it waits for the
+  human, and the hand-off to the closing bookends. "Working the ad-hoc
+  tasks" stays a section of its own.
 - **`epic-rebase`** refreshes an epic planned and left unbuilt; its diagram
   shows where it sits between `epic-create` and `epic-implement`.
 
@@ -259,7 +270,9 @@ The other tasks (the template, the bookend wording, the validation tasks of
 
 Before a diagram goes onto a page, the agent and the human read that page
 together, section by section, against the skill as it stands, and bring it up
-to date in the same task. The diagram is then placed where it explains the
+to date in the same task. Where the page has no prose for the diagram to sit
+in (`epic-implement`, §7.4), they write it together, against the same skill
+text. The diagram is then placed where it explains the
 prose next to it. The prose:
 
 - introduces the diagram and reads it in a few lines, so the page is complete
@@ -289,6 +302,15 @@ as a follow-up task of this epic, and the precondition stays unmet until a
 later review of the rendered page passes. So the epic's closing bookends
 cannot become runnable before every diagram is accepted, and the cycle
 repeats until the human is satisfied.
+
+`epic-implement` defines no stop for this precondition: its stop list names
+a task blocked on a release or on a human-gated deployment precondition,
+not a validation waiting on the human's review of a page. So a run that
+finds no attestation ends blocked and reaches the human at the gate, and
+each `epic-implement` re-entry before the attestation may run the task
+again, posting another `blocked` comment and changing nothing else. That
+repetition is harmless. A defined category for human-gated work is the kind
+of change vergil-project/.github#2162 covers, outside this epic.
 
 ### 7.7 A D2 sequence template
 
@@ -323,9 +345,13 @@ vergil-claude-plugin, so a skill change can leave its diagram behind without
 any check noticing. Every epic already ends with a documentation-review
 bookend that sweeps the docs in every repo its changes touch, so an epic
 that changes only a skill never reaches `docs`. This epic changes how that
-bookend is specified, wherever the plugin specifies it (in `epic-create`'s
-bookend description, and in any skill or reference that restates it), in
-two ways:
+bookend is specified, wherever the fleet's documentation specifies it: in
+the plugin (`epic-create`'s bookend description, and any skill or reference
+that restates it), and in the fleet docs outside the plugin that restate
+the sweep's scope, vergil-tooling `docs/site/docs/standards/github-issues.md`
+(which says the sweep covers "every repo the epic touched") and `docs`
+`docs/site/docs/management/epics-and-tasks.md`. It changes them in two
+ways:
 
 - the sweep treats diagrams as documentation, so a change to the text a
   diagram illustrates, or to the process it draws, updates the diagram and
@@ -336,7 +362,10 @@ two ways:
   repos, these diagrams among it.
 
 This is the only skill change in the epic (§5), and it is small enough to
-ship inside it rather than as separate work.
+ship inside it rather than as separate work. The plugin's text changes with
+the skill. The two fleet docs are brought into line by this epic's own
+documentation review, which names them in its scope: it updates the `docs`
+page itself and files a per-repo doc task for the vergil-tooling one.
 
 ## 8. Left to the builder
 

@@ -199,7 +199,10 @@ flowchart TD
 2. **At each of V3, V4 and V5, once its diagram task merges.** The human
    reviews the rendered page after the `docs` deploy and posts the
    attestation comment, or asks for changes, which are filed as follow-up
-   tasks (§7.6).
+   tasks (§7.6). No skill defines a stop for this precondition, so before
+   the attestation a run of the task ends blocked and reaches the human at
+   the gate, and each `epic-implement` re-entry may run it again, posting
+   another `blocked` comment and changing nothing else (§7.6).
 
 ---
 
@@ -361,13 +364,17 @@ except:
   instead, create it beside `workflow.md` with its `docs/site/mkdocs.yml`
   nav entry, and link it from `workflow.md`.
 
-The new section is written, not reviewed. It covers the development path
-at the top layer's level: how `epic-implement` picks runnable tasks and
-dispatches each to a `vergil:task-runner`, how the work is reviewed by
-sub-agents before it merges (the `vergil:merge-review` step and its
-reviewer, and the rulings it brings back to the human), the merge watch
-and repair, the human stops (releases, interactive and live-change tasks),
-and the terminal hand-off to the closing bookends. "Working the ad-hoc
+The new section is written, not reviewed (§3.1, §7.4). It covers the
+development path at the top layer's level: how `epic-implement` picks
+runnable tasks and dispatches each to a `vergil:task-runner`, how the work
+is reviewed by sub-agents before it merges (the `vergil:merge-review` step
+and its reviewer, and the rulings it brings back to the human), the merge
+watch and repair, the human stops as the skill lists them (rulings,
+failures, release and human-gated preconditions, live-change tasks,
+release locks and refused bodies), and the terminal hand-off to the
+closing bookends. It also says that an interactive task has no stop of its
+own today and reaches the human only as a failed run (§7.4.1,
+vergil-project/.github#2162). "Working the ad-hoc
 tasks" stays a separate section, and points to the new one for what the
 two modes share.
 
@@ -389,11 +396,32 @@ two modes share.
 
 ### Task 5: The `epic-rebase` diagram and its prose (docs, interactive)
 
-§7.4, §7.5. Its body opens with the interactive statement. As Task 4, for
-`skills/epic-rebase/SKILL.md`, its "Refreshing a stale epic" section of
-`workflow.md`, and `docs/site/docs/management/epic-rebase-sequence.d2` and
-its `.svg`. The diagram shows where `epic-rebase` sits between
-`epic-create` and `epic-implement`.
+§7.4, §7.5. Its body opens with the interactive statement. It follows Task
+3's shape (review the existing prose, then place the diagram), drawn from
+the D2 sequence template (Task 2), with these specifics:
+
+**Files:**
+
+- Create: `docs/site/docs/management/epic-rebase-sequence.d2` and its
+  `.svg`, drawn with the human from the template.
+- Modify: `docs/site/docs/management/workflow.md`: the existing
+  "Refreshing a stale epic" section, reviewed and brought up to date. No
+  new section is written. If the review makes it a page of its own, create
+  it beside `workflow.md` with its `docs/site/mkdocs.yml` nav entry, and
+  link it from `workflow.md`.
+
+- [ ] **Step 1: Review the prose with the human,** section by section,
+  against `skills/epic-rebase/SKILL.md` and its references, as Task 3
+  Step 1.
+- [ ] **Step 2: Settle the third column with the human** for
+  `epic-rebase` (§7.2), and draw the stages from the skill.
+- [ ] **Step 3: Draft, render and show the human,** iterating until the
+  human approves. The diagram shows where `epic-rebase` sits between
+  `epic-create` and `epic-implement`.
+- [ ] **Step 4: Write the prose around it,** as Task 3 Step 4, the
+  recording being in the epic's rebase task, where `epic-rebase` records
+  its exchanges.
+- [ ] **Steps 5–7:** render, validate and commit, as Task 3.
 
 ### Task 6: The documentation-review bookend treats diagrams as documentation and always checks the aggregate repos (vergil-claude-plugin)
 
@@ -434,6 +462,13 @@ The closing sweep. It checks the `docs` workflow page and diagrams as
 accepted, the visuals convention and template pages in `vergil-tooling`,
 and the plugin's bookend wording and site, and spawns a per-repo doc task
 for any repo outside `docs` that needs a change.
+
+It also brings the fleet docs outside the plugin that restate the sweep's
+scope into line with Task 6's two rules (§7.9): `docs`
+`docs/site/docs/management/epics-and-tasks.md`, which it updates itself,
+and vergil-tooling `docs/site/docs/standards/github-issues.md`, which says
+the sweep covers "every repo the epic touched", through a per-repo doc
+task in `vergil-tooling`.
 
 Its filed body states that scope and the two rules Task 6 adds: the sweep
 treats diagrams as documentation, so a change to the text a diagram
