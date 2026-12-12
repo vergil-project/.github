@@ -68,6 +68,7 @@ flowchart LR
   subgraph tooling["vergil-tooling"]
     std["Documentation standard<br/>front-door questions, Diátaxis, C4 mapping"]
     vis["Visuals convention<br/>context / architecture templates"]
+    pkg["vrg-docs-package<br/>packages listed pages from local clones"]
     readme["README<br/>(rewritten)"]
     site["Site home and Getting Started<br/>(rewritten)"]
   end
@@ -94,6 +95,8 @@ flowchart LR
   record -.-> site
   profile -.->|docs link repointed| home
   docs -.->|audit / cold-read| hub
+  docs -.->|cold-read calls| pkg
+  pkg -.->|reads page list| record
   docs -.->|page text only| coldreader
   reader --> home
   reader --> readme
@@ -234,34 +237,43 @@ proves the first pieces; wiring them into every epic is a follow-on (§3.2).
   to correct. Voice-to-text answers are paraphrased into written prose, never
   quoted. The record lands through the normal worktree and PR flow in the
   `docs` repo.
-- **`audit <site or paths>`**: classifies each page as one Diátaxis type (or as
-  mixed), lists the front-door questions that no page answers, and reports
-  pages that contradict the story record. It reports and never edits.
-- **`cold-read <org>`**: the skill itself packages the org's front-door
-  pages, as the org's story record lists them (§5.3), and hands that package
-  alone to a fresh **cold-reader agent** that has **no web, file or shell
-  tools** and no memory of the conversation. The pages are read from the
-  fleet's local clones, not fetched from the web: each listed path is read
-  verbatim from its repository's clone, fetched first and read at the ref
-  the org's docs publish from, so the package holds exactly the source of
-  what is published, with no summary and no site chrome. A listed path that
-  is missing or empty fails the run. The report records each page's
-  repository, path, ref and size. The reader therefore
-  cannot reach the repositories, by construction, rather than by a rule in
-  its prompt. The cold-reader agent is a deliverable of its own: a new agent
-  in the plugin, alongside the task runner and the merge reviewer. The task
-  that builds it proves that the agent cannot read a file or fetch a page
-  before the skill relies on it; the plan chooses the mechanism. A run fails
-  loudly if the reader attempts a tool call, and the report names the agent
-  type that ran. The package may include the pages the
-  front door links to directly, so the reader sees what a reader who follows
-  one link would see. The reader answers the front-door questions in its own
-  words. The mode then compares its answers with the story record, question
-  by question, and reports a match, a partial or a miss for each, with the
-  reader's answer quoted. The report lists every page the reader was given.
-  Vergil is new, so the model cannot answer from prior knowledge, which
-  weakens the known concern that persona prompts leak the model's own
-  knowledge.
+- **`audit <org> [<paths>]`**: classifies each page as one Diátaxis type (or
+  as mixed), lists the front-door questions that no page answers, and
+  reports pages that contradict the org's story record. With no paths it
+  audits the pages the record lists. It shares the other modes'
+  precondition (the org's `docs` repo, §5.3). It reports and never edits.
+- **`cold-read <org>`**: packages the org's front-door pages, as the org's
+  story record lists them (§5.3), and hands that package alone to a fresh
+  **cold-reader agent** that has **no tools** (no web, file or shell
+  access). The pages are read from the fleet's local clones, not fetched
+  from the web: each listed path is read verbatim from its repository's
+  clone, fetched first and read at the ref the org's docs publish from, so
+  the package holds exactly the source of what is published, with no
+  summary and no site chrome. A listed path that is missing or empty fails
+  the run. The report records each page's repository, path, ref and size.
+  The packaging is deterministic, so it is a tested `vergil-tooling`
+  command, `vrg-docs-package`, that the mode calls, not prose the agent
+  follows.
+
+  The cold-reader agent is a deliverable of its own: a new agent in the
+  plugin, alongside the task runner and the merge reviewer. Its definition
+  gives it an empty tools list, never a rule in its prompt; if the harness
+  does not treat an empty list as no tools, the builder stops for the owner
+  rather than falling back to a denylist. That list is the whole guard. The
+  reader is not sealed: Claude Code loads some background into every
+  subagent (the user's global instructions, and a working directory's
+  project instructions and git status), so the mode dispatches it from a
+  fresh scratch directory outside any repository, and every report says the
+  reader may carry some background about Vergil. The cold read is
+  therefore a rough check that informs the owner's reading (§5.4), not a
+  sealed experiment. The report names the agent type that ran.
+
+  The package may include the pages the front door links to directly, so
+  the reader sees what a reader who follows one link would see. The reader
+  answers the front-door questions in its own words. The mode then compares
+  its answers with the story record, question by question, and reports a
+  match, a partial or a miss for each, with the reader's answer quoted. The
+  report lists every page the reader was given.
 
 Before the skill is built, one task reads the six candidate Diátaxis skills
 named in the planning issue (travcunn, moiri-gamboni, keithpatton, oxide,
@@ -336,7 +348,9 @@ the record changes first and the surfaces follow.
    likeliest to be stale. Each suspect is checked against the code (and the
    record) first, and the evidence goes to the owner, who decides whether it
    is rewritten in this epic, left as it is, or excluded. Nothing is
-   rewritten on the assumption that it is stale.
+   rewritten on the assumption that it is stale. A rewrite that runs without
+   the owner records each suspect it finds, with its evidence, and files
+   nothing; the suspects reach the owner at the final read.
 4. **Final cold read.** On the published result, the owner again records
    their own reading first, then `cold-read vergil-project` runs three
    times. Commit both beside the baseline, and compare the runs with each
@@ -348,6 +362,18 @@ the record changes first and the surfaces follow.
    each other or with the owner's reading, record that the check is not yet
    trustworthy on that question, and why. The comparison is labelled a
    rough check of a few runs, not a calibration.
+
+The story interview, the baseline and the final read need the owner
+throughout, so they are **interactive** tasks. The owner runs each one with
+`/vergil:issue-implement <ref>` in a main session, never through an
+unattended task runner. Each says so in the first lines of its body: that it
+is run interactively with the owner, never by a task runner, and that an
+agent that receives it with no human present stops at once, changes nothing
+and hands it back. This is the same statement, word for word, as the
+interactive tasks of epic vergil-project/.github#2157, so that a later
+`epic-implement` stop keyed to it covers both. Until such a stop exists,
+`epic-implement` may dispatch one to a task runner, which reads the
+statement and stops, and `epic-implement` reports that stop to the owner.
 
 ### 5.5 Navigation
 

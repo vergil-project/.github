@@ -7,7 +7,9 @@
 
 > **For agentic workers:** each code or docs task is one PR, run with
 > `issue-implement`; each deployment task is run with `issue-deploy`.
-> Steps use checkbox (`- [ ]`) syntax for tracking.
+> Tasks 10, 11 and 14 are **interactive**: the owner runs each with
+> `/vergil:issue-implement <ref>` in a main session (§5.4). Steps use
+> checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a documentation standard, a `docs` skill (`story`, `audit`,
 `cold-read`) with a cold-reader agent that has no tools, and one proving pass that
@@ -52,9 +54,10 @@ are to it.
   the guest's home. An unset `projects_dir`, a missing clone, a failed
   fetch, a missing path or an empty file fails the whole run; nothing is
   skipped.
-- **The cold reader has no tools** and no conversation memory (§5.2): its
-  definition gives it an empty tools list, never a rule in its prompt. That
-  is the whole guard; there is no separate isolation proof. Claude Code
+- **The cold reader has no tools** (§5.2): its definition gives it an empty
+  tools list, never a rule in its prompt. That is the whole guard; there is
+  no separate isolation proof. If the harness does not treat an empty list
+  as no tools, Task 6 stops for the owner rather than using a denylist. Claude Code
   still loads some background into every subagent (the user's global
   instructions, and a working directory's project instructions and git
   status), so `cold-read` dispatches it from a fresh scratch directory
@@ -70,12 +73,17 @@ are to it.
   in `docs`, so only a `docs` task can do that: a task in any other repo
   (a suspect rewrite included) rewrites or retitles a listed page but never
   moves or deletes it.
-- **Owner-present tasks.** Tasks 10, 11 and 14 need the owner throughout,
-  and a task runner cannot hold a conversation. Each task's body says it
-  runs with the owner present: `epic-implement` does not dispatch it to a
-  task runner but stops for the human, who runs `/vergil:issue-implement
-  <ref>` in their own session. `file-tasks` writes that line into each of
-  the three bodies.
+- **Interactive tasks** (§5.4). Tasks 10, 11 and 14 need the owner
+  throughout, and a task runner cannot hold a conversation. `file-tasks`
+  writes the interactive statement (below) as the first lines of each of
+  the three bodies, before any other text, its `Plan task:` key included.
+  `epic-implement` has no stop keyed to an interactive code task (its
+  owner-present stop covers only `Mode: live-change` operational tasks), so
+  it may dispatch one to a `vergil:task-runner`; the runner reads the
+  statement, stops without changing anything, and `epic-implement` reports
+  the stop. The owner then runs the task with `/vergil:issue-implement
+  <ref>` in a main session. A repeat read round (Task 14, Step 4) opens
+  with the same statement.
 - **Three cold-read runs** per measurement, the owner's own reading
   recorded first, without sight of any reader's answers (§5.4). The owner's
   reading decides whether a question is missed. Every comparison is
@@ -97,6 +105,19 @@ are to it.
   in this epic, leave, or exclude. Nothing is rewritten on assumption.
 - **No generated release files.** `CHANGELOG.md` and `releases/` are
   written by `vrg-release`; no PR edits them.
+
+### The interactive statement (Tasks 10, 11 and 14)
+
+Word for word the statement of epic vergil-project/.github#2157's
+interactive tasks, so a later `epic-implement` stop keyed to it covers both:
+
+```markdown
+**Interactive task.** This task is run interactively with the human, by
+`/vergil:issue-implement` in a main session. It is never run by a
+`vergil:task-runner` or any other unattended agent. An agent that receives
+it with no human present stops at once, changes nothing, and hands it back
+to the human.
+```
 
 ## Review Focus
 
@@ -206,12 +227,17 @@ flowchart TD
 <!-- /vrg-diagram:task-graph -->
 
 - **No groups and no coordinated release.** Every code task is releasable
-  on its own; the one real order (the tooling release before the plugin's
-  skill can call `vrg-docs-package`) is Task 9 blocked by Task 5.
-- **Suspect tasks are filed during the pass** (§5.4). Task 11, and any
-  later task that turns up a suspect, files each page the owner rules
-  "rewrite" as a task under the epic in that page's repo, and adds it to
-  Task 14's `Blocked-by:` lines. A task for a `vergil-tooling` site page
+  on its own. The real orders on a release are two, both on Task 5: Task 7
+  links the standard page's published URL, which exists only once released,
+  and Task 9 releases the skill that calls `vrg-docs-package`.
+- **Suspect tasks are filed during the pass** (§5.4). Only an interactive
+  task (Task 11, Task 14 or a repeat read) puts suspects to the owner. A
+  rewrite task (12a–12e, or a suspect or fix task) runs unattended: it
+  records each suspect it finds, with its evidence, in a comment on its own
+  issue whose first line is `Suspect: <repo> <path>`, and files nothing.
+  Task 11 files each page the owner rules "rewrite" as a task under the
+  epic in that page's repo, and adds it to Task 14's `Blocked-by:` lines;
+  Task 14 rules on the recorded suspects and files those the same way. A task for a `vergil-tooling` site page
   is also added to Task 13's `Blocked-by:` lines, since the record reads
   that site at `main`, which moves only on a release. Nothing is filed for
   "leave" or "exclude"; the ruling is recorded in the baseline directory.
@@ -234,19 +260,22 @@ flowchart TD
 2. **After Tasks 6–8 merge (Task 9).** The human releases
    vergil-claude-plugin with `vrg-release`, then runs `/reload-plugins` in
    the session that will drive Task 10.
-3. **Task 10 (owner present).** The story interview needs the owner, one
-   question at a time; the owner runs the task in their own session.
-4. **Task 11 (owner present).** The owner records their own reading of
+3. **Task 10 (interactive).** The story interview needs the owner, one
+   question at a time. If `epic-implement` dispatches the task, the runner
+   stops on the interactive statement and `epic-implement` reports the
+   stop; the owner then runs it with `/vergil:issue-implement <ref>` in a
+   main session.
+4. **Task 11 (interactive).** The owner records their own reading of
    today's front door before any cold read runs, and later rules on each
-   suspect; the owner runs the task in their own session.
+   suspect; it is run as Task 10 is.
 5. **After Tasks 12d and 12e (and any `vergil-tooling` site suspect task)
    merge (Task 13).** The human releases vergil-tooling with
    `vrg-release`, so the tooling site's published pages carry the rewrite.
    A later read round with fixes to the tooling site adds a release stop
    of its own, the same way.
-6. **Task 14 (owner present).** The owner records their reading of the
-   rewritten front door first, and decides any miss; the owner runs the
-   task in their own session.
+6. **Task 14 (interactive).** The owner records their reading of the
+   rewritten front door first, rules on the recorded suspects and decides
+   any miss; it is run as Task 10 is, and so is each repeat read round.
 
 ---
 
@@ -356,9 +385,12 @@ it is a tested tool the skill calls, not prose the agent follows.
 
 - [ ] **Step 1:** write the tests; run them and see them fail.
 - [ ] **Step 2:** implement; run them and see them pass.
-- [ ] **Step 3:** write the reference page.
-- [ ] **Step 4:** `vrg-container-run -- vrg-validate` passes.
-- [ ] **Step 5:** commit with `vrg-commit --type feat --scope docs-package`.
+- [ ] **Step 3:** refactor with the tests green: shared parsing of the
+  table cells, and one error-message shape across `RecordFormatError` and
+  `PackageError`.
+- [ ] **Step 4:** write the reference page.
+- [ ] **Step 5:** `vrg-container-run -- vrg-validate` passes.
+- [ ] **Step 6:** commit with `vrg-commit --type feat --scope docs-package`.
 
 ### Task 5: Release vergil-tooling (deployment)
 
@@ -373,6 +405,9 @@ it is a tested tool the skill calls, not prose the agent follows.
 ### Task 6: The cold-reader agent (vergil-claude-plugin)
 
 §5.2. The empty tools list is the guard; there is no separate proof.
+Before relying on it, confirm from the Claude Code agent documentation that
+an empty `tools` list grants no tools; if it does not, stop for the owner
+(Global Constraints).
 
 **Files:**
 
@@ -435,8 +470,10 @@ reviewer reads them together.
 
 **Files:**
 
-- Create: `skills/docs/references/audit-mode.md`: `audit <site or
-  paths>` classifies each page as one Diátaxis type or mixed, using the
+- Create: `skills/docs/references/audit-mode.md`: `audit <org>
+  [<paths>]`, under the skill's shared precondition, reads the org's
+  record, `story/<org>.md`, and with no paths audits the pages its page
+  list names; it classifies each page as one Diátaxis type or mixed, using the
   standard's one-line tests and the ideas Task 2 marked borrowable;
   lists the front-door questions no page answers; reports pages that
   contradict the record; marks each contradicting or stale-looking page a
@@ -475,7 +512,8 @@ reviewer reads them together.
 
 ### Task 10: Story interview (docs)
 
-§5.4 step 1. Runs with the owner present (Global Constraints).
+§5.4 step 1. Interactive: its body opens with the interactive statement
+(Global Constraints).
 
 **Files:**
 
@@ -494,8 +532,8 @@ reviewer reads them together.
 
 ### Task 11: Baseline (.github)
 
-§5.4 step 2. Before anything is rewritten. Runs with the owner present
-(Global Constraints).
+§5.4 step 2. Before anything is rewritten. Interactive: its body opens
+with the interactive statement (Global Constraints).
 
 **Files** (all under `epics/2151-explanatory-docs/baseline/`):
 
@@ -605,8 +643,9 @@ nav label in `docs/site/mkdocs.yml`).
 
 ### Task 14: Final cold read (.github)
 
-§5.4 step 4, §5.6. Every suspect task Task 11 filed is closed first. Runs
-with the owner present (Global Constraints).
+§5.4 step 4, §5.6. Every suspect task Task 11 filed is closed first.
+Interactive: its body opens with the interactive statement (Global
+Constraints).
 
 **Files** (all under `epics/2151-explanatory-docs/final/`, a round
 directory `round-<n>/` per read):
@@ -621,18 +660,27 @@ directory `round-<n>/` per read):
 - Create (only in the round whose owner's reading misses nothing):
   `epics/2151-explanatory-docs/follow-ons.md`, listing the refs filed.
 
+- Create: `suspects.md` in the round directory: each `Suspect:` comment
+  the epic's rewrite, suspect and fix tasks recorded since the last read,
+  the evidence, and the owner's ruling.
+
 - [ ] **Step 1:** the owner records their reading of the published front
   door; commit it before the checks run.
 - [ ] **Step 2:** `cold-read vergil-project --runs 3`; write the
   comparison.
-- [ ] **Step 3:** if the owner's reading misses any question, file a fix
+- [ ] **Step 3:** collect the `Suspect:` comments on the epic's closed
+  tasks since the last read, put each with its evidence to the owner, and
+  record the rulings in `suspects.md`. Each "rewrite" is a fix, handled
+  with the misses in Step 4.
+- [ ] **Step 4:** if the owner's reading misses any question, or any
+  suspect is ruled "rewrite", file a fix
   task per page in its repo under the epic and a task `Final cold read,
   round <n+1>` (this task's entry, again) blocked by them, and add that
   round's task to the documentation review's `Blocked-by:` lines. If any
   fix is to a `vergil-tooling` site page, also file a `Release
   vergil-tooling` deployment task (Task 13's entry, again) blocked by
-  those fixes, and block the new round on it. Then skip Step 4.
-- [ ] **Step 4:** otherwise file the follow-ons: an intake item in
+  those fixes, and block the new round on it. Then skip Step 5.
+- [ ] **Step 5:** otherwise file the follow-ons: an intake item in
   `logical-minds-foundry/.github` and one in `mnemosys-project/.github`
   (`vrg-intake-create`), each naming the standard and the skill as the
   starting point; an intake item in `vergil-project/.github` proposing
@@ -640,7 +688,7 @@ directory `round-<n>/` per read):
   planning issues in `vergil-project/.github` (`vrg-issue-create --epic
   planning`): the sweep of the other member READMEs, and the Diátaxis
   restructure of the tooling site.
-- [ ] **Step 5:** `vrg-container-run -- vrg-validate` passes; commit with
+- [ ] **Step 6:** `vrg-container-run -- vrg-validate` passes; commit with
   `vrg-commit --type docs --scope epic-2151`.
 
 ### Documentation review and retrospective
