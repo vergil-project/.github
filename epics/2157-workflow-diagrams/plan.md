@@ -8,9 +8,12 @@
 > **For agentic workers:** each code task is one PR, run with
 > `issue-implement`; each validation task is run with `issue-validate`.
 > Tasks 3, 4 and 5 are **interactive**: the human runs each with
-> `/vergil:issue-implement <ref>` in a main session, and `epic-implement`
-> never dispatches one to a `vergil:task-runner` (spec §7.4.1). Steps use
-> checkbox (`- [ ]`) syntax for tracking.
+> `/vergil:issue-implement <ref>` in a main session (spec §7.4.1).
+> `epic-implement` has no stop keyed to an interactive code task, so it may
+> dispatch one to a `vergil:task-runner`; the runner reads the interactive
+> statement at the top of the body, stops without changing anything, and
+> `epic-implement` reports that stop to the human. Steps use checkbox
+> (`- [ ]`) syntax for tracking.
 
 **Goal:** the `docs` site's workflow page carries a top-layer D2 sequence
 diagram of each of `epic-create`, `epic-implement` and `epic-rebase`, in
@@ -178,9 +181,11 @@ flowchart TD
 
 ## Reset points
 
-1. **Before each of Tasks 3, 4 and 5.** `epic-implement` stops and hands the
-   task to the human, who runs it with `/vergil:issue-implement <ref>` in a
-   main session (§7.4.1).
+1. **At each of Tasks 3, 4 and 5, once it is runnable.** If `epic-implement`
+   dispatches it, the task-runner reads the interactive statement, stops
+   without changing anything, and `epic-implement` reports the stop. The
+   human then runs the task with `/vergil:issue-implement <ref>` in a main
+   session (§7.4.1).
 2. **At each of V3, V4 and V5, once its diagram task merges.** The human
    reviews the rendered page after the `docs` deploy and posts the
    attestation comment, or asks for changes, which are filed as follow-up
@@ -337,11 +342,28 @@ except:
 
 - Create: `docs/site/docs/management/epic-implement-sequence.d2` and its
   `.svg`, drawn with the human from the D2 sequence template (Task 2).
-- Modify: the `epic-implement` prose in `workflow.md`, or the page the
-  review chooses.
+- Modify: `docs/site/docs/management/workflow.md`: a **new section** on
+  the development path of `epic-implement`, which the page does not have
+  today (it mentions the skill only in passing and in "Working the ad-hoc
+  tasks"). If the review with the human makes it a page of its own
+  instead, create it beside `workflow.md` with its `docs/site/mkdocs.yml`
+  nav entry, and link it from `workflow.md`.
 
-- [ ] **Step 1: Review the prose with the human,** against
-  `skills/epic-implement/SKILL.md` and its references, as Task 3 Step 1.
+The new section is written, not reviewed. It covers the development path
+at the top layer's level: how `epic-implement` picks runnable tasks and
+dispatches each to a `vergil:task-runner`, how the work is reviewed by
+sub-agents before it merges (the `vergil:merge-review` step and its
+reviewer, and the rulings it brings back to the human), the merge watch
+and repair, the human stops (releases, interactive and live-change tasks),
+and the terminal hand-off to the closing bookends. "Working the ad-hoc
+tasks" stays a separate section, and points to the new one for what the
+two modes share.
+
+- [ ] **Step 1: Review the surrounding prose with the human,** against
+  `skills/epic-implement/SKILL.md` and its references, as Task 3 Step 1:
+  the passing mentions of `epic-implement` and "Working the ad-hoc tasks".
+  Then write the new section with the human, section by section, against
+  the same skill text.
 - [ ] **Step 2: Settle the third column with the human** (likely the
   sub-agents `epic-implement` dispatches, §7.2), and draw the stages from
   the skill.
@@ -390,10 +412,16 @@ its `.svg`. The diagram shows where `epic-rebase` sits between
 
 ### doc-review: Documentation review: workflow-diagrams (docs)
 
-The closing sweep, run as Task 6 defines it. It checks the `docs`
-workflow page and diagrams as accepted, the visuals convention and template
-pages in `vergil-tooling`, and the plugin's bookend wording and site, and
-spawns a per-repo doc task for any repo outside `docs` that needs a change.
+The closing sweep. It checks the `docs` workflow page and diagrams as
+accepted, the visuals convention and template pages in `vergil-tooling`,
+and the plugin's bookend wording and site, and spawns a per-repo doc task
+for any repo outside `docs` that needs a change.
+
+Its filed body states that scope and the rule Task 6 adds: the sweep
+treats diagrams as documentation, so a change to the text a diagram
+illustrates, or to the process it draws, updates the diagram's source and
+its rendered image in the same sweep. The sweep so applies the rule
+whichever plugin release the driving session has installed.
 
 ### retrospective: Retrospective: workflow-diagrams (.github)
 
