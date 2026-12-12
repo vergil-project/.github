@@ -1,0 +1,67 @@
+shape: sequence_diagram
+
+human: Human {shape: person}
+ec: epic-create\n(driving agent)
+skills: Skills epic-create calls
+
+human -> ec: "/epic-create <planning issue>"
+ec."bootstrap: epic + docs task created"
+
+brainstorm: Brainstorm {
+  ec -> skills: superpowers:brainstorming
+  q: one question at a time {
+    skills -> human: question / design chunk
+    human -> skills: answer / correction
+  }
+  human -> skills: approve design
+  skills -> ec: approved design
+  ec."spec v1 (initial)"
+}
+
+spec: "Spec pushback: round 1, 2, ... n (usually 2+, no limit)" {
+  ec -> skills: "paad:pushback on spec\n(fresh paad-delegate sub-agent)"
+  skills -> ec: findings
+  ec -> human: walk findings, one at a time
+  human -> ec: accept / reject / drop each
+  ec."spec revised, round committed"
+  human -> ec: "another round? (repeat until satisfied)"
+}
+
+review: Spec review {
+  human -> ec: "human edits spec, says done"
+  ec."spec final"
+}
+
+plan: Plan (autonomous, non-interactive) {
+  ec -> skills: superpowers:writing-plans
+  skills -> ec: plan.md
+  ec."plan v1 (initial)"
+}
+
+planpb: "Plan pushback: round 1, 2, ... n (usually 2+, no limit)" {
+  ec -> skills: "paad:pushback on plan\n(fresh paad-delegate sub-agent)"
+  skills -> ec: findings
+  ec -> human: walk findings, one at a time
+  human -> ec: accept / reject / drop each
+  ec."plan revised, round committed"
+  human -> ec: "another round? (repeat until satisfied)"
+}
+
+ec."plan final"
+
+align: "Alignment: round 1, 2, ... n (usually 2+, no limit)" {
+  ec -> skills: "paad:alignment on spec + plan\n(fresh paad-delegate sub-agent)"
+  skills -> ec: findings
+  ec -> human: walk findings, one at a time
+  human -> ec: accept / reject / drop each
+  ec."spec and/or plan revised, round committed"
+  human -> ec: "another round? (repeat until satisfied)"
+}
+
+finish: Publish and hand off {
+  ec -> ec: "spec + plan final: file tasks + bookends"
+  ec -> skills: vergil:merge-review
+  skills -> ec: eligible
+  ec -> human: "docs PR merged: spec + plan published"
+  ec -> human: "epic ready for epic-implement"
+}
