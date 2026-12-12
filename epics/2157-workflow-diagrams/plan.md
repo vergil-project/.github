@@ -10,9 +10,12 @@
 > Tasks 3, 4 and 5 are **interactive**: the human runs each with
 > `/vergil:issue-implement <ref>` in a main session (spec §7.4.1).
 > `epic-implement` has no stop keyed to an interactive code task, so it may
-> dispatch one to a `vergil:task-runner`; the runner reads the interactive
-> statement at the top of the body, stops without changing anything, and
-> `epic-implement` reports that stop to the human. Steps use checkbox
+> dispatch one to a `vergil:task-runner`. No skill defines an outcome for
+> that case: the stop rests on the runner reading the interactive statement
+> at the top of the body and ending without changing anything, and it
+> reaches the human as a run that ended in error, which `epic-implement`
+> stops on. A defined task category for interactive work is
+> vergil-project/.github#2162, outside this epic. Steps use checkbox
 > (`- [ ]`) syntax for tracking.
 
 **Goal:** the `docs` site's workflow page carries a top-layer D2 sequence
@@ -20,10 +23,11 @@ diagram of each of `epic-create`, `epic-implement` and `epic-rebase`, in
 prose reviewed and brought up to date with the human, each accepted by the
 human on the rendered site; the visuals convention gains a D2 sequence
 template; and the documentation-review bookend treats diagrams as
-documentation.
+documentation and always checks the org's aggregate repos.
 
-**Architecture:** the D2 sequence template (Task 2) generalizes the approved
-`epic-create` source, so the two later diagrams start from it. The three
+**Architecture:** the D2 sequence template (Task 2) generalizes the
+`epic-create` source as the human accepted it on the rendered site (V3), so
+the two later diagrams start from an accepted convention. The three
 diagram tasks (Tasks 3–5) each review a part of
 `docs/site/docs/management/workflow.md` with the human, then place the
 diagram's `.d2` source and rendered `.svg` beside it, as
@@ -81,13 +85,14 @@ The failure modes the spec implies that no task's main check exercises, most
 likely to bite first. Each is pinned in the task that owns it.
 
 1. **A stale SVG.** A `.d2` edited after its render, so the committed picture
-   disagrees with its source. Pinned in Tasks 2–5: the render runs as the
-   step immediately before the commit, and a `vrg-git status --short` after
-   it shows no change to the `.svg`.
+   disagrees with its source. Pinned in Tasks 2–5: each renders its `.d2`
+   after its last edit to the source and commits the `.svg` in the same
+   commit as the source.
 2. **An unquoted label that changes the picture.** A `;` or other punctuation
    in an unquoted label that silently adds a participant column. Pinned in
    Tasks 2–5: after the render, the SVG is checked to show exactly three
-   participant columns.
+   participant columns; in Task 2, which no human views before merge, by a
+   count of the participant elements in the SVG text.
 3. **An interactive task reached with no human present.** Pinned in the
    filing of Tasks 3–5: the interactive statement (below) is the first lines
    of each body, before any other text.
@@ -110,14 +115,14 @@ writes.
 | Task | Repo | Kind | What | Group | Blocked by |
 |---|---|---|---|---|---|
 | 1 | `vergil-project/.github` | task | Spec and plan (vergil-project/.github#2158) | - | - |
-| 2 | `vergil-project/vergil-tooling` | task | D2 sequence template, tier guidance and the shared style for sequences | - | 1 |
+| 2 | `vergil-project/vergil-tooling` | task | D2 sequence template, tier guidance and the shared style for sequences | - | V3 |
 | 3 | `vergil-project/docs` | task | Interactive: the `epic-create` diagram and its prose | - | 1 |
 | V3 | `vergil-project/docs` | validation | Human acceptance of the `epic-create` diagram on the rendered site | - | 3 |
-| 4 | `vergil-project/docs` | task | Interactive: the `epic-implement` diagram and its prose | - | 2, 3 |
+| 4 | `vergil-project/docs` | task | Interactive: the `epic-implement` diagram and its prose | - | 2, V3 |
 | V4 | `vergil-project/docs` | validation | Human acceptance of the `epic-implement` diagram on the rendered site | - | 4 |
-| 5 | `vergil-project/docs` | task | Interactive: the `epic-rebase` diagram and its prose | - | 2, 4 |
+| 5 | `vergil-project/docs` | task | Interactive: the `epic-rebase` diagram and its prose | - | 2, V4 |
 | V5 | `vergil-project/docs` | validation | Human acceptance of the `epic-rebase` diagram on the rendered site | - | 5 |
-| 6 | `vergil-project/vergil-claude-plugin` | task | The documentation-review bookend treats diagrams as documentation | - | - |
+| 6 | `vergil-project/vergil-claude-plugin` | task | The documentation-review bookend treats diagrams as documentation and always checks the aggregate repos | - | - |
 | doc-review | `vergil-project/docs` | task | Documentation review: workflow-diagrams | - | 2, 6, V3, V4, V5 |
 | retrospective | `vergil-project/.github` | retrospective | Retrospective: workflow-diagrams | - | doc-review |
 
@@ -135,14 +140,14 @@ flowchart TD
     n6["6<br/>vergil-project/vergil-claude-plugin"]
     ndoc_review["doc-review<br/>vergil-project/docs"]
     nretrospective["retrospective<br/>vergil-project/.github"]
-    n1 --> n2
+    nV3 --> n2
     n1 --> n3
     n3 --> nV3
     n2 --> n4
-    n3 --> n4
+    nV3 --> n4
     n4 --> nV4
     n2 --> n5
-    n4 --> n5
+    nV4 --> n5
     n5 --> nV5
     n2 --> ndoc_review
     n6 --> ndoc_review
@@ -153,10 +158,14 @@ flowchart TD
 ```
 <!-- /vrg-diagram:task-graph -->
 
-- **The diagram tasks run in order.** Tasks 3, 4 and 5 all edit
-  `workflow.md`, so each is blocked by the one before it, and Tasks 4 and 5
-  by the template (Task 2) they start from. Task 3 does not wait for the
-  template: its diagram is the approved source the template is drawn from.
+- **The diagram tasks run in order, each after the one before is
+  accepted.** Tasks 3, 4 and 5 all edit `workflow.md`, so each later one is
+  blocked by the validation of the one before it (Task 4 by V3, Task 5 by
+  V4), and Tasks 4 and 5 by the template (Task 2) they start from. Task 2
+  is blocked by V3, so the template is drawn from the `epic-create` diagram
+  as the human accepted it, and no follow-up of V3 edits `workflow.md`
+  while Task 4 does. Task 3 does not wait for the template: its diagram is
+  the source the template is drawn from.
 - **Follow-up tasks are filed during implementation.** A change the human
   asks for in a validation task is filed then, as a task of this epic in
   `vergil-project/docs`, and the validation stays open (§7.6). A further
@@ -182,9 +191,10 @@ flowchart TD
 ## Reset points
 
 1. **At each of Tasks 3, 4 and 5, once it is runnable.** If `epic-implement`
-   dispatches it, the task-runner reads the interactive statement, stops
-   without changing anything, and `epic-implement` reports the stop. The
-   human then runs the task with `/vergil:issue-implement <ref>` in a main
+   dispatches it, the task-runner reads the interactive statement and ends
+   without changing anything, and `epic-implement` stops on that run as a
+   failed one (no skill defines an interactive outcome yet). The human then
+   runs the task with `/vergil:issue-implement <ref>` in a main
    session (§7.4.1).
 2. **At each of V3, V4 and V5, once its diagram task merges.** The human
    reviews the rendered page after the `docs` deploy and posts the
@@ -208,14 +218,14 @@ to the human.
 
 ### Task 2: D2 sequence template, tier guidance and the shared style for sequences (vergil-tooling)
 
-§7.7. Starts from the approved source,
-`vergil-project/.github` `epics/2157-workflow-diagrams/diagrams/epic-create-sequence.d2`
-on `develop`.
+§7.7. Starts from the accepted source, `vergil-project/docs`
+`docs/site/docs/management/epic-create-sequence.d2` on `develop`, as V3
+accepted it (with any follow-ups filed from V3 merged).
 
 **Files:**
 
 - Create: `docs/site/docs/standards/visuals-templates/sequence-d2.d2`: a
-  generic shape of the approved source, with placeholder labels: the
+  generic shape of the accepted source, with placeholder labels: the
   three §7.2 columns (`human: Human {shape: person}`, the skill drawn as
   the driving agent, and what it calls); one ordinary stage frame; one
   rounds frame labelled `round 1, 2, ... n (usually 2+, no limit)` ending
@@ -246,8 +256,12 @@ on `develop`.
 - [ ] **Step 2: Render it.** Run: `vrg-container-run -- vrg-diagram render
   docs/site/docs/standards/visuals-templates/sequence-d2.d2`. Expected:
   exit 0 and `sequence-d2.svg` written.
-- [ ] **Step 3: Check the render.** Open the SVG: exactly three participant
-  columns, each frame labelled, the notes on the driving agent's column.
+- [ ] **Step 3: Check the render mechanically.** Find the element D2 0.10.1
+  writes once per sequence participant in the SVG (compare against the
+  `epic-create` SVG in `vergil-project/docs`, which has three), record the
+  `grep -c` pattern in the PR notes, and confirm the template's SVG has
+  exactly 3. Confirm each frame label and both artifact notes appear in the
+  SVG text.
 - [ ] **Step 4: Write the page, the nav entries and the `visuals.md`
   changes.**
 - [ ] **Step 5: Validate.** Run: `vrg-container-run -- vrg-validate`.
@@ -307,26 +321,24 @@ same, for Tasks 4 and 5 and their diagrams.
 - **Intro:** the `epic-create` diagram is accepted only by the human's
   review of the rendered page, not by its PR merging. This task records
   that acceptance, and holds the epic's closing bookends until it is given.
-- **Preconditions:** a human-attested statement. A trusted comment by the
-  human on this task, posted after the last merged PR of this diagram
-  (Task 3 or a follow-up filed from this task), saying they have reviewed
-  the rendered page at its URL and accept it, in this shape:
-  `Accepted: reviewed <page URL> on the rendered site.` Until that comment
-  exists, the run comments `blocked: preconditions not met` and stops,
-  closing nothing. The agent never judges the page itself.
+- **Preconditions:** a human-attested statement. A comment on this task
+  posted from the human's own login, once they have reviewed the rendered
+  page after the last merged PR of this diagram (Task 3 or a follow-up
+  filed from this task), saying they accept it, in this shape:
+  `Accepted: reviewed <page URL> on the rendered site.` Only a comment
+  whose author has the human role counts, never one from an agent
+  identity. Until that comment exists, the run comments `blocked:
+  preconditions not met` and stops, closing nothing. The agent never judges
+  the page itself, and never checks when the page was deployed: the
+  human's attestation covers that.
 - **Procedure:**
-  1. Read the task's trusted comments with `vrg-issue-read`, and find the
-     latest `Accepted:` comment by the human.
+  1. Read the task's human comments with `vrg-issue-read <ref> --roles
+     human`, and find the latest `Accepted:` comment.
   2. List the follow-up tasks filed from this task (each recorded on a
      `Follow-up: <ref>` line of a trusted comment on this task), and
      confirm each is closed as completed.
-  3. Confirm the `docs` `cd.yml` run on `develop` for a commit containing
-     the last of those merges succeeded (`vrg-gh run list --repo
-     vergil-project/docs --workflow cd.yml --branch develop --json
-     headSha,conclusion`).
-- **Acceptance:** the attestation comment exists and postdates the last
-  merge; every follow-up task filed from this task is closed as completed;
-  the deploy that carries the last merge succeeded.
+- **Acceptance:** an `Accepted:` comment from the human's login exists, and
+  every follow-up task filed from this task is closed as completed.
 - **Requested changes:** when the human asks for changes instead, file each
   as a task of this epic in `vergil-project/docs`, record each on a
   `Follow-up: <ref>` line, alone on its line, in a comment on this task,
@@ -383,7 +395,7 @@ two modes share.
 its `.svg`. The diagram shows where `epic-rebase` sits between
 `epic-create` and `epic-implement`.
 
-### Task 6: The documentation-review bookend treats diagrams as documentation (vergil-claude-plugin)
+### Task 6: The documentation-review bookend treats diagrams as documentation and always checks the aggregate repos (vergil-claude-plugin)
 
 §7.9.
 
@@ -402,10 +414,16 @@ its `.svg`. The diagram shows where `epic-rebase` sits between
   "documentation.review\|doc-review" skills docs/site docs/*.md`. List each
   place that says what the sweep covers (not the ones that only name the
   task or its ordering).
-- [ ] **Step 2: Add the rule to each:** the sweep treats diagrams as
-  documentation, so a change to the text a diagram illustrates, or to the
-  process it draws, updates the diagram's source and its rendered image in
-  the same sweep.
+- [ ] **Step 2: Add the two rules to each:**
+  - **Diagrams are documentation.** A change to the text a diagram
+    illustrates, or to the process it draws, updates the diagram's source
+    and its rendered image in the same sweep.
+  - **The aggregate repos are always in scope.** Every sweep checks the
+    org's `docs` repo and its profile repo (`.github` on GitHub, `.profile`
+    on Forgejo), whether or not the epic touched them, because they hold
+    the aggregate documentation that describes the other repos (the
+    workflow diagrams among it). A change they need is a per-repo doc task,
+    as for any other repo.
 - [ ] **Step 3: Validate.** Run: `vrg-container-run -- vrg-validate`.
   Expected: pass.
 - [ ] **Step 4: Commit** with `vrg-commit --type docs --scope epic-create`.
@@ -417,11 +435,13 @@ accepted, the visuals convention and template pages in `vergil-tooling`,
 and the plugin's bookend wording and site, and spawns a per-repo doc task
 for any repo outside `docs` that needs a change.
 
-Its filed body states that scope and the rule Task 6 adds: the sweep
+Its filed body states that scope and the two rules Task 6 adds: the sweep
 treats diagrams as documentation, so a change to the text a diagram
 illustrates, or to the process it draws, updates the diagram's source and
-its rendered image in the same sweep. The sweep so applies the rule
-whichever plugin release the driving session has installed.
+its rendered image in the same sweep; and it always checks the org's
+`docs` repo and its profile repo (`vergil-project/.github`). The sweep so
+applies the rules whichever plugin release the driving session has
+installed.
 
 ### retrospective: Retrospective: workflow-diagrams (.github)
 

@@ -84,8 +84,9 @@ Two D2 gotchas surfaced while drawing it:
    the iterations that review asks for done within the epic (§7.6).
 6. A **D2 sequence template** in the visuals convention, carrying the
    gotchas of §3.3 (§7.7).
-7. The **documentation-review bookend covers diagrams**, so every later epic
-   that changes a drawn skill updates its diagram too (§7.9).
+7. The **documentation-review bookend covers diagrams** and always checks
+   the org's aggregate repos, so every later epic that changes a drawn
+   skill updates its diagram too (§7.9).
 
 ## 5. Non-goals
 
@@ -236,15 +237,20 @@ committed. Each follows §7.2.
 The three diagram tasks, one per skill, are **interactive**: each needs the
 human present for the design (above) and for the prose review (§7.5). They
 are a special case. The human runs each one with `/vergil:issue-implement
-<ref>` in a main session, working with the agent, and `epic-implement` never
-dispatches one to a `vergil:task-runner` sub-agent. When `epic-implement`
-reaches one, it stops and hands it to the human.
+<ref>` in a main session, working with the agent.
 
-Each interactive task says so in the first lines of its body: that it is run
-interactively with the human, never by a task-runner, and that an agent that
-receives it with no human present stops at once, changes nothing, and hands
-it back to the human. So an agent that reaches one by mistake reads the
-statement before anything else and stops.
+`epic-implement` has no stop keyed to an interactive code task: it
+dispatches every runnable code task to a `vergil:task-runner`, and only a
+validation or deployment task marked `Mode: live-change` is kept for the
+human. So each interactive task says so in the first lines of its body:
+that it is run interactively with the human, never by a task-runner, and
+that an agent that receives it with no human present stops at once,
+changes nothing, and hands it back to the human. A task-runner that
+reaches one reads the statement before anything else and ends its run; no
+skill defines an outcome for this, so the run reaches the human as one
+that ended in error, which `epic-implement` stops on. A task category for
+interactive work that `epic-implement` never dispatches is
+vergil-project/.github#2162, outside this epic.
 
 The other tasks (the template, the bookend wording, the validation tasks of
 §7.6) run as usual.
@@ -274,8 +280,9 @@ site redeploys from `develop`, and the human reviews the rendered page.
 
 Acceptance is carried by one `validation` task per diagram, blocked by that
 diagram's task. Its `## Preconditions` is a human-attested statement: a
-trusted comment by the human on the task saying they have reviewed the
-rendered page, at its URL, and accept it. Until that comment exists, a run of
+comment posted from the human's own login on the task, saying they have
+reviewed the rendered page, at its URL, and accept it; a comment from an
+agent identity never counts. Until that comment exists, a run of
 the task stops with `blocked: preconditions not met` and closes nothing, so
 the agent never judges the page itself. A change the human asks for is filed
 as a follow-up task of this epic, and the precondition stays unmet until a
@@ -314,13 +321,22 @@ now, otherwise an intake item. The retrospective records them.
 The diagrams live in `docs`, and the skills they draw live in
 vergil-claude-plugin, so a skill change can leave its diagram behind without
 any check noticing. Every epic already ends with a documentation-review
-bookend that sweeps the docs its changes touch. This epic changes how that
+bookend that sweeps the docs in every repo its changes touch, so an epic
+that changes only a skill never reaches `docs`. This epic changes how that
 bookend is specified, wherever the plugin specifies it (in `epic-create`'s
-bookend description, and in any skill or reference that restates it): the
-sweep treats diagrams as documentation, so a change to the text a diagram
-illustrates, or to the process it draws, updates the diagram and its
-rendered image in the same sweep. This is the only skill change in the epic
-(§5), and it is small enough to ship inside it rather than as separate work.
+bookend description, and in any skill or reference that restates it), in
+two ways:
+
+- the sweep treats diagrams as documentation, so a change to the text a
+  diagram illustrates, or to the process it draws, updates the diagram and
+  its rendered image in the same sweep;
+- every sweep checks the org's `docs` repo and its profile repo (`.github`
+  on GitHub, `.profile` on Forgejo), whether or not the epic touched them,
+  because they hold the aggregate documentation that describes the other
+  repos, these diagrams among it.
+
+This is the only skill change in the epic (§5), and it is small enough to
+ship inside it rather than as separate work.
 
 ## 8. Left to the builder
 
