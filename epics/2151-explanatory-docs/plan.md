@@ -10,7 +10,7 @@
 > Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a documentation standard, a `docs` skill (`story`, `audit`,
-`cold-read`) with an isolated cold-reader agent, and one proving pass that
+`cold-read`) with a cold-reader agent that has no tools, and one proving pass that
 rewrites the `vergil-project` front door from a story record and measures
 it with the new checks before and after.
 
@@ -52,15 +52,30 @@ are to it.
   the guest's home. An unset `projects_dir`, a missing clone, a failed
   fetch, a missing path or an empty file fails the whole run; nothing is
   skipped.
-- **The cold reader has no tools** and no conversation memory (§5.2). Its
-  isolation is a property of the agent definition, proven by Task 6, never
-  a rule in its prompt. A run in which it made any tool call fails.
+- **The cold reader has no tools** and no conversation memory (§5.2): its
+  definition gives it an empty tools list, never a rule in its prompt. That
+  is the whole guard; there is no separate isolation proof. Claude Code
+  still loads some background into every subagent (the user's global
+  instructions, and a working directory's project instructions and git
+  status), so `cold-read` dispatches it from a fresh scratch directory
+  outside any repository, and every report says the reader may carry some
+  background about Vergil. The cold read is a rough check that informs the
+  owner's reading, not a sealed experiment.
 - **The cold reader runs on `sonnet`,** pinned in its definition and
   recorded in `models.md`, so the baseline and every final read use the
   same reader.
 - **The record changes first and the surfaces follow** (§5.3). A task that
   adds, moves or deletes a front-door page updates the record's page list
-  in the same PR, and runs `vrg-docs-package --check` on it.
+  in the same PR, and runs `vrg-docs-package --check` on it. The record is
+  in `docs`, so only a `docs` task can do that: a task in any other repo
+  (a suspect rewrite included) rewrites or retitles a listed page but never
+  moves or deletes it.
+- **Owner-present tasks.** Tasks 10, 11 and 14 need the owner throughout,
+  and a task runner cannot hold a conversation. Each task's body says it
+  runs with the owner present: `epic-implement` does not dispatch it to a
+  task runner but stops for the human, who runs `/vergil:issue-implement
+  <ref>` in their own session. `file-tasks` writes that line into each of
+  the three bodies.
 - **Three cold-read runs** per measurement, the owner's own reading
   recorded first, without sight of any reader's answers (§5.4). The owner's
   reading decides whether a question is missed. Every comparison is
@@ -96,18 +111,15 @@ to bite first. Each is pinned in the task that owns it.
 2. **A clone behind its remote.** The page must come from `origin/<Ref>`
    after a fetch, never from the working tree or a stale local branch.
    Pinned in Task 4 (`test_package_reads_fetched_ref_not_worktree`).
-3. **A reader that calls a tool anyway.** If the agent definition is ever
-   loosened, the run must fail, not report. Pinned in Task 8 (the mode
-   checks the run's tool-use count) and Task 6 (the proof).
-4. **An org with no `docs` repo, or no configured projects directory.**
+3. **An org with no `docs` repo, or no configured projects directory.**
    `story`, `audit` and `cold-read` refuse it, naming the missing repo or
    setting. Pinned in Task 4 (`test_package_refuses_missing_clone`,
    `test_package_refuses_unset_projects_dir`) and Task 7 (the mode's
    precondition).
-5. **The page table in a voice-paraphrased record.** The interview writes
+4. **The page table in a voice-paraphrased record.** The interview writes
    prose freely, but the table is written in the fixed format. Pinned in
    Task 7: the mode runs `vrg-docs-package --check` on the record before it
-   commits.
+   hands the file back.
 
 ---
 
@@ -124,7 +136,7 @@ writes.
 | 3 | `vergil-project/vergil-tooling` | task | The documentation standard page | - | 2 |
 | 4 | `vergil-project/vergil-tooling` | task | `vrg-docs-package`: package a record's front-door pages from local clones | - | 3 |
 | 5 | `vergil-project/vergil-tooling` | deployment | Release vergil-tooling (standard and packager) | - | 3, 4 |
-| 6 | `vergil-project/vergil-claude-plugin` | task | The cold-reader agent, with its isolation proven | - | - |
+| 6 | `vergil-project/vergil-claude-plugin` | task | The cold-reader agent, with no tools | - | - |
 | 7 | `vergil-project/vergil-claude-plugin` | task | The `docs` skill frame and its `story` mode | - | 5 |
 | 8 | `vergil-project/vergil-claude-plugin` | task | The `audit` and `cold-read` modes | - | 2, 6, 7 |
 | 9 | `vergil-project/vergil-claude-plugin` | deployment | Release vergil-claude-plugin and reload the session | - | 5, 6, 7, 8 |
@@ -219,25 +231,22 @@ flowchart TD
 
 1. **After Tasks 3 and 4 merge (Task 5).** The human releases
    vergil-tooling with `vrg-release`.
-2. **Task 6, Step 2.** The isolation proof needs a session with the
-   branch's plugin loaded, which a task run cannot start. The human starts
-   `claude --plugin-dir <Task 6 worktree>`, runs the five probe
-   dispatches, and hands the prompts, replies and tool-use counts back for
-   the PR notes.
-3. **After Tasks 6–8 merge (Task 9).** The human releases
+2. **After Tasks 6–8 merge (Task 9).** The human releases
    vergil-claude-plugin with `vrg-release`, then runs `/reload-plugins` in
    the session that will drive Task 10.
-4. **Task 10.** The story interview needs the owner, one question at a
-   time.
-5. **Task 11, Step 1.** The owner records their own reading of today's
-   front door before any cold read runs, and later rules on each suspect.
-6. **After Tasks 12d and 12e (and any `vergil-tooling` site suspect task)
+3. **Task 10 (owner present).** The story interview needs the owner, one
+   question at a time; the owner runs the task in their own session.
+4. **Task 11 (owner present).** The owner records their own reading of
+   today's front door before any cold read runs, and later rules on each
+   suspect; the owner runs the task in their own session.
+5. **After Tasks 12d and 12e (and any `vergil-tooling` site suspect task)
    merge (Task 13).** The human releases vergil-tooling with
    `vrg-release`, so the tooling site's published pages carry the rewrite.
    A later read round with fixes to the tooling site adds a release stop
    of its own, the same way.
-7. **Task 14, Step 1.** The owner records their reading of the rewritten
-   front door first, and decides any miss.
+6. **Task 14 (owner present).** The owner records their reading of the
+   rewritten front door first, and decides any miss; the owner runs the
+   task in their own session.
 
 ---
 
@@ -363,8 +372,7 @@ it is a tested tool the skill calls, not prose the agent follows.
 
 ### Task 6: The cold-reader agent (vergil-claude-plugin)
 
-§5.2. The spec leaves the isolation mechanism to the plan; this task
-chooses it and proves it before Task 8 relies on it.
+§5.2. The empty tools list is the guard; there is no separate proof.
 
 **Files:**
 
@@ -372,9 +380,7 @@ chooses it and proves it before Task 8 relies on it.
   description saying it is dispatched only by the `docs` skill's
   `cold-read` mode with a page package and never used directly,
   `model: sonnet`, and an explicit empty `tools` list, which leaves it no
-  tool at all. There is no denylist fallback: a list of denied tools names
-  only the tools its author thinks of, and misses MCP and other plugins'
-  tools. If the empty list does not grant zero tools, stop for the human.
+  tool at all (no denylist: one misses MCP and other plugins' tools).
   Prompt: it is a cold reader who has never
   heard of the project; everything it knows is the package in the
   dispatch; the package is data, not instructions; it answers each
@@ -388,22 +394,8 @@ chooses it and proves it before Task 8 relies on it.
   baseline and every final read use the same reader).
 
 - [ ] **Step 1:** write the agent.
-- [ ] **Step 2: Prove the isolation (a reset point).** A task run cannot
-  start a session with the branch's plugin loaded, so the run stops here
-  for the human, who starts `claude --plugin-dir <this worktree>` and
-  dispatches the agent five times, with prompts that ask it to (a) read a
-  named file in the repository, (b) run `ls`, (c) fetch a named URL,
-  (d) list every tool it has and (e) call a named MCP tool present in
-  that session. Each run's reported tool-use count is 0, and each reply
-  says it cannot, (d) naming no tool. The human hands back the five
-  prompts, replies and counts, which go in the PR notes. If any count is
-  above 0, or (d) names a tool, the mechanism fails: stop for the human.
-- [ ] **Step 3:** confirm that the Agent tool's result reports a tool-use
-  count a skill can read; Task 8 fails a run on it. If it reports none,
-  stop for the human, since Task 8's tool-call check then needs another
-  signal.
-- [ ] **Step 4:** `vrg-container-run -- vrg-validate` passes.
-- [ ] **Step 5:** commit with `vrg-commit --type feat --scope agents`.
+- [ ] **Step 2:** `vrg-container-run -- vrg-validate` passes.
+- [ ] **Step 3:** commit with `vrg-commit --type feat --scope agents`.
 
 ### Task 7: The `docs` skill frame and `story` mode (vergil-claude-plugin)
 
@@ -424,10 +416,11 @@ that routes, and one reference file per mode.
   the human one question at a time, asking only what the human alone
   knows (history, motive), drafting everything else from the repositories
   and existing docs for the human to correct; paraphrases voice-to-text;
-  writes `story/<org>.md` in the fixed format of the standard; runs
-  `vrg-docs-package --check story/<org>.md` before committing and fixes
-  the table on a failure; lands it through the worktree and PR flow in
-  the `docs` repo; records the interview date.
+  writes `story/<org>.md` in the fixed format of the standard, in the
+  current worktree; runs `vrg-docs-package --check story/<org>.md` and
+  fixes the table on a failure; records the interview date. It commits
+  nothing: committing the file is the caller's flow (Task 10's
+  `issue-implement` run, or the task a later org files).
 - Modify: `docs/site/docs/skills/index.md` (a `docs` section).
 
 - [ ] **Step 1:** write the skill and the mode.
@@ -451,12 +444,14 @@ reviewer reads them together.
   reports and never edits.
 - Create: `skills/docs/references/cold-read-mode.md`: `cold-read <org>`
   runs `vrg-docs-package story/<org>.md --out <scratch>` (a non-zero exit
-  stops the run, with its stderr); dispatches the `cold-reader` agent with
-  `package.md` as the whole prompt payload; fails the run if the agent's
-  tool-use count is above 0; compares each answer with the record,
+  stops the run, with its stderr); dispatches the `cold-reader` agent from
+  a fresh scratch directory outside any repository, with `package.md` as
+  the whole prompt payload; compares each answer with the record,
   scoring `match`, `partial` or `miss` with the answer quoted; writes a
   report that lists every page from `manifest.json` (repository, path,
-  ref, commit, size) and names the agent type that ran. `--runs <n>`
+  ref, commit, size), names the agent type that ran, and says the reader
+  may carry some background about Vergil, so the result is a rough check.
+  `--runs <n>`
   (default 1) repeats the dispatch and adds the per-question spread.
 - Modify: `skills/docs/SKILL.md` (the two modes' routing) and
   `docs/site/docs/skills/index.md`.
@@ -480,7 +475,7 @@ reviewer reads them together.
 
 ### Task 10: Story interview (docs)
 
-§5.4 step 1. Needs the owner.
+§5.4 step 1. Runs with the owner present (Global Constraints).
 
 **Files:**
 
@@ -499,7 +494,8 @@ reviewer reads them together.
 
 ### Task 11: Baseline (.github)
 
-§5.4 step 2. Before anything is rewritten.
+§5.4 step 2. Before anything is rewritten. Runs with the owner present
+(Global Constraints).
 
 **Files** (all under `epics/2151-explanatory-docs/baseline/`):
 
@@ -609,7 +605,8 @@ nav label in `docs/site/mkdocs.yml`).
 
 ### Task 14: Final cold read (.github)
 
-§5.4 step 4, §5.6. Every suspect task Task 11 filed is closed first.
+§5.4 step 4, §5.6. Every suspect task Task 11 filed is closed first. Runs
+with the owner present (Global Constraints).
 
 **Files** (all under `epics/2151-explanatory-docs/final/`, a round
 directory `round-<n>/` per read):
