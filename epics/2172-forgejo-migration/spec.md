@@ -60,7 +60,16 @@ Forgejo v17.0.2 and Forgejo Runner v13.3.0 docs and source.
 - Cross-repo reusable workflows and actions need a public owner and repo. Our
   instance today has `FORCE_PRIVATE` and a private org.
 - Node-based actions need Node in the job image; `debian:bookworm` has none.
-- There is no Pages feature in v17.
+- There is no Pages feature in v17, and none on Forgejo's roadmap. The
+  community's answer is **git-pages**, a separate static-site server for any
+  forge, which Codeberg's Pages service moved to in December 2025. It takes a
+  site as a branch to clone or as an uploaded archive, checks the uploader's
+  push rights against the forge's API, and refuses anything no rule allows.
+  Forgejo 18.0 adds a git-pages webhook for public repos; on any version an
+  Actions job can upload a site directly.
+- The fleet's docs sites are built by MkDocs in CI; GitHub Pages only serves
+  the built HTML. Forgejo renders a repo's markdown in its browser, as GitHub
+  does.
 
 ### 3.4 The size of the tracking data
 
@@ -89,6 +98,8 @@ Forgejo client cannot sit behind it.
 5. The disaster-recovery drill has passed: the forge can be rebuilt from a
    backup.
 6. The cutover tools are checked in and can be run again for the next org.
+7. Every `vergil-project` docs site is published from Forgejo to git-pages on
+   the services VM, readable by the owner and the agents.
 
 ## 5. Non-goals
 
@@ -96,8 +107,10 @@ Forgejo client cannot sit behind it.
   rulings, the trust layer and the epic skills' redesign. A separate epic.
   This epic settles only how parent/child and blocked-by look on Forgejo.
 - **Moving the other orgs.** Each is its own epic (moved, or deleted).
-- **Publishing:** docs sites, the apt/dnf package index and the container
-  registry. A separate epic.
+- **Public publishing, the package index and the container registry.**
+  Publishing docs to the public (through GitHub Pages, §7.7), moving the
+  apt/dnf package index off GitHub Pages, and moving images off GHCR are a
+  separate epic.
 - **Removing the GitHub code path.** It stays until the last org has moved,
   then goes in its own epic.
 - **An agent release identity.** Releases stay with the human.
@@ -128,6 +141,7 @@ flowchart LR
     subgraph SVC["vergil-services VM"]
       fj["Forgejo 17<br/>vergil-project org"]
       runner["forgejo-runner<br/>Node label image"]
+      pages["git-pages<br/>internal docs sites"]
     end
     subgraph VMS["vergil-vm identity VMs"]
       agent["agent and user sessions"]
@@ -143,7 +157,9 @@ flowchart LR
   cut -- "link graph file" --> fj
   fj -. "push mirrors" .-> ghrepos
   fj --> runner
+  runner -- "MkDocs build,<br/>site upload" --> pages
   agent --> fj
+  agent -. "reads docs" .-> pages
   core --> agent
   forge -. "rebuilt Forgejo-native" .-> fj
   fj -. "dump" .-> backup
@@ -240,6 +256,9 @@ Normal work continues on GitHub while prep runs.
   exists and what it is called.
 - **The disaster-recovery drill's design:** what is backed up, where, and how
   a restore is proven.
+- **git-pages deployed on the services VM** by vergil-services, ready to
+  receive sites. Its upload rule lets only the forge's own Actions jobs
+  publish a repo's site.
 - **The trial migration**, which is the gate. Migrate the repos into a
   throwaway org on the same Forgejo, run replay and verify on the copy, and
   use the issue client against it. The gate passes when verify reports no
@@ -273,6 +292,8 @@ In order, each piece rebuilt Forgejo-native:
    Vergil image, with required checks turned back on.
 5. **The human release path:** tags and releases on the forge, run by the
    human.
+6. **Docs publishing:** each repo's docs workflow builds its MkDocs site and
+   uploads it to git-pages from a Forgejo Actions job.
 
 The **disaster-recovery drill** runs as early in this phase as it can, in
 parallel with the rest. The GitHub safety net is a stopgap; leaving the cloud
@@ -284,12 +305,23 @@ what the loop above needs. The inventory's large-simplification categories
 features, repo governance) are left off the Forgejo side unless a fix-forward
 task shows a need, and that call is made in the task.
 
-### 7.7 Publishing during the move
+### 7.7 Publishing: local engine, public shop window
 
-With GitHub Actions off, nothing publishes to GitHub Pages: the docs sites and
-the apt/dnf package index stay as they were on the cutover day. Code reaches
-GitHub through the push mirrors; releases do not. This freeze is accepted
-until the publishing epic.
+**Inside, the docs are for the owner and the agents.** The docs sites move to
+git-pages on the services VM (§7.6), so the docs stay readable throughout the
+move. Nothing is exposed from the owner's infrastructure to the internet.
+
+**Outside, GitHub stays the public face, later.** The long-term model is that
+everything is made locally, and GitHub receives finished work: code through
+the push mirrors, and public docs served by GitHub Pages. GitHub Pages can
+serve a site from a branch with no GitHub Actions, so a branch of built HTML
+carried by a push mirror is one way to feed it from the same local build. The
+public publishing epic designs that.
+
+**In between, GitHub is stale, by choice.** With GitHub Actions off, the
+GitHub Pages docs sites and the apt/dnf package index stay as they were on the
+cutover day, and releases do not reach GitHub. No one outside reads them until
+the owner says so, so the staleness is accepted for the months of the move.
 
 ### 7.8 GitHub during the transition
 
@@ -300,13 +332,15 @@ tooling until the last org has moved.
 ### 7.9 Done
 
 The epic is done when every `vergil-project` repo runs the full loop on
-Forgejo, the disaster-recovery drill has passed, and the cutover tools are
-ready to run for the next org.
+Forgejo, its docs are published to git-pages, the disaster-recovery drill has
+passed, and the cutover tools are ready to run for the next org.
 
 ## 8. Left to the builder
 
 - The format of the link graph file and where in vergil-tooling the cutover
   tools and the issue client live.
+- git-pages' hostnames, storage and TLS on the services VM, and how a
+  versioned docs site's layout maps onto it.
 - The throwaway org's name and how it is cleaned up after the trial.
 - How the Node image is pinned, and the push mirrors' settings.
 - The backup mechanism the drill uses (`forgejo dump`, database dumps, or
