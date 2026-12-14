@@ -79,9 +79,17 @@ and mirroring meets the reliability bar.
 
 ### Fast tier: `ext-a` and `ext-b`
 
-- Two mirrored pairs, each a macOS volume with a generic name, `ext-a` and `ext-b`. The
-  `services` VM's data disk lives on `ext-a` and the observability VM's on `ext-b` (#2177);
-  other durable data can use either.
+- Two mirrored pairs, each a macOS volume with a generic name, `ext-a` and `ext-b`, bought in
+  two phases (owner decision, 2026-12-14, to defer cost):
+  - **Phase 1:** `ext-a` only. The `services` VM's and the observability VM's data disks both
+    live on it, each in its own disk image (#2177). 4 TB is about 8× the durable data
+    measured and estimated, and one pair at about 6 GB/s far exceeds what these VMs ask of it
+    (judgment).
+  - **Phase 2:** `ext-b` is added when capacity or performance monitoring calls for it. The
+    observability VM's disk image then moves to it: stop the VM, copy the image, point Lima at
+    the new location. Other durable data can use either volume.
+  - Accepted risk until phase 2: both VMs share one mirrored device, so losing all of `ext-a`
+    takes down the forge and the monitoring that would warn of it together.
 - Each pair mixes one Samsung 990 Pro 4 TB and one WD SN850X 4 TB, so one firmware bug or bad
   batch cannot take both halves (judgment; failures cluster in time:
   <https://www.usenix.org/conference/fast21/presentation/han>). Both are TLC with their own
@@ -96,7 +104,8 @@ and mirroring meets the reliability bar.
   warns weakly (judgment).
 - Check TRIM and SMART over the enclosure once installed; nobody has verified them on the
   80G model.
-- The four drives plug straight into the Studio's own Thunderbolt 5 ports, never through a
+- The drives (two in phase 1, four in phase 2) plug straight into the Studio's own
+  Thunderbolt 5 ports, never through a
   dock: macOS disconnect reports come mostly through docks
   (<https://mjtsai.com/blog/2026/07/08/disk-not-ejected-properly/>). The M5 Ultra has six
   Thunderbolt 5 ports and HDMI, and supports eight displays
@@ -129,7 +138,7 @@ and mirroring meets the reliability bar.
 - One APC Smart-UPS SMT1500C: line-interactive, pure sine wave, about 23 minutes at 500 W,
   replaceable battery. Simulated sine can trip active-PFC power supplies on switchover
   (<https://www.cyberpowersystems.com/glossary/active-pfc-compatibility/>).
-- Battery-backed: the Mac, the four drive enclosures, the backup drive and the TS5. Monitors
+- Battery-backed: the Mac, every drive enclosure, the backup drive and the TS5. Monitors
   go on the surge-only outlets (judgment: shutdown is automatic, so no screen is needed during
   an outage).
 - Load (data and judgment): the M5 Ultra draws 9 W idle and 385 W at most
@@ -146,15 +155,28 @@ and mirroring meets the reliability bar.
 Prices are snapshots from 2026-12-14; storage prices moved sharply in 2026, so re-check before
 buying.
 
+**Phase 1, bought now:**
+
 | Part | Qty | Unit price | Total |
 |---|---|---|---|
-| Samsung 990 Pro 4 TB | 2 | $699.99 | $1,399.98 |
-| WD SN850X 4 TB | 2 | $978.99 | $1,957.98 |
-| OWC Express 1M2 80G enclosure | 4 | $219.00 | $876.00 |
+| Samsung 990 Pro 4 TB | 1 | $699.99 | $699.99 |
+| WD SN850X 4 TB | 1 | $978.99 | $978.99 |
+| OWC Express 1M2 80G enclosure | 2 | $219.00 | $438.00 |
 | SoftRAID 9 Premium (then $79.99 a year) | 1 | $149.99 | $149.99 |
 | LaCie d2 Professional 24 TB | 1 | $730.99 | $730.99 |
 | APC Smart-UPS SMT1500C | 1 | $736.99 | $736.99 |
-| **Total** | | | **$5,851.93** |
+| **Phase 1 total** | | | **$3,734.95** |
+
+**Phase 2, the second pair (`ext-b`), bought later:**
+
+| Part | Qty | Unit price | Total |
+|---|---|---|---|
+| Samsung 990 Pro 4 TB | 1 | $699.99 | $699.99 |
+| WD SN850X 4 TB | 1 | $978.99 | $978.99 |
+| OWC Express 1M2 80G enclosure | 2 | $219.00 | $438.00 |
+| **Phase 2 total** | | | **$2,116.98** |
+
+Both phases together come to $5,851.93 at these prices.
 
 Price sources: <https://nasdrives.ca/market/4tb-nvme-price-history/>,
 <https://www.bestbuy.com/product/owc-express-1m2-80gb-s-external-portable-nvme-ssd-aluminum-heat-sink-enclosure-only-usb4-usb-c/J3GW9LT35Y>,
