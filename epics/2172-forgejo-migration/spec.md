@@ -10,7 +10,8 @@ Move every `vergil-project` repo off GitHub and onto the local Forgejo that
 epic vergil-project/.github#1996 built, in a single cutover day, and from then
 on run Vergil for this org on Forgejo only. After the cutover, repair what
 breaks in place, natively on Forgejo, until every repo runs the full loop
-there: issue → PR → CI → auto-merge → a release the human runs.
+there: issue → PR → CI → auto-merge → a release the human runs. Each repo's
+docs site is then published from the forge to an internal git-pages server.
 
 Issues drive all the fleet's work, so issue management is the first thing that
 has to work on Forgejo, and the links between issues (an epic's tasks, and the
@@ -252,7 +253,7 @@ Normal work continues on GitHub while prep runs.
   release path never strands the fixes.
 - **The Actions spike** on the playground repo answers the open questions in
   the research (cross-repo workflows on a public org, action resolution, the
-  Node image, artifacts, statuses) and decides whether a shared-workflow repo
+  Node image, artifacts, statuses, and a site upload to git-pages) and decides whether a shared-workflow repo
   exists and what it is called.
 - **The disaster-recovery drill's design:** what is backed up, where, and how
   a restore is proven.
@@ -308,8 +309,10 @@ task shows a need, and that call is made in the task.
 ### 7.7 Publishing: local engine, public shop window
 
 **Inside, the docs are for the owner and the agents.** The docs sites move to
-git-pages on the services VM (§7.6), so the docs stay readable throughout the
-move. Nothing is exposed from the owner's infrastructure to the internet.
+git-pages on the services VM (§7.6), where each is current again once
+fix-forward step 6 lands; until then the frozen GitHub Pages copies are the
+readable docs, as they were on the cutover day. Nothing is exposed from the
+owner's infrastructure to the internet.
 
 **Outside, GitHub stays the public face, later.** The long-term model is that
 everything is made locally, and GitHub receives finished work: code through
