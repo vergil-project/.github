@@ -45,6 +45,22 @@ numbers below (§7.2, §7.4, …) are the spec's.
 - **Every org and every repo on the forge is public inside the sealed instance; none
   is private.** Sign-in is still required for every view. `home` stays as the public scratch org for
   ad-hoc repos Vergil does not manage; nothing managed lives there.
+- **The repo set is a fixed list**, never discovered: the 16 `vergil-project` repos
+  checked out under `~/dev/projects/vergil-project/`, the same 16 as the delivery
+  table's 11a–11p: `.github`, `docs`, `packages`, `vergil-actions`,
+  `vergil-claude-plugin`, `vergil-containers`, `vergil-fixture-python-app`,
+  `vergil-fixture-python-lib`, `vergil-fixture-rust-app`, `vergil-fixture-rust-lib`,
+  `vergil-fixture-ts-app`, `vergil-fixture-ts-lib`, `vergil-python`, `vergil-services`,
+  `vergil-tooling` and `vergil-vm`. `migrate` takes it explicitly (task 2); nothing
+  lists the org's repos from the API.
+- **On the host, the forge credential is the human's own,** as `gh`'s login is on
+  GitHub today: git uses the human's keychain credential helper for the forge origin,
+  and the forge client reads the human's token from
+  `~/.config/vergil/forge-human-token` (mode `0600`, made by the human; the tooling
+  only reads it). Inside an agent VM, the agent's injected guest token is the only
+  forge credential. Nothing outside a guest resolves an identity or reads any
+  identity's `forge_token_path`: those files exist on the host only for `vrg-vm` to
+  inject (tasks 4, 5 and 7).
 - **Names this plan fixes** (§8 leaves them to the builder): the migration account is
   `migrator`; the trial's throwaway org on the forge is `vergil-project-trial`, deleted
   with all its repos at the end of the trial (T1); the cutover's working files live in
@@ -70,8 +86,9 @@ numbers below (§7.2, §7.4, …) are the spec's.
   (pull_request)`). Fix-forward's real CI (F3) keeps the same names, so protection never
   changes when it replaces the placeholder.
 - **Only the human merges** into `develop` and `main` on the forge until the merge
-  identity exists (F4): the protection's merge whitelist names the `release` team only,
-  and `protect-repo`'s read-back fails if it names anyone else (§7.4, §7.5).
+  identity exists (F4): until then the protection's merge whitelist names the `release`
+  team only, and `protect-repo`'s read-back fails if it names anyone else (§7.4, §7.5).
+  F4 changes the expected whitelist and its read-back together.
 - **The migration's GitHub token** is fine-grained, limited to the org, read-only,
   short-lived, made per org by the human and passed to `bin/services migrate` as a file
   (mode `0600`) outside every repo; it is revoked once the org's verify is clean (§7.4).
@@ -79,8 +96,12 @@ numbers below (§7.2, §7.4, …) are the spec's.
   table, which `migrate` clears (task 2).
 - **Outside content is deleted, not kept.** An outside item is any authored text (an
   issue or PR body, a comment, a review, a review comment, a release note) whose author
-  is not a fleet account. C0 deletes each one on GitHub; content worth keeping is
-  re-posted by the human before the freeze, so its author is a fleet account. The
+  is not a fleet account. C0 removes each one on GitHub, by kind: an issue, a comment
+  and a review comment are deleted; a review and a PR body, which GitHub does not
+  delete, have their text edited to empty. An outside item whose text is empty (or
+  whitespace only) holds no authored text, so Capture does not list it and Verify does
+  not count it. Content worth keeping is re-posted by the human before the freeze, so
+  its author is a fleet account. The
   fallback, for the few items the human decides to keep as they are, is a kept pair:
   `keep = [{ ref = "<repo>#<N>", author = "<login>" }, ...]` in `decisions.toml`, which
   accepts every outside item by that author on that issue or PR. Nothing is kept by
@@ -114,8 +135,10 @@ numbers below (§7.2, §7.4, …) are the spec's.
    every clone after the cutover). Expected: the hook guard and `vrg-git` go by `origin`
    alone. Task 6 and task 5 pin it.
 6. **`fold-advisories` on an advisory that tracks no issue, or one in another org.**
-   Expected: it refuses that advisory, naming it, writes nothing for it, and goes on with
-   the rest; its exit is 1 if any was refused. Task 10 pins it.
+   Expected: an open (draft) one is refused, named, nothing written for it, and the
+   rest go on; its exit is 1 if any was refused. A closed one is listed apart, and a
+   moved original (a `Moved to:` line) is skipped and listed apart, neither changing the
+   exit. Task 10 pins all three.
 
 ---
 
@@ -129,13 +152,14 @@ numbers below (§7.2, §7.4, …) are the spec's.
 | vergil-services | `services/forgejo/versions.env`, `lib/forgejo.sh`, `lib/runner.sh`, `services/forgejo/runner/config.yaml` | the job images pinned by digest, the Node label | 1c |
 | vergil-services | `lib/migrate.sh`, `bin/services` | `migration-account`, `egress`, `migrate`, `migrate-token-check` | 2 |
 | vergil-services | `docs/decisions/0002-actions-spike.md` | the spike's answers | 3 |
+| vergil-services | `docs/decisions/0004-migration-egress.md` | the migration's egress rule | 2 |
 | vergil-services | `README.md`, `docs/operating.md`, `tests/check-*.sh` | per task | 1a–2 |
 | vergil-tooling | `src/vergil_tooling/lib/forgejo/{__init__,client,issues,pulls}.py` | the Forgejo client | 4, 5 |
 | vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` (`inject_forge_access`) | the forge origin file written into the guest | 4 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_forge_issue.py`, `bin/vrg_forge_pr.py` | the two commands | 4, 5 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_git.py`, `lib/git.py` | forge remote auth, host and guest | 5 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_hook_guard.py` | forge chosen by `origin` | 6 |
-| vergil-tooling | `src/vergil_tooling/bin/vrg_tooling_install.py`, `lib/tooling_install.py`, `lib/vm_packages.py`, `bin/vrg_vm.py`, `bin/vrg_host.py` | `--from-forge`, host and agent VMs | 7 |
+| vergil-tooling | `src/vergil_tooling/bin/vrg_tooling_install.py`, `lib/tooling_install.py`, `lib/vm_packages.py`, `lib/claude_marketplace.py`, `bin/vrg_vm.py`, `bin/vrg_host.py` | `--from-forge`, host and agent VMs; the plugin marketplace on the forge | 7 |
 | vergil-tooling | `src/vergil_tooling/lib/cutover/{graph,accounts,capture}.py`, `bin/vrg_cutover.py` | Capture | 8 |
 | vergil-tooling | `src/vergil_tooling/lib/cutover/{replay,verify}.py` | Replay, Verify | 9 |
 | vergil-tooling | `src/vergil_tooling/lib/cutover/advisories.py` | Fold advisories | 10 |
@@ -157,7 +181,7 @@ lands in. The plan task ID is the `Plan task:` key `file-tasks` writes.
 | 2 | `vergil-project/vergil-services` | task | The migration commands: account, outbound window, migrate, token clean-up | - | 1a |
 | D1 | `vergil-project/vergil-services` | deployment | Deploy the forge settings and orgs to the live forge | - | 1a, 1b, 1c, 2 |
 | 3 | `vergil-project/vergil-services` | task | The Actions spike and its decision record | - | D1 |
-| 4 | `vergil-project/vergil-tooling` | task | The Forgejo client and `vrg-forge-issue` | - | - |
+| 4 | `vergil-project/vergil-tooling` | task | The Forgejo client and `vrg-forge-issue` | - | 2 |
 | 5 | `vergil-project/vergil-tooling` | task | `vrg-git` against a forge remote, and `vrg-forge-pr create` | - | 4 |
 | 6 | `vergil-project/vergil-tooling` | task | The hook guard picks the forge from a repo's `origin` | - | - |
 | 7 | `vergil-project/vergil-tooling` | task | Install tooling and the plugin from the forge by hand | - | - |
@@ -250,6 +274,7 @@ flowchart TD
     n1c --> nD1
     n2 --> nD1
     nD1 --> n3
+    n2 --> n4
     n4 --> n5
     n8 --> nR1
     nR1 --> nC0
@@ -374,7 +399,8 @@ copies of the tasks it then tracks and closes it on GitHub.
    outside-authored item.
 4. **R2: release vergil-tooling** once 5, 6, 7, 9 and 10 have merged:
    `cd ~/dev/projects/vergil-project/vergil-tooling && vrg-release`.
-5. **T1: the trial migration.** The human makes the trial's GitHub token, runs the
+5. **T1: the trial migration.** The human makes the trial's GitHub token and sets up
+   their own forge credential on the Mac (keychain helper and token file), runs the
    services commands on the Mac, and owns the gate. Once it passes, **the human sets the
    day**.
 6. **C1: the cutover.** The human runs it end to end, with the coordinator and host
@@ -486,7 +512,8 @@ today as a tag alone.
 GitHub credential", "The services schedule suspended"), §7.5 steps 3 and 5.
 
 **Files:** `lib/migrate.sh` (new), `bin/services`, `services/forgejo/app.ini.tmpl`,
-`docs/decisions/0003-migration-credential.md` (new), `tests/check-migrate.sh` (new), `scripts/bin/validate-custom`, `README.md`,
+`docs/decisions/0003-migration-credential.md` (new),
+`docs/decisions/0004-migration-egress.md` (new), `tests/check-migrate.sh` (new), `scripts/bin/validate-custom`, `README.md`,
 `docs/operating.md`.
 
 **Interfaces:**
@@ -500,14 +527,28 @@ GitHub credential", "The services schedule suspended"), §7.5 steps 3 and 5.
     the trial attributed to it are never orphaned; from `active` it refuses, naming
     `lock`, so a token is never minted twice.
   - `bin/services egress open|close|status`: a runtime nftables rule in the VM that
-    lets the Forgejo container reach the outside, and logs each new destination (address
-    and SNI or Host where readable) to `~/.config/vergil-services/egress-<UTC
-    stamp>.log` on the Mac; `close` removes it. Never written to `lima/services.yaml`,
-    so a VM restart drops it. `up` refuses while a log has an `open` with no `close`,
-    naming `egress close`.
+    lets the Forgejo container alone reach the outside, and logs each new destination
+    (address and SNI or Host where readable) to `~/.config/vergil-services/egress-<UTC
+    stamp>.log` on the Mac. The rule:
+    - is **inserted at the top** of `table inet services_fw` chain `forward`, ahead of
+      its drops (vergil-services ca87fc4), since a drop in any base chain on the hook is
+      final and a rule in a table or chain of its own would never match; `open` keeps
+      its handle;
+    - matches **only the Forgejo container's current address** on the network it
+      routes out of, read live at `open` (container addresses are not fixed), as source,
+      and TCP 443, plus DNS (UDP and TCP 53) to the VM's resolver if the migration needs
+      it; never a subnet, `@svc_nets`, or any address on forge-internal, so Postgres and
+      every other container stay closed.
+
+    `close` deletes the rule by its handle; `status` shows it, its handle and its
+    match. Never written to `lima/services.yaml`, so a VM restart drops it. `up` refuses
+    while a log has an `open` with no `close`, naming `egress close`. The rule, and how
+    it fits the "offline by decision" ruling and `OFFLINE_MODE`, is recorded in
+    `docs/decisions/0004-migration-egress.md`, against vergil-project/vergil-services#67.
   - `bin/services migrate --org <forge-org> --from <github-org> --token-file <file>
-    [--repo <name>]...`: for each repo (all the GitHub org's repos, from the API, unless
-    `--repo`), `POST /repos/migrate` as `migrator` with `service: github`, `mirror:
+    --repo <name> [--repo <name>]...`: `--repo` is required (none exits 2 naming it),
+    and the repos are exactly those given, from the fixed list (Global Constraints);
+    nothing lists the GitHub org's repos. For each, `POST /repos/migrate` as `migrator` with `service: github`, `mirror:
     false`, `private: false`, and issues, labels, milestones, pull requests, releases and
     wiki on. It refuses if the repo exists in `<forge-org>`, if `egress` is closed, or if
     the token file is not mode `0600`. It prints, per repo, its start, end and seconds,
@@ -531,8 +572,12 @@ GitHub credential", "The services schedule suspended"), §7.5 steps 3 and 5.
   whether a `task` row exists during and after the migration, its payload, the repo's
   stored clone URL, and any other place the token or an encrypted form of it is kept.
   Record what was run and seen in `docs/decisions/0003-migration-credential.md` (new),
-  and write the clean-up and `migrate-token-check` to it. The token is revoked once the
-  probe ends.
+  and write the clean-up and `migrate-token-check` to it. The same probe repo carries a
+  PR with a review and a review comment, and a release, and the record also states,
+  for each kind that holds authored text (issue and PR bodies, comments, reviews,
+  review comments, release notes), where v17 keeps the original GitHub author: the API
+  field, or, where the API does not expose it, the database column. Task 4 and task 9
+  follow it. The token is revoked once the probe ends.
 - [ ] **Step 1: tests** (stubbed API and VM): `migrate` refuses an existing repo, a
   closed egress and a `0644` token file; it sends the request body above as `migrator`;
   the token never appears in stdout, stderr or any file it writes; `migrate` deletes the
@@ -544,7 +589,12 @@ GitHub credential", "The services schedule suspended"), §7.5 steps 3 and 5.
   `migration-account lock` leaves `prohibit_login: true` and no token; `create` after
   `lock` leaves `prohibit_login: false`, a new `0600` token file and `status` `active`;
   `create` on an `active` account refuses and mints nothing; `up` refuses with an open
-  egress log.
+  egress log; `migrate` with no `--repo` exits 2 naming it, and sends exactly the repos
+  given, with no call listing the org's repos; `egress open` inserts its rule first in
+  `services_fw forward`, ahead of every drop, matching one source address (the
+  container's, read at `open`) and never a subnet, set or forge-internal address;
+  `egress close` removes it by its handle and leaves the chain as it was; `status` shows
+  it.
 - [ ] **Step 2:** implement.
 - [ ] **Step 3:** `docs/operating.md`: the per-org migration procedure (§7.4, repeated
   for each org): token made, schedule removed, backup, account, egress open, migrate,
@@ -618,16 +668,18 @@ The record answers each question with what was run and what was seen, as `0001` 
 
 **Interfaces:**
 
-- Consumes: `lib.forge_access.read_forge_origin(path) -> str`; the identity's
-  `forge_token_path`; `lib.epics.IssueRef`.
+- Consumes: `lib.forge_access.read_forge_origin(path) -> str`; `lib.epics.IssueRef`;
+  task 2 step 0's record of where each kind's original author is read.
 - Agent VMs do not mount the host's `~/.config`, so the forge's inputs must also exist
   in the guest:
   - `inject_forge_access` also writes the forge origin file
     (`services_forge_origin_path()`, `~/.config/vergil/services-forge-origin`) into
     the guest, beside the token it already writes at `~/.config/vergil/forge-token`.
-  - `client_for_identity()` reads the token from the guest's `~/.config/vergil/forge-token`
-    when that file exists, and from the identity's `forge_token_path` on the host
-    otherwise; it fails, naming both paths, when neither holds a token.
+  - `forge_client()` reads the token from the guest's `~/.config/vergil/forge-token`
+    in a guest, and from the human's `~/.config/vergil/forge-human-token` on the host
+    (Global Constraints). It never resolves an identity and never reads an identity's
+    `forge_token_path`. It fails, naming the path it looked at, when that file holds no
+    token.
 - Produces:
   - `class ForgejoError(Exception)` with `status: int`, `method: str`, `path: str`,
     `message: str`; `class BlockedCloseError(ForgejoError)` with `blockers:
@@ -636,11 +688,15 @@ The record answers each question with what was run and what was seen, as `0001` 
     json: object | None = None, ok: tuple[int, ...] = (200,)) -> object`; paginates
     `GET` lists with `page`/`limit` when `paged=True`. Any status outside `ok` raises
     `ForgejoError`; no retry.
-  - `client_for_identity() -> ForgejoClient`.
+  - `forge_client() -> ForgejoClient`.
   - `@dataclass(frozen=True) ForgeIssue(ref: IssueRef, title: str, body: str, state:
     str, labels: frozenset[str], author: str, original_author: str | None, is_pull:
     bool)`; `ForgeComment(id: int, body: str, author: str, original_author: str |
-    None)`.
+    None)`; `ForgeAuthored(kind: Literal["review", "review-comment", "release"], ref:
+    IssueRef | None, repo: str, body: str, author: str, original_author: str | None)`.
+  - `list_authored(c, repo: str) -> list[ForgeAuthored]`: every review, review comment
+    and release of the repo, each with its original author read where task 2 step 0's record
+    says.
   - In `issues.py`: `get_issue(c, ref) -> ForgeIssue`, `list_comments(c, ref) ->
     list[ForgeComment]`, `create_issue(c, repo: str, title: str, body: str, labels:
     list[str]) -> IssueRef`, `comment(c, ref, body) -> int`, `add_labels(c, ref,
@@ -662,7 +718,12 @@ The record answers each question with what was run and what was seen, as `0001` 
   `test_non_ok_status_raises_with_path` (no retry, one request);
   `test_inject_forge_access_writes_origin_file`;
   `test_client_in_guest_uses_guest_token` (a guest-shaped home: the guest token and
-  origin files present, no host `forge_token_path`).
+  origin files present, no host `forge_token_path`);
+  `test_client_on_host_uses_human_token_never_agent_token` (a host-shaped home holding
+  the human's token file and agent identities with `forge_token_path` files: the
+  human's token is sent, no agent token is read);
+  `test_list_authored_reads_original_author_per_kind` (a review, a review comment and
+  a release).
 - [ ] **Step 2:** implement.
 - [ ] **Step 3:** `vrg-validate` passes; commit.
 
@@ -676,32 +737,38 @@ The record answers each question with what was run and what was seen, as `0001` 
 
 **Interfaces:**
 
-- Consumes: `ForgejoClient`, `client_for_identity()` (task 4).
+- Consumes: `ForgejoClient`, `forge_client()` (task 4).
 - Produces:
   - `forge_remote(repo_root: Path) -> bool`: `origin`'s URL starts with the forge's
     origin (`read_forge_origin`). Only `origin` counts. A missing origin file means no
     forge is configured on this machine: the result is `False`, never an error. An
     origin file that exists but is malformed still exits 1, as `read_forge_origin` does.
-  - For a forge `origin`, `_git_auth_env` (`lib/git.py`) gives git the identity's forge
-    token as an `http.<forge origin>.extraHeader` (HTTP basic auth with the token, the
-    pattern it already uses for GitHub), and no GitHub token. The token is found as
-    task 4's `client_for_identity()` finds it: the guest's `~/.config/vergil/forge-token`
-    in a VM, the identity's `forge_token_path` on the host. So one path serves both, the
-    Mac included (the vergil-services recovery clone kept current from the forge, §7.7;
-    C1 step 8's PR from the `.github` main clone), with no credential helper or other
-    git config on the machine, and no token written to any git config. A missing token
-    fails, naming both paths. Every existing guard (push deny-list, frozen branch,
-    protected branch) applies unchanged.
+  - For a forge `origin`, `_git_auth_env` (`lib/git.py`) sends no GitHub token, and:
+    - **in a guest**, gives git the agent's guest token
+      (`~/.config/vergil/forge-token`) as an `http.<forge origin>.extraHeader` (HTTP
+      basic auth with the token, the pattern it already uses for GitHub), with no token
+      written to any git config; a missing guest token fails, naming the path;
+    - **on the host**, adds no header: git authenticates with the human's own
+      credential, the keychain credential helper the human sets up once for the forge
+      origin (Global Constraints), as git uses the human's `gh` login for GitHub today.
+      This covers the vergil-services recovery clone kept current from the forge (§7.7)
+      and C1 step 8's PR. With `GIT_TERMINAL_PROMPT=0`, a missing human credential fails
+      at once rather than prompting.
+
+    It never resolves an identity or reads an identity's `forge_token_path` outside a
+    guest. Every existing guard (push deny-list, frozen branch, protected branch)
+    applies unchanged.
   - `create_pull(c, repo: str, head: str, base: str, title: str, body: str) -> int` in
     `pulls.py`; `vrg-forge-pr create --repo … --head … --base develop --title …
     --body-file …` prints the PR's URL. It never enables auto-merge and has no flag
     for it.
 
-- [ ] **Step 1: tests:** `test_forge_origin_uses_forge_token` (env holds no GitHub
-  token); `test_forge_origin_on_host_uses_forge_token_path` (a host-shaped home: no
-  guest token file, no credential helper configured; the extra header carries the
-  host token); `test_forge_origin_in_guest_uses_guest_token`;
-  `test_forge_origin_without_token_fails_naming_both_paths`; `test_github_remote_named_github_is_ignored` (a clone with `origin` on the
+- [ ] **Step 1: tests:** `test_forge_origin_sends_no_github_token`;
+  `test_forge_origin_in_guest_uses_guest_token`;
+  `test_forge_origin_on_host_adds_no_header_and_reads_no_agent_token` (a host-shaped
+  home with agent identities whose `forge_token_path` files exist: the env carries no
+  forge header and no agent token, and no `forge_token_path` is opened);
+  `test_forge_origin_in_guest_without_token_fails_naming_path`; `test_github_remote_named_github_is_ignored` (a clone with `origin` on the
   forge and `github` on GitHub is a forge clone);
   `test_missing_origin_file_is_not_forge_remote`; `test_push_to_main_refused_on_forge`;
   `test_pr_create_never_sets_automerge` (no merge call is made).
@@ -733,8 +800,9 @@ The record answers each question with what was run and what was seen, as `0001` 
 
 **Files:** `src/vergil_tooling/bin/vrg_tooling_install.py`,
 `src/vergil_tooling/lib/tooling_install.py`, `src/vergil_tooling/lib/vm_packages.py`,
-`src/vergil_tooling/lib/vm_guest.py`, `src/vergil_tooling/bin/vrg_vm.py`,
-`src/vergil_tooling/bin/vrg_host.py`, `docs/site/docs/getting-started.md`, tests.
+`src/vergil_tooling/lib/vm_guest.py`, `src/vergil_tooling/lib/claude_marketplace.py`,
+`src/vergil_tooling/bin/vrg_vm.py`, `src/vergil_tooling/bin/vrg_host.py`,
+`docs/site/docs/getting-started.md`, tests.
 
 - Produces:
   - `tooling_install` takes its source as an input in place of the one `GIT_URL`
@@ -742,7 +810,8 @@ The record answers each question with what was run and what was seen, as `0001` 
     with a forge token. Resolving a ref, listing its tags and the install spec all use
     the source given.
   - `vrg-tooling-install --from-forge <ref>` resolves and fetches `<ref>` from the forge
-    with the identity's forge token, and installs it as today.
+    with the machine's forge credential (the human's on the host, the guest token in a
+    VM, as task 5 gives git), and installs it as today.
   - Agent VMs: `vrg-vm`'s dev install (`vm_packages.dev_install`, reached through
     `vm_guest`) takes the same `--from-forge`, and runs the resolve and the install
     inside the guest against the forge, with the guest's forge token and origin file
@@ -750,14 +819,31 @@ The record answers each question with what was run and what was seen, as `0001` 
     or `vrg-forge-*` that exists only on the forge reaches the VMs where agents run
     them, while GitHub holds only released states and the release path waits for F5.
     The released (apt) install is unchanged.
-  - `vrg-host plugins --from-forge <ref>` installs the plugin from
-    `vergil-project/vergil-claude-plugin` on the forge.
+  - The plugin comes from the forge through the marketplace declaration itself, never
+    a one-off install, since `claude_marketplace.refresh` (run by `vrg-host plugins` on
+    the host and by every VM refresh) re-adds each declared marketplace and verifies it:
+    a plugin installed any other way is reverted by the next refresh.
+    - The vergil marketplace may be declared as a `git` source at
+      `<forge origin>vergil-project/vergil-claude-plugin.git` with a ref, in the host's
+      `settings.json` and in the settings VMs get. `refresh` adds and updates it as it
+      does a `github` source.
+    - Claude Code's clone of it authenticates through `GIT_CONFIG_*` environment
+      variables that `refresh` sets for that call alone: the guest token's extraHeader
+      in a VM, and on the host nothing, so the human's keychain credential answers (as
+      task 5). No token is written to any git config or settings file.
+    - `refresh`'s verify checks a `git` source as it checks a `github` one: registered
+      at the declared URL and ref, a mismatch a reported failure.
   - VM template fixes need nothing new: `vrg-vm` reads templates from the local vergil-vm
     clone, whose `origin` is the forge after the cutover.
-- [ ] **Step 1: tests:** the fetch URL and auth for `--from-forge`, on the host and in
-  a guest-shaped home (the guest's token and origin file, no host `forge_token_path`),
+- [ ] **Step 1: tests:** the fetch URL and auth for `--from-forge`, on the host (no
+  header, no agent token read, agent `forge_token_path` files present) and in a
+  guest-shaped home (the guest's token and origin file, no host `forge_token_path`),
   the guest dev install's URL included; a ref starting with `-` is refused as today;
-  without `--from-forge`, nothing changes and the source is GitHub.
+  without `--from-forge`, nothing changes and the source is GitHub. For the
+  marketplace, on the host and in a guest: a `git` source at the forge is added and
+  updated with the auth above; a second refresh keeps the forge source and its ref;
+  verify passes on a match and reports a `git` source registered at another URL or
+  ref; a `github` declaration behaves as today.
 - [ ] **Step 2:** implement; the getting-started page gains a "From the forge" section;
   `vrg-validate` passes; commit.
 
@@ -797,8 +883,9 @@ recorded GitHub fixtures.
     exits 1 and writes nothing while any problem remains, else writes the file. Outside
     items never block the write; `OutsideItem(kind, ref, item_id, author)` covers issue
     and PR bodies, comments, reviews, review comments and release notes, and each edge
-    whose source text is outside is marked `outside: True`. `item_id` is GitHub's id,
-    used only to find the item on GitHub in C0; nothing matches it on the forge.
+    whose source text is outside is marked `outside: True`. An item whose text is
+    empty or whitespace only is not listed (Global Constraints). `item_id` is GitHub's
+    id, used only to find the item on GitHub in C0; nothing matches it on the forge.
 
 - [ ] **Step 1: tests:** `test_sub_issue_is_membership_from_epic`;
   `test_blocked_by_line_and_native_both_recorded_with_source`;
@@ -808,7 +895,9 @@ recorded GitHub fixtures.
   `test_outside_comment_listed_and_edge_marked_outside`;
   `test_login_case_differs_is_fleet`; `test_app_login_forms_are_fleet` (`app/<login>`,
   `<login>` and `<login>[bot]`, each a `Bot`, from a recorded GraphQL fixture);
-  `test_name_match_wrong_type_is_outside`; `test_capture_is_byte_stable`;
+  `test_name_match_wrong_type_is_outside`;
+  `test_outside_item_with_empty_text_not_listed` (an emptied review and PR body);
+  `test_capture_is_byte_stable`;
   `test_problem_blocks_write`.
 - [ ] **Step 2:** implement.
 - [ ] **Step 3:** `vrg-validate` passes; commit.
@@ -849,8 +938,10 @@ recorded GitHub fixtures.
      is zero. Rollback: remove the label or the link.
   3. Owner, for each `cross-org-open` (#1443 among them) and every other problem: the
      work finished or dropped, or the link removed. Check: rerun step 1.
-  4. Owner, for each outside item: delete it on GitHub (re-posting anything worth
-     keeping as the owner first). Only where the owner decides to keep an item as it is,
+  4. Owner, for each outside item: remove it on GitHub as its kind allows (Global
+     Constraints): an issue, a comment or a review comment deleted; a review or a PR
+     body edited to empty text (re-posting anything worth keeping as the owner first).
+     Only where the owner decides to keep an item as it is,
      its issue or PR and author go into `build/cutover/vergil-project/decisions.toml`
      as a kept pair (Global Constraints) in the `.github` main clone. Check: rerun step
      1; every outside item left is covered by a kept pair.
@@ -867,7 +958,8 @@ recorded GitHub fixtures.
 **Interfaces:**
 
 - Consumes: `read_graph`, `LinkGraph`, `Edge` (task 8); `ForgejoClient`,
-  `add_dependency`, `dependencies`, `get_issue`, `list_comments`, `close` (task 4).
+  `add_dependency`, `dependencies`, `get_issue`, `list_comments`, `list_authored`,
+  `close` (task 4).
 - Produces:
   - `read_decisions(path) -> frozenset[tuple[str, str]]`: the kept pairs (ref, author
     lower-cased) of Global Constraints; an absent `--decisions` means none.
@@ -882,7 +974,10 @@ recorded GitHub fixtures.
   - `verify(c, g, forge_org, kept) -> list[Difference]`: each mapped edge present, no
     extra dependency, each edge's kind matching the dependent's labels, each
     continuation closed, and every item whose `original_author` is not a fleet account
-    unless its ref and author are a kept pair. Forgejo's `original_author` holds only a
+    unless its ref and author are a kept pair. It checks every kind that holds authored
+    text: issue and PR bodies and comments (`get_issue`, `list_comments`), and reviews,
+    review comments and releases (`list_authored`); an item whose text is empty or
+    whitespace only is not counted. Forgejo's `original_author` holds only a
     name, so Verify also takes the type judgment from the graph: an item whose ref and
     original author match an outside item in `g.outside_items` is a difference unless
     they are a kept pair, even when the name matches a fleet account. Items are matched
@@ -905,6 +1000,9 @@ recorded GitHub fixtures.
   `test_verify_kept_pair_covers_every_item_by_that_author_on_that_ref` (two comments,
   new forge ids); `test_verify_outside_user_with_fleet_app_name_is_difference` (a
   `User` whose login is a fleet App's bare name, listed as outside by Capture);
+  `test_verify_outside_item_per_kind_is_difference` (a review, a review comment and a
+  release note, each by an outside author with no kept pair);
+  `test_verify_empty_outside_item_not_counted`;
   `test_forge_org_remaps_refs`; `test_after_capture_lists_later_outside_item_apart`
   (with the flag: listed, exit 0; without it: a difference, exit 1).
 - [ ] **Step 2:** implement; `vrg-validate` passes; commit.
@@ -920,18 +1018,30 @@ recorded GitHub fixtures.
 - Consumes: `lib/security_records.py`'s advisory listing and reading; `ForgejoClient`,
   `comment`, `list_comments`, `add_labels` (task 4).
 - Produces: `fold(c, org: str, forge_org: str, *, close: bool) -> FoldSummary(written:
-  int, present: int, refused: list[str], closed: int)`. For each advisory of the org,
-  each tracked issue gets one comment whose first line is `<!-- advisory: <GHSA-id>
-  -->` followed by the advisory's summary and description, and the `security` label. A
-  comment with that first line already there means present. An advisory that tracks
-  nothing, or an issue outside `org`, is refused and named. With `close`, each advisory
-  whose every tracked issue was written or present is closed on GitHub directly (the
-  advisory's state, not `vrg-security-record close`, whose open-issue rule does not
-  apply on the day). `vrg-cutover fold-advisories --org … --forge-org … [--close]`
-  exits 1 if any was refused.
+  int, present: int, refused: list[str], listed_apart: list[str], skipped_moved:
+  list[str], closed: int)`. For each advisory of the org, in every state (§7.3), each
+  tracked issue gets one comment whose first line is `<!-- advisory: <GHSA-id> -->`
+  followed by the advisory's summary and description, and the `security` label. A
+  comment with that first line already there means present. By state:
+  - **A moved original** (a `Moved to:` line; `security_records` holds it closed and
+    terminal) is skipped and listed in `skipped_moved`: its copy is folded in its own
+    org.
+  - **An open (draft) advisory** that tracks nothing, or tracks an issue outside `org`,
+    is refused and named in `refused`; nothing is written for it.
+  - **A closed advisory** that tracks nothing, or tracks an issue outside `org`, is
+    listed in `listed_apart` with what is missing; its in-org tracked issues are still
+    written.
+
+  With `close`, each open advisory whose every tracked issue was written or present is
+  closed on GitHub directly (the advisory's state, not `vrg-security-record close`,
+  whose open-issue rule does not apply on the day); one already closed is left alone.
+  `vrg-cutover fold-advisories --org … --forge-org … [--close]` prints each list and
+  exits 1 only if `refused` is non-empty.
 
 - [ ] **Step 1: tests:** `test_fold_writes_comment_and_label`;
   `test_fold_twice_writes_nothing`; `test_untracked_advisory_refused_others_written`;
+  `test_closed_advisory_folded`; `test_closed_untracked_advisory_listed_apart_exit_0`;
+  `test_moved_original_skipped_exit_0`; `test_close_leaves_closed_advisory_alone`;
   `test_details_file_deleted_after_write` (and on an exception);
   `test_close_only_after_all_written`.
 - [ ] **Step 2:** implement; `vrg-validate` passes; commit.
@@ -974,7 +1084,10 @@ jobs:
   cutover step but the GitHub ones, and the gate. `Mode: live-change`.
 - **Preconditions:** D1, R2 and C0 closed; 11a–11p merged. The human attests a
   fine-grained token made for the trial (vergil-project only, read-only, expiring within
-  7 days) at a path outside every repo, mode `0600`.
+  7 days) at a path outside every repo, mode `0600`. The human attests their own forge
+  credential on the Mac (Global Constraints): the keychain credential helper answers
+  for the forge origin, and `~/.config/vergil/forge-human-token` holds their token,
+  mode `0600`.
 - **Procedure:**
   1. Owner: `bin/services schedule remove`, then `bin/services backup`. Check: `schedule
      status` shows none; the backup verifies.
@@ -983,9 +1096,12 @@ jobs:
      uses, so every ref the graph names exists on the forge once the migration ends.
      Check: exit 0, no problem.
   3. Owner: `bin/services migration-account create` and `egress open`. Check: `status`
-     of each.
+     of each; `egress status` shows one rule, first in `services_fw forward`, matching
+     the Forgejo container's address alone; from the Postgres container, a connection
+     to `1.1.1.1:443` still fails while egress is open.
   4. Owner: `bin/services migrate --org vergil-project-trial --from vergil-project
-     --token-file <file>`. Check: every repo created; the total time is recorded here.
+     --token-file <file>`, with one `--repo` for each repo of the fixed list (Global
+     Constraints). Check: all 16 repos created; the total time is recorded here.
   5. Owner: `egress close`; `migrate-token-check --token-file <file>`. Check: closed;
      exit 0, on the real data: no migration row is left in the `task` table, and the
      token's text is nowhere in the database. The egress log's destinations are posted
@@ -1042,8 +1158,10 @@ jobs:
   2. Capture to `build/cutover/vergil-project/link-graph.json`. Check: exit 0, no
      problem. A new problem or outside item found here is decided now, or the day is
      aborted.
-  3. `schedule remove`, `backup`, `migration-account create`, `egress open`, `migrate
-     --org vergil-project --from vergil-project`, `egress close`, `migrate-token-check`.
+  3. `schedule remove`, `backup`, `migration-account create`, `egress open` (its
+     status checked as T1 step 3), `migrate --org vergil-project --from vergil-project`
+     with one `--repo` for each repo of the fixed list, `egress close`,
+     `migrate-token-check`.
   4. `protect-repo --org vergil-project` on every repo. Check: each read-back.
   5. Replay and verify. A difference stops the day (§7.5 step 5's re-migration of one
      repo, then Replay and Verify across the org). The re-migration runs in this order:
@@ -1061,9 +1179,14 @@ jobs:
      the org lists no fleet App installation.
   8. Day one: every clone under `~/dev/projects/vergil-project/` on the Mac gets
      `origin` set to the forge and its GitHub URL kept as `github` (§7.7, the
-     recovery source for vergil-services included); the link graph, the accounts file
-     and `decisions.toml` are committed to `cutover/vergil-project/` in `.github` on the
-     forge through a PR the human merges.
+     recovery source for vergil-services included). Then, from the `.github` main clone
+     (its `origin` now the forge): `vrg-git fetch origin`; a worktree
+     `.worktrees/issue-<C1>-cutover-records` on a new branch
+     `feature/<C1>-cutover-records` from `origin/develop`; `link-graph.json` and
+     `decisions.toml` copied into it from `build/cutover/vergil-project/` to
+     `cutover/vergil-project/` (the accounts file is already there, task 8b); committed
+     with `vrg-commit`, pushed with `vrg-git`, and opened with `vrg-forge-pr create
+     --base develop`; the human merges it, and the worktree is removed once it lands.
 - **Backout (abort, until step 6):** Actions back on, interaction limit lifted, every
   repo of the `vergil-project` org deleted on the forge and the org set up again empty
   (`bin/services setup-accounts --org vergil-project`, its read-back passing), as T1
@@ -1104,10 +1227,12 @@ repo's required check is a real `vrg-validate` run.
 
 ### Task F4: Fix forward: the merge identity and auto-merge (vergil-services)
 
-§7.6 step 4. A separate account, the only one in the merge whitelist besides the
-`release` team, that merges a PR only when each required status was created by
-Forgejo's Actions user; PR submission then turns auto-merge on through it. This task
-creates the account and its whitelist place in vergil-services, and files the merging
+§7.6 step 4. A separate account, the only one allowed to merge (§7.6), that merges a
+PR only when each required status was created by Forgejo's Actions user; PR submission
+then turns auto-merge on through it. This task creates the account in vergil-services
+and changes `protect-repo`'s expected merge whitelist, and its read-back and the
+read-back's test, to name it, deciding there whether the `release` team stays on the
+whitelist; the Global Constraints rule holds until then. It also files the merging
 tool's task in vergil-tooling. If Forgejo adds a server-side source pin
 (forgejo/forgejo#14277, #14924), the check moves into protection instead. Deferrable by
 the human at the end of the epic (Delivery notes).
