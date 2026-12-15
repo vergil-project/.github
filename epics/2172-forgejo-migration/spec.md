@@ -32,9 +32,8 @@ order between tasks) have to survive the move intact.
 
 The planning issue's comments hold the full research and the inventory; this
 section keeps only what the design depends on. The Forgejo facts come from
-Forgejo v17.0.2 and Forgejo Runner v13.3.0 docs and source. The cutover runs on
-Forgejo v18 (§7.4), so each fact is checked again against v18 before the trial
-migration.
+Forgejo v17.0.2 and Forgejo Runner v13.3.0 docs and source. The whole move
+runs on Forgejo v17, the version the forge runs today.
 
 ### 3.1 The migration
 
@@ -52,7 +51,7 @@ migration.
 
 ### 3.2 Issues on Forgejo
 
-- There are **no sub-issues** in v17.
+- Forgejo has **no sub-issues**.
 - **Issue dependencies** exist ("depends on" / "blocks"), across repos and
   orgs, with no count limit, and they are enforced: **an issue with open
   blockers cannot be closed** (the API returns 412).
@@ -72,16 +71,25 @@ migration.
 
 This epic inherits these and changes none of them:
 
-- **The gate before real data** (#1996 §5.7): no repo makes the forge its
-  canonical home until the owner has decided the services host's hosting
-  model and a full disaster-recovery drill has passed.
 - **The backup** (#1996 §5.6): a cold snapshot of the whole data disk, with
   backup, verify, restore and restore-test already built in vergil-services.
-- **The v17 → v18 upgrade** (#1996 §5.6), a task of its own, snapshot first.
 - **The network:** the forge has no route out, and Forgejo's front door is the
   only way in.
 - **Branch and tag protection,** applied to each repo by a vergil-services
   script, with a check that a job cannot push to `main` or create a tag.
+
+Two things #1996 set are not inherited, by the owner's decision:
+
+- **The gate before real data** (#1996 §5.7, a hosting-model decision and a
+  passed disaster-recovery drill before any repo makes the forge its home).
+  The move goes ahead without either. Its safety net is the snapshot backup,
+  run by hand around the cutover (§7.4), and the abort path (§7.5). GitHub,
+  the forge the fleet leaves, never had a recovery drill either.
+- **The v17 → v18 upgrade.** It is separate work, the planning item "Upgrade
+  the local forge to Forgejo v18 between 2027-01-14 and 2027-01-28"
+  (vergil-project/.github#2186). v18 ships on 2027-01-14 and v17's support
+  ends on 2027-01-28; this move is planned to take days, and is done long
+  before then.
 
 ### 3.5 The size of the tracking data
 
@@ -131,7 +139,16 @@ Forgejo client cannot sit behind it.
   package index off GitHub Pages and images off GHCR are a separate epic.
 - **Removing the GitHub code path.** It stays until the last org has moved,
   then goes in its own epic.
-- **An agent release identity.** Releases stay with the human.
+- **Agents running releases.** An agent release identity, and agents
+  updating `main` under controlled tooling, come after the move. Releases stay
+  with the human.
+- **The rest of the roadmap beyond the move:** the services host growing
+  beyond Forgejo and Postgres, and an observability layer for the tooling.
+  Later epics.
+- **The v18 upgrade** (§3.4).
+- **Building the host-session way of working into the plugin.** This epic
+  follows those rules by prompt (§7.9); putting them into the plugin is
+  separate work.
 - **Polish on the cutover tools.** They are dependable at their one job, with
   no user documentation, and are removed with the GitHub path.
 
@@ -157,14 +174,14 @@ flowchart LR
   end
   subgraph MAC["Owner's Mac"]
     subgraph SVC["vergil-services VM"]
-      fj["Forgejo 18<br/>vergil-project org"]
+      fj["Forgejo 17<br/>vergil-project org"]
       runner["forgejo-runner<br/>Node label image"]
     end
     subgraph VMS["vergil-vm identity VMs"]
       agent["agent and user sessions"]
       release["human release path"]
     end
-    backup["snapshot backup<br/>(DR drill before cutover)"]
+    backup["snapshot backup<br/>(run by hand around the cutover)"]
   end
   subgraph TOOL["vergil-tooling and plugin"]
     core["core: validate, containers,<br/>toolchains, VMs, worktrees"]
@@ -295,9 +312,6 @@ Normal work continues on GitHub while prep runs. Prep may build
 Forgejo-native capability into the tooling ahead of the migration wherever it
 makes day one work.
 
-- **Forgejo v18:** the forge is upgraded to v18 before the trial migration,
-  and the §3 facts are checked against it. If v18 slips, the cutover waits; it
-  does not run on v17.
 - **Forge settings:** the `vergil-project` org and its repos public inside
   the sealed instance (`REQUIRE_SIGNIN_VIEW` stays on), which reverses
   epic #1996 §5.1's `FORCE_PRIVATE` and private org. Only the fleet's accounts
@@ -366,20 +380,12 @@ makes day one work.
 - **Outside content decided:** the human decides each item Capture lists as
   written by an outside author, most often by deleting it on GitHub before
   the freeze.
-- **The hosting-model decision,** recorded as #1996 §5.7 asks, including the
-  move of the forge between Macs once it holds real data.
-- **The disaster-recovery drill:** data deliberately damaged, then recovered
-  end to end through #1996's snapshot and restore path, as #1996 §5.7
-  defines it, with `restore` run from the Mac's clone of vergil-services and
-  the forge stopped (§7.7).
 - **The trial migration.** Migrate the repos into a throwaway org on the same
   Forgejo with the migration account, apply branch and tag protection, run
   replay, verify and fold advisories on the copy, and use the issue client, `vrg-git` and the
   PR create against it.
 
-**The readiness gate** passes when the forge runs v18, the hosting-model
-decision is recorded, the disaster-recovery drill has passed, and the trial
-migration shows: verify reports no difference; the fleet's accounts are
+**The readiness gate** passes when the trial migration shows: verify reports no difference; the fleet's accounts are
 attributed cleanly, or every unmapped item carries its original author;
 protection is in place and its check passes on every repo, and the placeholder
 check reports on a PR in each; and the client can
@@ -485,7 +491,16 @@ The other orgs stay on GitHub with today's tooling, frozen, until their own
 moves. New work happens only on Forgejo. The GitHub code path stays in the
 tooling until the last org has moved.
 
-### 7.9 Done
+### 7.9 How the work is run
+
+The human drives two long-running sessions, the coordinator and the host
+session, and each runs its own sub-agents. The work is mostly one thread at a
+time, and each session is compacted or restarted now and then. The prompts
+for both point to the host-session way of working, whose rules and learnings
+are recorded in the planning issue's comments; this epic follows them by
+prompt and builds nothing for them (§5).
+
+### 7.10 Done
 
 The epic is done when every `vergil-project` repo runs the full loop on
 Forgejo, and the cutover tools are ready to run for the next org.
