@@ -2367,3 +2367,137 @@ registration and added a check to V3.
   nameserver and no delay, and closed as not needed.
 - **V3's new check.** The job-lookup allowance check with a real workflow job is added to V3
   by the owner's decision (vergil-project/vergil-services#10, comment 7625931734).
+
+### 2026-12-14: V3's outcome and its fixes
+
+**Authority:** V3 (vergil-project/vergil-services#10), closed SUCCESS (outcome comment
+7716366384), and the owner's rulings of 2026-12-14 cited per item below. V3 recorded no
+security findings (0, in comments 7714458650 and 7716366384).
+
+**Why.** V3 ran the backup, restore, restart and job checks live on the Mac. Its first
+outcome (comment 7714458650) was FAILURE, because the restore test never passed. Its
+findings added six tasks, and fixing the blocker needed a seventh.
+
+**What changed.** The plan now records the following.
+
+- **Six tasks filed by V3's run** (vergil-project/vergil-services):
+  - #67: the forge has no egress;
+  - #68: the after-restart checks;
+  - #69: the backup's duration;
+  - #70: the restore test hangs, which blocks V3;
+  - #71: the weekly restore test is skipped while the backup holds the lock;
+  - #72: drop the job DNS accept to the gateway.
+- **The owner's rulings of 2026-12-14** (vergil-project/vergil-services#10, comment
+  7714458650, and the bodies of #67 to #72):
+  - V3 stays open, blocked by #70 (a `Blocked-by:` line on its body), and a re-run of step 7
+    alone closes it, with no rebuild;
+  - none of the other findings holds V3;
+  - the services host keeps only the configuration it needs, with no silent fallbacks, so
+    #72 drops the gateway accept.
+- **A second blocker.** #70 (PR #73) let the restore test's throwaway VM boot. Its next
+  re-run then failed at the Forgejo check with an HTTP 403, because the forge requires
+  sign-in (`REQUIRE_SIGNIN_VIEW`). It was filed as #75 (PR #76), which checks
+  `/api/healthz` instead. V3's body gained `Blocked-by:` lines for #70 and #75.
+- **V3 closed.** The step 7 re-run passed (comment 7716364529), and V3 closed with SUCCESS
+  (comment 7716366384), replacing the FAILURE. #72 (PR #74) had merged by then; its live
+  check waits for the next rebuild.
+
+### 2026-12-15: V3's follow-up fixes and their live checks
+
+**Authority:** the owner's rulings cited per item below, each on the issue that records it,
+and the live-check comments posted on each issue after the rebuild of 2026-12-15 (for
+example 7733711082 on vergil-project/vergil-services#67).
+
+**Why.** V3's findings were fixed as tasks under this epic. Each fix was merged on
+2026-12-14 or 2026-12-15 and then proved live on the services VM.
+
+**What changed.** The plan now records the following.
+
+- **#67, no forge egress** (the owner ruled option A on 2026-12-14, recorded in PR #79).
+  It decides the question the plan left open at lines 144 to 146: a service that needs
+  outbound access is a new decision, not a loosened rule.
+  - The forge runs offline (`OFFLINE_MODE = true`).
+  - The old forward rule had dropped only the replies, so the egress was half open. #67
+    makes the drop an explicit rule, and the after-restart check expects the forge's egress
+    to be blocked.
+  - Any later outbound need is its own deliberate task.
+- **#69, the backup's duration.** V3's step 3 measured 35 m 43 s in all, with the forge
+  down for about 19 minutes, where the plan and Task 6's runs expected about 280 s.
+  - The backup now hashes and copies only the disk's allocated data, and the hash and
+    verify run after the restart (PR #78).
+  - The PR did not measure the new downtime; the live check below did. The plan's 280 s
+    figure is superseded by the backup's per-phase log.
+  - By the owner's ruling (N0.5, file, on #69), two older silent-failure behaviours of the
+    backup went to a follow-up issue in vergil-services: a failed restart still logs `ok`,
+    and a failed phase-log append does not stop the run. That follow-up is #77. The
+    owner's ruling N0.4 (decline) kept the plan entry for the coordinator, so no issue was
+    filed for it.
+- **#77, silent failures in the backup** (PR #83). By the owner's rulings on #77:
+  - a failed prune no longer logs `ok` (N0.3), and a lost restart-failure record is now
+    written (N0.5);
+  - the restore test's record-append check goes to a follow-up issue (N0.6), which is #82
+    (PR #84, merged 2026-12-15);
+  - the persistent restart warning, the repeated append error and the missing restart note
+    on a snapshot that failed verify are accepted (N0.4, N0.7, N0.9).
+- **#68, the after-restart checks** (PR #81). It found no first-boot window: the firewall
+  is the first provision step, and the stack and runner start only from `up`. The load-order
+  check now tests that no container started before the firewall's table loaded, the `%lo`
+  listener suffix is stripped, and the script exits 1 on any `FAIL:` line.
+- **#71, the weekly restore test** (PR #80). The scheduled test waits up to six hours for
+  the lock, and `status` warns when no restore test has passed in eight days.
+- **The merges:** #79 (#67), #81 (#68), #78 (#69), #80 (#71), #74 (#72) and #83 (#77).
+- **The live checks of 2026-12-15.** A rebuild with live checks proved #67, #68, #69, #71,
+  #72 and #77 on the services VM (every check passed), and the results are posted on each
+  issue.
+  - The backup took 18 s with 16 s of downtime, against 35 m 43 s before.
+  - A real workflow job (`home/playground`, run 36) resolved and fetched `example.com` and
+    `forge.home.arpa` by name, with the job DNS accept to the gateway gone.
+
+### 2026-12-15: scope changes at the epic's close
+
+**Authority:** the owner's scope changes of 2026-12-15, each cited below with the issue that
+records it. The owner decided to close this epic now, finish the planning of
+vergil-project/.github#2171 (the move of the fleet onto the forge) and start the move at
+once.
+
+**Why.** The move onto the forge is the top-priority architecture change. Work that it
+would redo or supersede left this epic, so the epic could close without it.
+
+**What changed.** The plan now records the following.
+
+- **R1 dropped** (vergil-project/.github#2033, comment 7734006573). Planning issue #2171
+  supersedes the architecture roadmap, and R1 is closed as not planned.
+  - R1's inputs are carried to #2171 (comment 7734116256).
+  - vergil-project/.github#1967 is not closed by this epic: it stays open for #2171.
+  - X1 and the documentation review no longer wait on R1.
+- **Tasks 9 and U1 moved out** (vergil-project/vergil-services#11 and #12, by the scope
+  change on #11). They moved to planning issue vergil-project/.github#2186, so that the
+  move onto the forge (#2171) comes first. #11 and #12 are closed as not planned.
+  - The epic closes without a v17 to v18 upgrade rehearsal. Spec section 5.6's slip rule is
+    not invoked.
+  - Per #2186, the forge stays on Forgejo's quarterly track, upgrading in the window from
+    2027-01-14 to 2027-01-28.
+- **X1 moved into #2171's planning** (vergil-project/vergil-tooling#5706, closed as not
+  planned). The owner decided that the guide belongs with the move. Its learnings are
+  carried by comment 7734511843 on #2171.
+
+### 2026-12-15: the documentation review and the diagram
+
+**Authority:** the owner's approval of the diagram on vergil-project/vergil-services#55
+(PR #86), the owner's scope change on vergil-project/vergil-tooling#5706, and the
+documentation review (vergil-project/vergil-tooling#5696).
+
+**Why.** The last two tasks of the epic ran after V3, without R1 or X1.
+
+**What changed.** The plan now records the following.
+
+- **The diagram** (vergil-project/vergil-services#55, merged as PR #86). The owner
+  approved the services-host diagram and published it as drafted, without a lifecycle
+  diagram. The merge review's finding that the lifecycle was not drawn was dismissed by the
+  owner's ruling R1 on #55, since the issue allows the lifecycle as a second diagram.
+- **The documentation review** (#5696, PR #5864) covers only this epic's own docs, by the
+  scope change on #5706. It fixed vergil-tooling's docs and filed three documentation
+  tasks, each merged by its own PR:
+  - vergil-project/vergil-vm#503 (PR #504);
+  - vergil-project/vergil-services#85 (PR #87);
+  - vergil-project/docs#256 (PR #257).
