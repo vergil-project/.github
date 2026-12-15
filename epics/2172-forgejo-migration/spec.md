@@ -161,7 +161,7 @@ Forgejo client cannot sit behind it.
 - **Porting GitHub workarounds.** Rebuilding continuation epics, proxy epics,
   the trust layer or the retry machinery on Forgejo because they existed on
   GitHub.
-- **Accepting what happens to work.** Each piece is made Forgejo-native
+- **Leaving things on a compatibility shim.** Each piece is made Forgejo-native
   rather than left running on a compatibility shim.
 
 ## 7. Design
@@ -186,7 +186,7 @@ flowchart LR
   subgraph TOOL["vergil-tooling and plugin"]
     core["core: validate, containers,<br/>toolchains, VMs, worktrees"]
     forge["forge layer: issues, PRs,<br/>CI, release"]
-    cut["cutover tools: capture,<br/>replay, verify"]
+    cut["cutover tools: capture, replay,<br/>verify, fold advisories"]
   end
   ghrepos -- "built-in migration<br/>keeps numbers" --> fj
   cut -- "link graph file" --> fj
