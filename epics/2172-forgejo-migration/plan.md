@@ -392,8 +392,10 @@ flowchart TD
   filed as planning items (the tracking model, docs publishing
   vergil-project/.github#2185, the v18 upgrade vergil-project/.github#2186).
 
-**Security advisories.** Nineteen advisories track the planning issue. `file-tasks`
-retargets each from the planning issue to the tasks that implement its requirement. All
+**Security advisories.** Thirty-six advisories track the planning issue. `file-tasks`
+retargets each from the planning issue to the tasks that implement its requirement, or,
+for one whose change is to the spec's wording alone, to the documentation task
+vergil-project/.github#2173 (`docs` below). All
 are vergil-project `.github` advisories and every task is in that org.
 
 | Advisory | Tasks |
@@ -417,6 +419,23 @@ are vergil-project `.github` advisories and every task is in that org.
 | GHSA-f79r-j9c7-wrrh | 3 |
 | GHSA-233c-jw26-6q7v | 8, 8b, 9 |
 | GHSA-7794-rff6-mx95 | 1c |
+| GHSA-3264-c7g9-389v | 2, T1, C1 |
+| GHSA-4rpm-vf3f-mmgg | 4, 9, C0 |
+| GHSA-4w7j-m9f3-jprx | F4 |
+| GHSA-5r88-4hqp-wf29 | 2, C1 |
+| GHSA-78jq-7v8w-vprf | C1 |
+| GHSA-8prf-m667-58qm | 2, T1, C1 |
+| GHSA-cwwp-mc57-m8pj | 2, T1 |
+| GHSA-h594-rw3f-37cx | 5 |
+| GHSA-j64r-cjhm-xf3p | 10, C1 |
+| GHSA-jx84-r5jm-9p3c | F1 |
+| GHSA-mc76-j27p-r9m8 | docs |
+| GHSA-p67q-pjrr-wvvw | 4, 5 |
+| GHSA-pc6v-3rx2-3gpx | 4, 5, 7 |
+| GHSA-pcqv-26hv-7cmq | 8, 9, C0 |
+| GHSA-q37f-36fm-7g7p | C1 |
+| GHSA-v8vw-m9rq-qr5m | 4, 5, 7, T1 |
+| GHSA-xc63-q4qc-9f49 | 8, 9, C0 |
 
 At the cutover, `fold-advisories` (C1 step 6) writes each advisory onto the Forgejo
 copies of the tasks it then tracks and closes it on GitHub.
@@ -1196,7 +1215,7 @@ jobs:
   forge origin file is injected.
 - **Procedure:**
   1. Owner: `bin/services schedule remove`, then `bin/services backup`. Check: `schedule
-     status` shows none; the backup verifies.
+     status` shows none; the backup verifies. Rollback: `bin/services schedule install`.
   2. Agent: `vrg-cutover capture --org vergil-project --accounts … --out
      build/cutover/trial/link-graph.json`, before anything migrates, in the order C1
      uses, so every ref the graph names exists on the forge once the migration ends.
@@ -1206,17 +1225,19 @@ jobs:
      matching the Forgejo container's address alone; from the Forgejo container,
      `api.github.com:443` is reached while egress is open; from the Postgres container,
      a connection to `1.1.1.1:443` still fails while egress is open. After step 5's
-     `egress close`, the same attempt from the Forgejo container fails.
+     `egress close`, the same attempt from the Forgejo container fails. Rollback:
+     `egress close`, then `migration-account lock`.
   4. Owner: `bin/services migrate --org vergil-project-trial --from vergil-project
      --token-file <file>`, with one `--repo` for each repo of the fixed list (Global
      Constraints). Check: all 16 repos created; the total time is recorded here.
+     Rollback: step 3's rollback, then step 11's reset of the trial org.
   5. Owner: `egress close`; `migrate-token-check --token-file <file>`. Check: closed;
      exit 0, on the real data: no migration row is left in the `task` table, and the
      token's text is nowhere in the database. The egress log's destinations are posted
-     here.
+     here. Rollback: `egress close`, then `migration-account lock`; revoke the token.
   6. Owner: `bin/services protect-repo --org vergil-project-trial <repo>
      --require-check '<PLACEHOLDER_CONTEXT>'` for each repo. Check: each read-back
-     passes.
+     passes. Rollback: step 11's reset of the trial org.
   7. Agent: `replay` and `verify` on step 2's graph, with `--forge-org
      vergil-project-trial --decisions build/cutover/vergil-project/decisions.toml
      --after-capture`. GitHub is not frozen during the trial, so work goes on between
@@ -1246,7 +1267,8 @@ jobs:
       `migration-account lock`, then `migration-account create` and `lock` again, the
       sequence C1 step 3 starts from; revoke the token; `bin/services backup`;
       `bin/services schedule install`. Check: `status` reads `locked`, then `active`
-      with a token file, then `locked` with none.
+      with a token file, then `locked` with none. Rollback: none; the step is itself
+      the trial's reset, and the owner rules on a failed check.
 - **Acceptance (the gate):** verify reports no difference; the fleet's accounts are
   attributed to their forge accounts, or every unmapped item carries its original
   author; protection's check passes on every repo and the placeholder reports on a PR in
@@ -1266,45 +1288,56 @@ jobs:
 - **Time limit:** T1's migration time, doubled. It is a decision point, not an abort:
   when it is crossed before step 6, the owner chooses to continue or to back out, and
   records the choice in a comment here.
-- **Procedure:** §7.5 steps 1–7 in order, each step an owner step except Capture,
-  Replay, Verify and Fold, which the agent runs with the commands T1 used and
-  `--forge-org vergil-project`:
-  1. Freeze: Actions off on every repo, nothing queued or running, no automation PR
-     open; the org interaction limit set to collaborators only. No open branches: in
-     each repo of the fixed list, the only branches on GitHub are `develop`, `main`
-     and release refs, and no main clone under `~/dev/projects/vergil-project/` has a
-     `.worktrees/` entry; each leftover is listed, and wrapped up or deleted before
-     Capture. Rollback: abort.
-  2. Capture to `build/cutover/vergil-project/link-graph.json`. Check: exit 0, no
-     problem. A new problem or outside item found here is decided now, or the day is
-     aborted. After any such decision, Capture runs again to the same path; check:
-     exit 0, no problem, and no undecided outside item.
-  3. `schedule remove`, `backup`, `migration-account create`, `egress open` (its
-     status checked as T1 step 3), `migrate --org vergil-project --from vergil-project`
-     with one `--repo` for each repo of the fixed list, `egress close`,
-     `migrate-token-check`.
-  4. `protect-repo --org vergil-project` on every repo. Check: each read-back.
-  5. Replay and verify. A difference stops the day (§7.5 step 5's re-migration of one
-     repo, then Replay and Verify across the org). The re-migration runs in this order:
-     delete the repo on the forge; `migration-account status` reads `active`; `egress
-     open`; `migrate --org vergil-project --from vergil-project --repo <name>`; `egress
-     close`; `migrate-token-check`; `protect-repo` on that repo, its read-back passing;
-     then Replay and Verify across the org. Once clean: `migration-account lock`, the
-     token revoked, `backup`, `restore-test` on that backup's snapshot, `schedule
-     install`. Check: the restore test passes; a failure stops the day, with the forge
-     left as it is, until the human rules.
-  6. `fold-advisories --org vergil-project --forge-org vergil-project --close`. Check:
-     exit 0. If an advisory is refused, its tracking is fixed on GitHub and the same
-     command is run again (Fold is idempotent). From here, abort is gone.
-  7. GitHub: issues off on every repo; the fleet's GitHub Apps uninstalled from the org;
-     the rulesets replaced by one letting only the human push, force-push and tag
-     deletion blocked. Check: the new ruleset reads back with enforcement on, a bypass
-     list holding only the human, and the force-push and tag-deletion rules present;
-     the org lists no fleet App installation.
-  8. Day one: every clone under `~/dev/projects/vergil-project/` on the Mac gets
-     `origin` set to the forge and its GitHub URL kept as `github` (§7.7, the
-     recovery source for vergil-services included). Then, from the `.github` main clone
-     (its `origin` now the forge): `vrg-git fetch origin`; a worktree
+- **Procedure:** §7.5 steps 1–7 in order, then day one. Capture, Replay, Verify and
+  Fold are agent steps, run with the commands T1 used and `--forge-org vergil-project`;
+  every other step is the owner's. Until step 6, the rollback of every owner step is
+  this task's Backout (abort); from step 6 on, abort is gone and a failed check waits
+  for the owner's ruling.
+  1. Owner: the freeze. Actions off on every repo, nothing queued or running, no
+     automation PR open; the org interaction limit set to collaborators only. No open
+     branches: in each repo of the fixed list, the only branches on GitHub are
+     `develop`, `main` and release refs, and no main clone under
+     `~/dev/projects/vergil-project/` has a `.worktrees/` entry; each leftover is
+     listed, and wrapped up or deleted before Capture. Check: Owner attests: "the
+     freeze holds: Actions off, nothing running, interaction limit set, no leftover
+     branch or worktree". Rollback: the Backout.
+  2. Agent: Capture to `build/cutover/vergil-project/link-graph.json`. Check: exit 0,
+     no problem. A new problem or outside item found here is decided now by the owner,
+     or the day is aborted. After any such decision, Capture runs again to the same
+     path; check: exit 0, no problem, and no undecided outside item.
+  3. Owner: `schedule remove`, `backup`, `migration-account create`, `egress open`,
+     `migrate --org vergil-project --from vergil-project` with one `--repo` for each
+     repo of the fixed list, `egress close`, `migrate-token-check`. Check: egress's
+     status as T1 step 3 checks it; all 16 repos created; egress closed;
+     `migrate-token-check` exits 0. Rollback: the Backout.
+  4. Owner: `protect-repo --org vergil-project` on every repo. Check: each read-back
+     passes. Rollback: the Backout.
+  5. Agent: Replay and Verify. Check: verify exits 0. A difference stops the day
+     (§7.5 step 5's re-migration of one repo, then Replay and Verify across the org).
+     The re-migration is owner steps in this order: delete the repo on the forge;
+     `migration-account status` reads `active`; `egress open`; `migrate --org
+     vergil-project --from vergil-project --repo <name>`; `egress close`;
+     `migrate-token-check`; `protect-repo` on that repo, its read-back passing; then
+     the agent runs Replay and Verify across the org. Rollback: the Backout.
+     Owner, once verify is clean: `migration-account lock`, the token revoked,
+     `backup`, `restore-test` on that backup's snapshot, `schedule install`. Check:
+     `migration-account status` reads `locked`; the restore test passes; a failure
+     stops the day, with the forge left as it is, until the owner rules. Rollback: the
+     Backout.
+  6. Agent: `fold-advisories --org vergil-project --forge-org vergil-project --close`.
+     Check: exit 0. If an advisory is refused, the owner fixes its tracking on GitHub
+     and the agent runs the same command again (Fold is idempotent). From here, abort
+     is gone.
+  7. Owner: GitHub: issues off on every repo; the fleet's GitHub Apps uninstalled from
+     the org; the rulesets replaced by one letting only the human push, force-push and
+     tag deletion blocked. Check: the new ruleset reads back with enforcement on, a
+     bypass list holding only the human, and the force-push and tag-deletion rules
+     present; the org lists no fleet App installation. Rollback: none past the point
+     of no return; the owner rules.
+  8. Owner: day one. Every clone under `~/dev/projects/vergil-project/` on the Mac
+     gets `origin` set to the forge and its GitHub URL kept as `github` (§7.7, the
+     recovery source for vergil-services included). Then, from the `.github` main
+     clone (its `origin` now the forge): `vrg-git fetch origin`; a worktree
      `.worktrees/issue-<C1>-cutover-records` on a new branch
      `feature/<C1>-cutover-records` from `origin/develop`; `link-graph.json` and
      `decisions.toml` copied into it from `build/cutover/vergil-project/` to
@@ -1313,9 +1346,10 @@ jobs:
      --base develop`; the human merges it, and the worktree is removed once it lands.
      Last, the vergil marketplace declaration is switched to the forge's `git` source
      (task 7) in the host's `settings.json` and in the settings the VMs get, then
-     `vrg-host plugins` and `vrg-vm update --all` run. Check: each refresh's verify
-     passes with the forge source, so a plugin fix that exists only on the forge
-     reaches the Mac and the VMs from day one.
+     `vrg-host plugins` and `vrg-vm update --all` run. Check: the records PR merged;
+     each refresh's verify passes with the forge source, so a plugin fix that exists
+     only on the forge reaches the Mac and the VMs from day one. Rollback: none past
+     the point of no return; the owner rules.
 - **Backout (abort, until step 6):** Actions back on, interaction limit lifted, every
   repo of the `vergil-project` org deleted on the forge and the org set up again empty
   (`bin/services setup-accounts --org vergil-project`, its read-back passing), as T1
