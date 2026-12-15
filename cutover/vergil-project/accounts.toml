@@ -1,0 +1,28 @@
+# The fleet's accounts for vergil-project, read by `vrg-cutover capture` and
+# `verify` through `--accounts` (epic 2172, spec section 7.3, "The fleet's
+# accounts"). Content written by any other account is outside content.
+#
+# The dormant audit App is outside on purpose: it is not listed.
+#
+# Each login is bare, with no `app/` prefix and no `[bot]` suffix. `type` is
+# the GitHub account type (`User` or `Bot`) and must match the author's type.
+
+[[account]]
+login = "wphillipmoore"
+type = "User"
+
+[[account]]
+login = "wphillipmoore-vergil-user"
+type = "Bot"
+
+[[account]]
+login = "vergil-project-automation"
+type = "Bot"
+
+[[account]]
+login = "dependabot"
+type = "Bot"
+
+[[account]]
+login = "github-actions"
+type = "Bot"
