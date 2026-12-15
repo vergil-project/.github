@@ -113,7 +113,9 @@ Forgejo client cannot sit behind it.
 
 1. One cutover, under a single freeze, moves every `vergil-project` repo to
    Forgejo, keeping issue
-   and PR numbers.
+   and PR numbers. The plan names those repos: 16 of them, which are every repo
+   in the org, by the owner's statement. The set is fixed and is not checked
+   against the org.
 2. Every sub-issue link and every ordering relationship, whether a
    `Blocked-by:` line or a native blocked-by link, that exists on GitHub on
    the cutover day exists on Forgejo after it, open and closed issues alike,
@@ -336,7 +338,7 @@ makes day one work.
   sealed instance), in place of #1996's private-org check.
 - **A migration account:** an admin account used only to run the migrations,
   so content that does not map to a fleet account is easy to find. It is
-  locked once the last repo has migrated.
+  locked once that org's verify is clean (§7.5).
 - **The migration's outbound access:** a broad outbound window from the
   forge, opened for the migration only and closed once the last repo has
   migrated, with no hand-tuned list of destinations. It is a runtime change,
@@ -346,7 +348,7 @@ makes day one work.
   `[migrations] ALLOWED_DOMAINS` limits what the migrator itself fetches.
 - **The migration's GitHub credential:** each org's migration uses a token of
   its own, made for it: fine-grained, limited to that org, read-only and
-  short-lived, revoked once that org's last repo has migrated. The trial
+  short-lived, revoked once that org's verify is clean (§7.5). The trial
   checks whether Forgejo keeps the token after a migration; if it does, it is
   cleared before the next snapshot, which is always a hand-run one (below).
   These steps are part of the repeatable procedure, run again for each org.

@@ -55,8 +55,9 @@ numbers below (§7.2, §7.4, …) are the spec's.
   `vergil-claude-plugin`, `vergil-containers`, `vergil-fixture-python-app`,
   `vergil-fixture-python-lib`, `vergil-fixture-rust-app`, `vergil-fixture-rust-lib`,
   `vergil-fixture-ts-app`, `vergil-fixture-ts-lib`, `vergil-python`, `vergil-services`,
-  `vergil-tooling` and `vergil-vm`. `migrate` takes it explicitly (task 2); nothing
-  lists the org's repos from the API.
+  `vergil-tooling` and `vergil-vm`. These 16 are every repo in the `vergil-project`
+  org, by the owner's statement; the set is fixed and is not checked against the org.
+  `migrate` takes it explicitly (task 2); nothing lists the org's repos from the API.
 - **On the host, the forge credential is the human's own,** as `gh`'s login is on
   GitHub today: git uses the human's keychain credential helper for the forge origin,
   and the forge client reads the human's token from
@@ -150,8 +151,8 @@ numbers below (§7.2, §7.4, …) are the spec's.
    Task 9 pins it.
 3. **A `Blocked-by:` line naming a pull request, or naming an issue in an org that has
    not moved.** Expected: Capture lists it as a non-standard shape (the PR case) or a
-   cross-org link (the other), and refuses to write the graph while either is on an open
-   issue. Task 8 pins both.
+   cross-org link (the other), and refuses to write the graph while the PR case is on
+   any issue or the cross-org link is on an open issue. Task 8 pins both.
 4. **An author whose login differs from a fleet account only by case, or by GitHub's
    `app/` prefix or `[bot]` suffix.** Expected: none of these alone makes content
    outside; a different name, or the right name with the wrong account type, always
@@ -173,18 +174,22 @@ numbers below (§7.2, §7.4, …) are the spec's.
 |---|---|---|---|
 | vergil-services | `services/forgejo/app.ini.tmpl` | `FORCE_PRIVATE = false`; `[migrations]` settings | 1a, 2 |
 | vergil-services | `services/forgejo/setup-accounts.sh`, `lib/config.sh`, `bin/services` | `--org` required, `FORGE_ORG` removed; orgs and repos public inside the instance; trial org | 1a |
-| vergil-services | `bin/services` (`protect-repo`), `lib/forge_api.sh` | `--org` required; merge whitelist; read-back | 1b |
+| vergil-services | `bin/services` (`protect-repo`) | `--org` required | 1a |
+| vergil-services | `bin/services` (`protect-repo`), `lib/forge_api.sh` | merge whitelist; read-back | 1b |
 | vergil-services | `services/forgejo/versions.env`, `lib/forgejo.sh`, `lib/runner.sh`, `services/forgejo/runner/config.yaml` | the job images pinned by digest, the Node label | 1c |
 | vergil-services | `lib/migrate.sh`, `bin/services` | `migration-account`, `egress`, `migrate`, `migrate-token-check` | 2 |
 | vergil-services | `docs/decisions/0002-actions-spike.md` | the spike's answers | 3 |
+| vergil-services | `docs/decisions/0003-migration-credential.md` | where Forgejo keeps the migration credential | 2 |
 | vergil-services | `docs/decisions/0004-migration-egress.md` | the migration's egress rule | 2 |
+| vergil-services | `scripts/bin/validate-custom` | per task 2 | 2 |
 | vergil-services | `README.md`, `docs/operating.md`, `tests/check-*.sh` | per task | 1a–2 |
 | vergil-tooling | `src/vergil_tooling/lib/forgejo/{__init__,client,issues,pulls}.py` | the Forgejo client | 4, 5 |
 | vergil-tooling | `src/vergil_tooling/lib/vm_guest.py` (`inject_forge_access`) | the forge origin file written into the guest | 4 |
+| vergil-tooling | `src/vergil_tooling/lib/forge_access.py` | `in_guest()` | 4 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_forge_issue.py`, `bin/vrg_forge_pr.py` | the two commands | 4, 5 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_git.py`, `lib/git.py` | forge remote auth, host and guest | 5 |
 | vergil-tooling | `src/vergil_tooling/bin/vrg_hook_guard.py` | forge chosen by `origin` | 6 |
-| vergil-tooling | `src/vergil_tooling/bin/vrg_tooling_install.py`, `lib/tooling_install.py`, `lib/vm_packages.py`, `lib/claude_marketplace.py`, `bin/vrg_vm.py`, `bin/vrg_host.py` | `--from-forge`, host and agent VMs; the plugin marketplace on the forge | 7 |
+| vergil-tooling | `src/vergil_tooling/bin/vrg_tooling_install.py`, `lib/tooling_install.py`, `lib/vm_packages.py`, `lib/claude_marketplace.py`, `lib/vm_guest.py`, `lib/lima.py`, `lib/vm_cloud.py`, `bin/vrg_vm.py`, `bin/vrg_host.py`, `docs/site/docs/getting-started.md` | `--from-forge`, host and agent VMs; VM templates from the forge; the plugin marketplace on the forge | 7 |
 | vergil-tooling | `src/vergil_tooling/lib/cutover/{graph,accounts,capture}.py`, `bin/vrg_cutover.py` | Capture | 8 |
 | vergil-tooling | `src/vergil_tooling/lib/cutover/{replay,verify}.py` | Replay, Verify | 9 |
 | vergil-tooling | `src/vergil_tooling/lib/cutover/advisories.py` | Fold advisories | 10 |
@@ -448,7 +453,9 @@ copies of the tasks it then tracks and closes it on GitHub.
 
 **Files:** `services/forgejo/app.ini.tmpl`, `services/forgejo/setup-accounts.sh`,
 `lib/config.sh`, `bin/services`, `README.md`, `docs/operating.md`,
-`tests/check-setup-accounts.sh`, `tests/check-config.sh`, `tests/check-forgejo-stack.sh`.
+`tests/check-setup-accounts.sh`, `tests/check-config.sh`, `tests/check-forgejo-stack.sh`,
+`tests/check-bootstrap.sh` (its `FORCE_PRIVATE` assertion), `tests/check-lock.sh` (the
+commands it runs take `--org`), `tests/check-protect-repo.sh`.
 
 **Interfaces:**
 
@@ -466,8 +473,11 @@ copies of the tasks it then tracks and closes it on GitHub.
 - `app.ini`: `[repository] DEFAULT_PRIVATE = public`, so a repo created later starts
   public.
 - `FORGE_ORG` is removed from `lib/config.sh`, its defaults and the keys `config.env`
-  may set, and from every place that reads it: `protect-repo` (task 1b) takes `--org`
-  in its place; `bin/services update-agents-units --org <org> [--org <org>]...`
+  may set, and from every place that reads it, in this task, so `develop` never has a
+  reader of a removed key: `bin/services protect-repo --org <org> <repo>
+  --require-check <context>...` (`--org` required; none exits 2 naming it) takes it in
+  its place, sending to `/repos/<org>/<repo>/…`, and task 1b adds the merge whitelist;
+  `bin/services update-agents-units --org <org> [--org <org>]...`
   (required, may repeat; none exits 2 naming `--org`) reads and updates each org's
   teams; setup's scope-refusal probe (the agent token cannot create a repository in an
   org) runs once for each `--org`. A `config.env` that still sets `FORGE_ORG` makes
@@ -486,7 +496,10 @@ copies of the tasks it then tracks and closes it on GitHub.
   set; a `config.env` holding `FORGE_ORG=home` makes `config_load` exit 1 naming the key
   and the removal. In `tests/check-forgejo-stack.sh`: the rendered `app.ini` has
   `FORCE_PRIVATE = false`, `DEFAULT_PRIVATE = public` and still `REQUIRE_SIGNIN_VIEW =
-  true`.
+  true`, and `tests/check-bootstrap.sh` asserts the same. In
+  `tests/check-protect-repo.sh`: `protect-repo --org vergil-project-trial` sends to
+  `/repos/vergil-project-trial/<repo>/…`, and with no `--org` exits 2 naming the flag.
+  `tests/check-lock.sh` passes `--org` to the commands it runs.
 - [ ] **Step 2:** implement; `--org` may repeat and is required.
 - [ ] **Step 3:** `README.md` and `docs/operating.md`: the org rule (every org and
   every repo public inside the sealed instance, sign-in still required for every view; `home` the scratch
@@ -503,17 +516,15 @@ copies of the tasks it then tracks and closes it on GitHub.
 
 **Interfaces:**
 
-- Produces: `bin/services protect-repo --org <org> <repo> --require-check <context>...`
-  (`--org` required; none exits 2 naming it).
-  On `develop` and `main`, besides today's settings: `enable_merge_whitelist: true` and
+- Consumes: `protect-repo --org <org>` from task 1a.
+- Produces: on `develop` and `main`, besides today's settings: `enable_merge_whitelist: true` and
   `merge_whitelist_teams: ["<release team>"]`, `merge_whitelist_usernames: []`. The
   read-back (`_protect_readback`) fails, naming the field, when the whitelist is off or
   names anything else.
 
 - [ ] **Step 1: tests:** the request body for each branch carries the three fields; a
   read-back with `enable_merge_whitelist: false`, or with an extra user or team, exits 1
-  naming `merge whitelist`; `--org vergil-project-trial` sends to
-  `/repos/vergil-project-trial/<repo>/…`; today's tag protection is unchanged.
+  naming `merge whitelist`; today's tag protection is unchanged.
 - [ ] **Step 2:** implement; README's protection section names the whitelist.
 - [ ] **Step 3:** `vrg-validate` passes; commit.
 
@@ -644,7 +655,7 @@ GitHub credential", "The services schedule suspended"), §7.5 steps 3 and 5.
 - [ ] **Step 3:** `docs/operating.md`: the per-org migration procedure (§7.4, repeated
   for each org): token made, schedule removed, backup, account, egress open, migrate,
   egress close, token check, protect, verify, then account locked, token revoked,
-  backup, schedule installed.
+  backup, restore test on that backup, schedule installed.
 - [ ] **Step 4:** `vrg-validate` passes; commit.
 
 ### Task D1: Deploy the forge settings and orgs to the live forge (deployment)
@@ -709,7 +720,8 @@ The record answers each question with what was run and what was seen, as `0001` 
 
 **Files:** `src/vergil_tooling/lib/forgejo/__init__.py`, `client.py`, `issues.py`;
 `src/vergil_tooling/bin/vrg_forge_issue.py`; `src/vergil_tooling/lib/vm_guest.py`;
-`pyproject.toml`; tests mirroring each.
+`src/vergil_tooling/lib/forge_access.py` (`in_guest()`); `pyproject.toml`; tests
+mirroring each.
 
 **Interfaces:**
 
@@ -1179,7 +1191,9 @@ jobs:
   7 days) at a path outside every repo, mode `0600`. The human attests their own forge
   credential on the Mac (Global Constraints): the keychain credential helper answers
   for the forge origin, and `~/.config/vergil/forge-human-token` holds their token,
-  mode `0600`.
+  mode `0600`. The human attests that R2's vergil-tooling release is installed on the
+  Mac and in each agent VM, and that each agent VM was restarted afterwards, so its
+  forge origin file is injected.
 - **Procedure:**
   1. Owner: `bin/services schedule remove`, then `bin/services backup`. Check: `schedule
      status` shows none; the backup verifies.
@@ -1263,7 +1277,8 @@ jobs:
      Capture. Rollback: abort.
   2. Capture to `build/cutover/vergil-project/link-graph.json`. Check: exit 0, no
      problem. A new problem or outside item found here is decided now, or the day is
-     aborted.
+     aborted. After any such decision, Capture runs again to the same path; check:
+     exit 0, no problem, and no undecided outside item.
   3. `schedule remove`, `backup`, `migration-account create`, `egress open` (its
      status checked as T1 step 3), `migrate --org vergil-project --from vergil-project`
      with one `--repo` for each repo of the fixed list, `egress close`,
@@ -1279,7 +1294,8 @@ jobs:
      install`. Check: the restore test passes; a failure stops the day, with the forge
      left as it is, until the human rules.
   6. `fold-advisories --org vergil-project --forge-org vergil-project --close`. Check:
-     exit 0. From here, abort is gone.
+     exit 0. If an advisory is refused, its tracking is fixed on GitHub and the same
+     command is run again (Fold is idempotent). From here, abort is gone.
   7. GitHub: issues off on every repo; the fleet's GitHub Apps uninstalled from the org;
      the rulesets replaced by one letting only the human push, force-push and tag
      deletion blocked. Check: the new ruleset reads back with enforcement on, a bypass
