@@ -74,7 +74,8 @@ This epic inherits these and changes none of them:
 - **The backup** (#1996 §5.6): a cold snapshot of the whole data disk, with
   backup, verify, restore and restore-test already built in vergil-services.
 - **The network:** the forge has no route out, and Forgejo's front door is the
-  only way in.
+  only way in. The runner's jobs keep their route out (`job_out`), for images
+  and actions; closing it is later work (§5).
 - **Branch and tag protection,** applied to each repo by a vergil-services
   script, with a check that a job cannot push to `main` or create a tag.
 
@@ -146,6 +147,9 @@ Forgejo client cannot sit behind it.
   beyond Forgejo and Postgres, and an observability layer for the tooling.
   Later epics.
 - **The v18 upgrade** (§3.4).
+- **Closing the jobs' route out** (§3.4): serving actions and images from the
+  forge so the runner's jobs need no route out is later work, tracked by
+  intake vergil-project/.github#2193.
 - **Building the host-session way of working into the plugin.** This epic
   follows those rules by prompt (§7.9); putting them into the plugin is
   separate work.
@@ -285,7 +289,12 @@ tools serve every later org.
   gives it, membership or ordering, and reports every difference. It also
   lists every such item the migration
   account holds whose original author is not one of the fleet's accounts;
-  each one is a difference unless the human has decided it.
+  each one is a difference unless the human has decided it. This forge-side
+  check covers issue and PR bodies and comments, the kinds whose original
+  author the API reports. Reviews, review comments and release notes are
+  covered by Capture instead: it lists outside items of every kind on the
+  frozen org, after the prep cleanup, and the migration copies the org as
+  Capture read it.
 - **Fold advisories** reads every GitHub security advisory of the org and
   writes its details onto each Forgejo issue it tracks, which it labels
   `security`. The details it reads are held outside git and deleted once
@@ -312,8 +321,10 @@ Normal work continues on GitHub while prep runs. Prep may build
 Forgejo-native capability into the tooling ahead of the migration wherever it
 makes day one work.
 
-- **Forge settings:** the `vergil-project` org and its repos public inside
-  the sealed instance (`REQUIRE_SIGNIN_VIEW` stays on), which reverses
+- **Forge settings:** every org on the forge and its repos public inside
+  the sealed instance, the `vergil-project` org, the trial's org and the
+  existing `home` scratch org included, so no cross-repo workflow meets a
+  private case (`REQUIRE_SIGNIN_VIEW` stays on), which reverses
   epic #1996 §5.1's `FORCE_PRIVATE` and private org. Only the fleet's accounts
   exist on the forge, so this exposes nothing beyond them. The runner label is
   mapped to a pinned Node image. V1's unauthenticated-read check is rerun.
@@ -341,9 +352,13 @@ makes day one work.
   These steps are part of the repeatable procedure, run again for each org.
 - **The services schedule suspended:** the scheduled backup and restore test
   assume a forge in steady state, so `bin/services schedule remove` runs
-  before the trial migration. Backups and restore tests are run by hand
-  instead: before the trial, before the cutover's Migrate step, and once the
-  cutover's verify is clean, when the schedule is installed again.
+  before the trial migration and again before the cutover, and the schedule
+  is installed again in between, once the trial ends. While it is off,
+  backups are run by hand: before the trial, before the cutover's Migrate
+  step, and once the cutover's verify is clean. The backup taken once verify
+  is clean, the first to hold the migrated fleet, is restore-tested by hand,
+  and the test must pass before the cutover is done; the schedule is then
+  installed again.
 - **Data cleanup, from measured data:** before the freeze, prep finds every
   link or state in the org's issues, open and closed, that the cutover tools
   would otherwise have to handle as a special case, and settles it on GitHub
@@ -412,10 +427,11 @@ freeze held throughout.
 5. **Replay** the links and **verify** them against the file. A difference
    stops the day until it is resolved. A repo that has to be migrated again
    is deleted on the forge and taken through steps 3 and 4 alone; Replay and
-   Verify then run across the whole org. Only once verify is clean are the
-   migration's outbound access closed, its GitHub credential revoked and the
-   migration account locked; then a backup is run by hand and the services
-   schedule is installed again.
+   Verify then run across the whole org. The migration's outbound access
+   closes once the migration ends, and opens again only to migrate a repo
+   again. Only once verify is clean are its GitHub credential revoked and the
+   migration account locked; then a backup is run by hand and restore-tested,
+   and the services schedule is installed again.
 6. **Fold advisories** onto the issues they track, then close each advisory
    on GitHub.
 7. **GitHub:** issues turned off on every repo. The fleet's GitHub Apps are
@@ -498,7 +514,9 @@ session, and each runs its own sub-agents. The work is mostly one thread at a
 time, and each session is compacted or restarted now and then. The prompts
 for both point to the host-session way of working, whose rules and learnings
 are recorded in the planning issue's comments; this epic follows them by
-prompt and builds nothing for them (§5).
+prompt and builds nothing for them (§5). A host agent session is the owner's
+rare exception, for work that must run on the Mac; every merge and release
+step is addressed to the owner.
 
 ### 7.10 Done
 
