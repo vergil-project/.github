@@ -7,7 +7,7 @@
 ## 1. Intent
 
 Move every `vergil-project` repo off GitHub and onto the local Forgejo that
-epic vergil-project/.github#1996 built, in a single cutover day, and from then
+epic vergil-project/.github#1996 built, in a single cutover, and from then
 on run Vergil for this org on Forgejo only. After the cutover, repair what
 breaks in place, natively on Forgejo, until every repo runs the full loop
 there: issue → PR → CI → auto-merge → a release the human runs.
@@ -46,7 +46,7 @@ migration.
 - An author it cannot match to a local account is recorded as the account that
   runs the migration, with the GitHub name kept as the original author.
   Matching needs the local account to be linked to its GitHub identity; how
-  the fleet's two accounts come out is proven in the trial migration.
+  the fleet's accounts (§7.3) come out is proven in the trial migration.
 - A migration always creates a new repo. It needs outbound access to GitHub:
   its API, git over HTTPS and the hosts that serve release assets.
 
@@ -102,7 +102,8 @@ Forgejo client cannot sit behind it.
 
 ## 4. Goals
 
-1. One cutover day moves every `vergil-project` repo to Forgejo, keeping issue
+1. One cutover, under a single freeze, moves every `vergil-project` repo to
+   Forgejo, keeping issue
    and PR numbers.
 2. Every sub-issue link and every ordering relationship, whether a
    `Blocked-by:` line or a native blocked-by link, that exists on GitHub on
@@ -184,7 +185,7 @@ flowchart LR
 
 **How the move happens.**
 
-- **A one-day cutover, then fix forward (chosen).** Freeze, migrate every repo
+- **A single cutover, then fix forward (chosen).** Freeze, migrate every repo
   at once, then repair in place. The GitHub path is not extended: prep adds
   only the Forgejo pieces that day one needs (§7.4), and nothing has to work
   on both forges for long.
@@ -220,9 +221,12 @@ GitHub's two relationships become Forgejo issue dependencies:
   rollup rule enforced by the server.
 - **Ordering:** a task that is blocked by another *depends on* it, standing for
   a `Blocked-by:` line or a native blocked-by link.
-- The two are told apart by the `epic` label on the dependent issue: a
-  dependency of an epic is membership, a dependency of anything else is
-  ordering.
+- The two are told apart by the kind of the dependent issue: a dependency of
+  an issue labelled `epic` or `archive` (an epic, or a queue's archive) is
+  membership, and a dependency of anything else is ordering.
+- A sub-issue whose parent is neither an epic nor an archive is not replayed.
+  Capture reports each one, and the human decides it; the decision is
+  recorded in the link graph file.
 
 The GitHub-only structures collapse:
 
@@ -244,20 +248,42 @@ tools serve every later org.
   epic, open and closed, continuation chains included), every `Blocked-by:`
   line and every native blocked-by link, and writes it to a file committed in
   git, with each edge's source. The file is also the permanent record of the
-  relationships. Capture also lists every issue and comment written by anyone
-  other than the fleet's human and agent accounts, and every link that comes
-  from such content.
+  relationships. Capture refuses to run while any task's membership comes
+  only from a `Parent:` line in its body, with no native sub-issue link. Capture also lists every item the migration imports that
+  holds authored text (issue and PR bodies, comments, reviews and review
+  comments, and release notes) written by anyone other than the fleet's
+  accounts (below), and every link that comes from such content.
 - **Replay** reads that file and writes each link onto the matching Forgejo
   issue as §7.2 says. It is safe to run again: a link already there is left
   alone. It never replays a link from outside content that the human has not
   decided.
 - **Verify** compares the links on Forgejo with the file as §7.2 maps it:
   continuation tasks under their head epic, and every link that could not be
-  placed carrying a decision recorded in the file. It reports every
-  difference, and any unplaceable link without a recorded decision is a
-  difference. It also lists every issue and comment the migration account
-  holds whose original author is not one of the fleet's accounts; each one is
-  a difference unless the human has decided it.
+  placed carrying a decision recorded in the file. It also checks that each
+  edge reads on Forgejo as the kind §7.2 gives it, membership or ordering. It
+  reports every difference, and any unplaceable link without a recorded
+  decision is a difference. It also lists every such item the migration
+  account holds whose original author is not one of the fleet's accounts;
+  each one is a difference unless the human has decided it.
+- **Fold advisories** reads every GitHub security advisory of the org and
+  writes its details onto each Forgejo issue it tracks, which it labels
+  `security`. The details it reads are held outside git and deleted once
+  written; they never reach the link graph file or any GitHub issue. It is
+  safe to run again: an issue that already carries an advisory's details is
+  left alone.
+
+**The fleet's accounts,** for Capture and Verify, are the human,
+`wphillipmoore`; the agent, `wphillipmoore-vergil-user[bot]`; and the bots
+`vergil-project-automation[bot]`, `dependabot[bot]` and
+`github-actions[bot]`. Anything else, the dormant audit App included, is
+outside content. The tools read the list from configuration, never from
+names written into the code; this spec fixes its value for this org.
+
+**Security records on Forgejo.** The sealed forge keeps its issues private, so
+GitHub's security advisories are retired there. A security finding is an
+ordinary issue labelled `security`, with its details in the issue, and paad's
+security findings go to such issues. `vrg-security-record` is not rebuilt on
+the Forgejo side.
 
 ### 7.4 Prep, on GitHub
 
@@ -273,18 +299,37 @@ makes day one work.
   epic #1996 §5.1's `FORCE_PRIVATE` and private org. Only the fleet's accounts
   exist on the forge, so this exposes nothing beyond them. The runner label is
   mapped to a pinned Node image. V1's unauthenticated-read check is rerun.
+- **Any number of orgs:** vergil-services' account setup and its protection
+  command take the org as an input, so one forge serves every org the fleet
+  moves. Setup creates the `vergil-project` org and the trial's throwaway
+  org, each with its release and agents teams and the agent account in its
+  agents team, and checks each org against the rule above (public inside the
+  sealed instance), in place of #1996's private-org check.
 - **A migration account:** an admin account used only to run the migrations,
   so content that does not map to a fleet account is easy to find. It is
   locked once the last repo has migrated.
 - **The migration's outbound access:** the exact GitHub destinations the
   migration needs, opened for the migration only and closed once the last
   repo has migrated. The trial migration confirms the list.
+- **The migration's GitHub credential:** each org's migration uses a token of
+  its own, made for it: fine-grained, limited to that org, read-only and
+  short-lived, revoked once that org's last repo has migrated. The trial
+  checks whether Forgejo keeps the token after a migration; if it does, it is
+  cleared before the first snapshot that follows. These steps are part of
+  the repeatable procedure, run again for each org.
 - **The cutover tools** (§7.3).
 - **A minimal Forgejo issue client** in vergil-tooling, built on Forgejo's API
   rather than shaped like `gh`: read, file, comment, label, close, and add or
   remove dependencies. It shows each item's original author.
 - **Landing a change on day one:** `vrg-git` works against a Forgejo remote,
   and a minimal PR create, with no auto-merge, opens a PR on the forge.
+- **A placeholder check:** every repo gets a Forgejo workflow, in
+  `.forgejo/workflows/` (which GitHub ignores), that runs on each pull request
+  and only succeeds. It reports the check that #1996's protection requires,
+  so that protection applies as built from the first day, and it migrates
+  with the repo. Its presence also turns off Forgejo's fallback to
+  `.github/workflows/`, so the GitHub workflows migrate untouched and never
+  run on the forge; the trial proves that none is run or queued there.
 - **The hook guard chooses the forge by where a repo lives,** and a hand-run
   path installs tooling, plugin and VM fixes from the forge, so a broken
   release path never strands the fixes.
@@ -300,40 +345,60 @@ makes day one work.
   move of the forge between Macs once it holds real data.
 - **The disaster-recovery drill:** data deliberately damaged, then recovered
   end to end through #1996's snapshot and restore path, as #1996 §5.7
-  defines it.
+  defines it, with `restore` run from the Mac's clone of vergil-services and
+  the forge stopped (§7.7).
 - **The trial migration.** Migrate the repos into a throwaway org on the same
   Forgejo with the migration account, apply branch and tag protection, run
-  replay and verify on the copy, and use the issue client, `vrg-git` and the
+  replay, verify and fold advisories on the copy, and use the issue client, `vrg-git` and the
   PR create against it.
 
 **The readiness gate** passes when the forge runs v18, the hosting-model
 decision is recorded, the disaster-recovery drill has passed, and the trial
 migration shows: verify reports no difference; the fleet's accounts are
 attributed cleanly, or every unmapped item carries its original author;
-protection is in place and its check passes on every repo; and the client can
+protection is in place and its check passes on every repo, and the placeholder
+check reports on a PR in each; and the client can
 read, file and link issues, and an agent can push a branch and open a PR. Once
-it passes, the human sets the day.
+it passes, the human sets the day. The trial also measures how long the
+migration of every repo takes, and the cutover is planned on that time: it
+lasts as long as the migration takes, more than one day if need be, with the
+freeze held throughout.
 
 ### 7.5 Cutover day
 
 1. **Freeze:** no open branches or PRs, in-flight work wrapped up. Open issues
-   stay open; they migrate. Actions are turned off on every GitHub repo, and
+   stay open; they migrate. Actions are turned off on every GitHub repo by
+   its repo setting, with the workflow files left in place, and
    no workflow run is queued or in progress and no automation PR is open
-   before Capture starts.
+   before Capture starts. Every issue and PR on GitHub is locked to new
+   comments, so nothing is written there after Capture reads it. Last,
+   `vrg-epic-audit --close` runs across the org, so every body-only `Parent:`
+   link is made native.
 2. **Capture** the final link graph and commit it.
 3. **Migrate** every `vergil-project` repo with the built-in migration, run by
-   the migration account. Then close the migration's outbound access and lock
    the migration account.
 4. **Protect:** apply #1996's branch and tag protection to every migrated
    repo, and rerun its check on each.
 5. **Replay** the links and **verify** them against the file. A difference
-   stops the day until it is resolved.
-6. **GitHub:** issues turned off on every repo, and the rulesets removed, so
-   the human release path can push to GitHub (§7.7).
+   stops the day until it is resolved. A repo that has to be migrated again
+   is deleted on the forge and taken through steps 3 to 5 alone. Only once
+   verify is clean are the migration's outbound access closed, its GitHub
+   credential revoked and the migration account locked.
+6. **Fold advisories** onto the issues they track, then close each advisory
+   on GitHub.
+7. **GitHub:** issues turned off on every repo. The fleet's GitHub Apps are
+   uninstalled from the `vergil-project` org, and the rulesets are replaced
+   with one under which only the human may push, with force-pushes and tag
+   deletion blocked, so the human release path can push to GitHub (§7.7).
 
-From step 4, protection on `main` and the human/agent account split stay on
-throughout. `develop` has no protection and no required checks until CI is
-back (§7.6).
+From step 4, #1996's protection is on for `develop` and `main`, and the
+human/agent account split stays on throughout. The required check is the
+placeholder until the real CI replaces it (§7.6).
+
+**Abort.** Until step 6, GitHub is still the source of truth, and the human
+may abandon the day: step 1 is undone on GitHub (Actions back on, issues and
+PRs unlocked), the org is deleted on the forge, and a new day is set once
+the cause is fixed.
 
 ### 7.6 Fix forward, on Forgejo
 
@@ -343,10 +408,10 @@ In order, each piece rebuilt Forgejo-native:
    fleet's work.
 2. **Git auth** and `vrg-git` against the forge, hardened from the prep path.
 3. **A minimal CI:** a `pull_request` workflow running `vrg-validate` in the
-   Vergil image, with required checks turned on. Until then, agents open PRs
-   and the human merges each one by hand.
+   Vergil image, which replaces the placeholder check as the required check.
+   Until then, agents open PRs and the human merges each one by hand.
 4. **PR submission** with auto-merge (`merge_when_checks_succeed`), turned on
-   only once a required check exists.
+   only once the real CI is the required check, never on the placeholder.
 5. **The human release path:** tags and releases on the forge, run by the
    human, ending with a push of the released state to GitHub.
 
@@ -362,6 +427,11 @@ task shows a need, and that call is made in the task.
 release path, as a push at each release; a push between releases is possible
 by hand but not planned. GitHub holds no copy anyone depends on: the backups
 (§3.4) are the fleet's safety net.
+
+**The recovery source for the forge's own code** is the Mac's clone of
+vergil-services, kept after the cutover (never deleted) and kept current from
+the forge. If the forge is down, a fix made in that clone is carried into the
+forge's copy once the forge is back.
 
 **Stale, by choice.** With GitHub Actions off, the GitHub Pages docs sites and
 the apt/dnf package index stay as they were on the cutover day, until their
@@ -381,12 +451,19 @@ tooling until the last org has moved.
 The epic is done when every `vergil-project` repo runs the full loop on
 Forgejo, and the cutover tools are ready to run for the next org.
 
+**This criterion is deliberately loose.** What breaks after the cutover, and
+in what order it has to be fixed, cannot be known in advance, so fix-forward
+is reactive: each step's scope, the release path's included, is settled when
+it is reached, not in this spec. While the tooling is being bootstrapped,
+work may be done by hand, the tooling's own gates relaxed, and issue work,
+this epic's own close included, done by hand or by hand-written scripts. The
+server-side protection, the human/agent account split, and auto-merge only on
+the real CI (§7.5, §7.6) stay on throughout.
+
 ## 8. Left to the builder
 
 - The format of the link graph file and where in vergil-tooling the cutover
   tools and the issue client live.
-- How Actions are turned off at the freeze: a repo setting, or a last PR that
-  removes the workflows.
 - The migration account's name, and the throwaway org's name and how it is
   cleaned up after the trial.
 - How the Node image is pinned.
