@@ -1460,4 +1460,3 @@ was made and on whose authority. The text above is left as published.
 - **2026-12-16: R1 and R2 each name a reset point for a release.** The first release,
   vergil-tooling 2.1.382, covered tasks 4 to 10. A second release is needed for R2
   once tasks 6b and 9b have merged. That second release is a named reset point.
-  The reset point is recorded with the release plan.
