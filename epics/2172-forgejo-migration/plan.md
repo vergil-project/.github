@@ -1430,3 +1430,36 @@ this way.
   spawn a task per repo whose docs need work, filed on the forge.
 - **retrospective** (.github): `epic-retrospective`, by hand if the skill does not yet
   run on the forge.
+
+## Evolution during execution
+
+The plan has changed during execution. Each entry below records one change, why it
+was made and on whose authority. The text above is left as published.
+
+- **2026-12-16: new task 6b, vergil-project/vergil-tooling#5889 (forge-remote rule
+  shared).** Task 6 gave the hook guard its own copy of the forge-remote rule, as the
+  plan directed. Task 5 then added the same rule to the `vrg-git` path, so the two
+  copies could drift. Task 6b makes both share one rule. Authority: the human's ruling
+  F-1 `file` on the epic issue, 2026-12-16T01:19:00Z.
+- **2026-12-16: new task 9b, vergil-project/vergil-tooling#5890 (org-wide author
+  check).** The shipped `vrg-cutover verify` (task 9) read original authors only on
+  the issues the link graph names. That is narrower than spec section 7.3, which asks
+  for every such item the migration account holds. Task 9b makes `verify` check
+  authors across the whole org. Authority: the human's ruling F-2 `file` on the epic
+  issue, 2026-12-16T01:19:00Z. Task 9b must land, and be in a vergil-tooling release,
+  before T1 (vergil-project/vergil-services#95).
+- **2026-12-16: R2 (vergil-project/vergil-tooling#5873) and T1 wait for task 9b.**
+  This is a discovered dependency, recorded as blocked-by links. The release that R2
+  confirms must include 9b. Authority: the human's approval of the recommended
+  blocked-by links, 2026-12-16T03:31:41Z. This adds a stop and widens no scope.
+- **2026-12-16: `vrg-cutover verify` takes a required, repeated `--repo`.** It takes
+  one `--repo` per repo of the fixed list, and `verify` takes a keyword-only `repos`
+  argument. Task 9's interface block therefore no longer matches the shipped
+  signature. This is recorded as an interface change that task 9b brings. The plan's
+  text above is left as published. Authority: the same recorded decisions as task 9b
+  (ruling F-2 `file`, 2026-12-16T01:19:00Z) and the human's approval of the
+  recommended links, 2026-12-16T03:31:41Z.
+- **2026-12-16: R1 and R2 each name a reset point for a release.** The first release,
+  vergil-tooling 2.1.382, covered tasks 4 to 10. A second release is needed for R2
+  once tasks 6b and 9b have merged. That second release is a named reset point.
+  Authority: the same recorded decisions as the entries above.
