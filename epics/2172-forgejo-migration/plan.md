@@ -1456,10 +1456,8 @@ was made and on whose authority. The text above is left as published.
   one `--repo` per repo of the fixed list, and `verify` takes a keyword-only `repos`
   argument. Task 9's interface block therefore no longer matches the shipped
   signature. This is recorded as an interface change that task 9b brings. The plan's
-  text above is left as published. Authority: the same recorded decisions as task 9b
-  (ruling F-2 `file`, 2026-12-16T01:19:00Z) and the human's approval of the
-  recommended links, 2026-12-16T03:31:41Z.
+  text above is left as published.
 - **2026-12-16: R1 and R2 each name a reset point for a release.** The first release,
   vergil-tooling 2.1.382, covered tasks 4 to 10. A second release is needed for R2
   once tasks 6b and 9b have merged. That second release is a named reset point.
-  Authority: the same recorded decisions as the entries above.
+  The reset point is recorded with the release plan.
