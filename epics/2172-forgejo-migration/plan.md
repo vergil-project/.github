@@ -1460,3 +1460,47 @@ was made and on whose authority. The text above is left as published.
 - **2026-12-16: R1 and R2 each name a reset point for a release.** The first release,
   vergil-tooling 2.1.382, covered tasks 4 to 10. A second release is needed for R2
   once tasks 6b and 9b have merged. That second release is a named reset point.
+- **2026-12-16: D1 failed once and was re-run as vergil-project/vergil-services#108.**
+  The re-run #104 failed at its second `app-ini-sync`: the forge writes `WORK_PATH`
+  back into `app.ini`, so the sync never converged and restarted the forge every
+  time. It was rolled back to its snapshot. The owner ruled it a failure. Fix task
+  #107 pinned `WORK_PATH` in the template, and the second re-run #108 succeeded. #92
+  and #104 were closed as not planned, superseded by #108. Authority: the owner's
+  `fail` ruling in the implementation session.
+- **2026-12-16: new task vergil-project/vergil-services#110 (the database read-back
+  for live-change tasks).** D1 had no admin token for its admin-level read-backs, so
+  the owner approved reading the forge's database instead. #110 documents that read
+  in the operating docs. Authority: the owner's approval to file it, 2026-12-16.
+- **2026-12-16: new task vergil-project/vergil-fixture-rust-app#129 (the `serde_json`
+  bump).** Task 11i (#127) could not validate: `cargo deny` failed on the repo's
+  existing `serde_json 1.0.154`, under advisories RUSTSEC-2026-0649, -0650 and
+  -0659. #129 bumped the lock file first (PR #131), and 11i then landed unchanged
+  (PR #132). Authority: the owner's `file` ruling, 2026-12-16.
+- **2026-12-16: new task vergil-project/vergil-tooling#5902 (Capture's release
+  authors).** C0's dry run listed 1,061 release notes by `github-actions` as outside
+  content, because GraphQL types a release's author as `User`. #5902 (PR #5904) takes
+  the author's type from the REST release listing. C0's last check waited for it in
+  a vergil-tooling release, 2.1.384. That release was a reset point the plan did not
+  name. Authority: the owner's `file` ruling, 2026-12-16.
+- **2026-12-16: C0 kept two kinds of outside content as kept pairs.** 291 items by
+  `ghost`, written by a deleted GitHub App of the fleet's own, and 38 review comments
+  by `github-advanced-security`, which GitHub's API cannot delete. The decisions file
+  in the `.github` main clone's ignored `build/` holds 275 kept pairs, and C1's replay
+  and verify read it from there. Authority: the owner's rulings in C0
+  (vergil-project/.github#2197), 2026-12-16 and 17.
+- **2026-12-17: new task vergil-project/vergil-tooling#5911 (resumable Capture).**
+  Each C0 Capture run used a full hour's GraphQL quota in about ten minutes, and a run
+  cut short started again from the first repo. The freeze would therefore last hours
+  longer at C1. #5911 makes Capture resumable from a state file (`--state`, by default
+  `<out>.state`), and logs the rate-limit budget for each page. Authority: the owner's
+  ruling to file it, 2026-12-17. It must be in a vergil-tooling release before C1
+  (vergil-project/.github#2199), whose Capture runs under the freeze. That release is a
+  named reset point. T1 does not wait for it. This adds a stop and widens no scope.
+  Authority for the timing: the owner's ruling in the implementation session,
+  2026-12-17.
+- **2026-12-17: C1 names a `--state` path outside every repo clone.** Capture's state
+  file holds the text of every issue, comment, review and release note in the org
+  until the read finishes, and a run cut short leaves it on disk. So C1's Capture step
+  passes `--state` with a path outside every repo clone, and deletes the file once the
+  graph is written. Authority: the owner's ruling N0.7 `accept` on
+  vergil-project/vergil-tooling#5911, 2026-12-17T16:36Z.
