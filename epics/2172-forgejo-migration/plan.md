@@ -1493,9 +1493,11 @@ was made and on whose authority. The text above is left as published.
   cut short started again from the first repo. The freeze would therefore last hours
   longer at C1. #5911 makes Capture resumable from a state file (`--state`, by default
   `<out>.state`), and logs the rate-limit budget for each page. Authority: the owner's
-  ruling to file it, 2026-12-17. It must be in a vergil-tooling release before T1
-  (vergil-project/vergil-services#95), whose full-org Capture is its first run at
-  scale. That release is a named reset point. This adds a stop and widens no scope.
+  ruling to file it, 2026-12-17. It must be in a vergil-tooling release before C1
+  (vergil-project/.github#2199), whose Capture runs under the freeze. That release is a
+  named reset point. T1 does not wait for it. This adds a stop and widens no scope.
+  Authority for the timing: the owner's ruling in the implementation session,
+  2026-12-17.
 - **2026-12-17: C1 names a `--state` path outside every repo clone.** Capture's state
   file holds the text of every issue, comment, review and release note in the org
   until the read finishes, and a run cut short leaves it on disk. So C1's Capture step
