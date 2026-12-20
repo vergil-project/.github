@@ -1504,3 +1504,16 @@ was made and on whose authority. The text above is left as published.
   passes `--state` with a path outside every repo clone, and deletes the file once the
   graph is written. Authority: the owner's ruling N0.7 `accept` on
   vergil-project/vergil-tooling#5911, 2026-12-17T16:36Z.
+- **2026-12-20: new cutover step, the remap of migrated authors (vergil-project/.github#2217).**
+  `bin/services remap-authors --org <forge-org> --accounts
+  cutover/vergil-project/accounts.toml` is added to the cutover as a remap of migrated
+  authors to the fleet's forge accounts. It is taken just after a backup, after `migrate`
+  and before verify. In T1 it goes between steps 6 and 7 (after protect-repo, before the
+  agent's replay and verify), with `--org vergil-project-trial`. In C1 it goes in the same
+  place: after the owner's `protect-repo` (step 4) and before the agent's Replay and Verify
+  (step 5), with `--org vergil-project`. It is an owner step. The accounts file gains
+  `forge_login` and `github_id` on the two mapped accounts (`wphillipmoore` and
+  `wphillipmoore-vergil-user`). The plan's text above is left as published; this entry
+  records the owner's decision and widens no scope. Authority: the owner's approval of the
+  remap design on vergil-project/vergil-services#123 (2026-12-19), and T1's finding on
+  vergil-project/vergil-services#95.
