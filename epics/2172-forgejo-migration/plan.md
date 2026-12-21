@@ -1528,3 +1528,29 @@ was made and on whose authority. The text above is left as published.
   `wphillipmoore-vergil-user`. The plan's text above is left as published; this entry
   records the owner's decision and widens no scope. Authority: the owner's decision of
   2026-12-21, recorded on vergil-project/vergil-services#125.
+- **2026-12-21: design amendment, spec section 7.11 (vergil-project/.github#2221).**
+  The forge-readiness audit (vergil-tooling `docs/specs/forge-readiness-audit.md`,
+  vergil-tooling#5926) held four gaps for a design ruling. Section 7.11 of the spec
+  decides each: G3 (the trust layer), G4 (epics and queues), G5 (the PR flow) and
+  G13 (security records and release groups). All four are forge-native and land in
+  fix-forward, none before C1; G3, G4 and G13 go with F1, and G5, which follows G3,
+  goes with F2. The spec's section 5 non-goal "the rest of the tracking model" is
+  narrowed to the redesign alone. The plan's text above is left as published. This
+  adds no stop before C1 and changes no task above. Proposed tasks, awaiting the
+  owner's approval to file (none is filed): (1) vergil-tooling, F1: the `Ghost` and
+  `migrator` marker and the corrected docstring in `vrg-forge-issue read`; (2)
+  vergil-tooling, F1: the forge trust reader in `lib/trust.py` behind the comment
+  stream, with the forge trust rule, the complete-stream check and a forge
+  `vrg-issue-read`, and a relay read that refuses on a forge origin; (3)
+  vergil-tooling, F1: list and search, body edit, reopen and label ensure in
+  `lib/forgejo/issues.py` and `vrg-forge-issue`, with a forge branch for `issue_body`
+  and `vrg-checkpoint`; (4) vergil-tooling, F1: the forge path of `vrg-epic-audit
+  --epic` and the epic-parent lookup, over `dependencies` and `blocks`; (5)
+  vergil-tooling, F1: `vrg-security-record create` and `sync` and `vrg-release-group`
+  refuse in a forge clone; (6) vergil-tooling, F2: `get_pull`, `vrg-forge-pr status`
+  and `await`, and the forge branch of the branch-to-PR lookup; (7) vergil-tooling,
+  F2: the forge branch of `report-ready`, `batch-start`, `vrg-submit-pr`,
+  `vrg-finalize-pr` and `vrg-pr-await`, with no auto-merge, and `ReleaseGuard`
+  skipped on a forge. Authority: the owner's decision of 2026-12-21 to amend the
+  design directly with no `epic-rebase`, recorded on vergil-project/.github#2221;
+  design approval at the PR's gate.
