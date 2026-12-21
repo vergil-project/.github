@@ -1517,3 +1517,14 @@ was made and on whose authority. The text above is left as published.
   records the owner's decision and widens no scope. Authority: the owner's approval of the
   remap design on vergil-project/vergil-services#123 (2026-12-19), and T1's finding on
   vergil-project/vergil-services#95.
+- **2026-12-21: the forge rename runs before the author remap (vergil-project/.github#2219).**
+  The forge renames its users to their GitHub logins: `pmoore` becomes
+  `wphillipmoore`, and `agent-user` becomes `wphillipmoore-vergil-user`. The forge keeps
+  each user's ID. `bin/services rename-forge-users` (vergil-services#125; documented in
+  vergil-services `docs/operating.md`, "Renaming the forge's accounts") is therefore a
+  cutover step that comes before the author remap. In T1 it runs before
+  `remap-authors`, and in C1 it runs before `remap-authors` and before `setup-accounts`.
+  The accounts file's `forge_login` values become `wphillipmoore` and
+  `wphillipmoore-vergil-user`. The plan's text above is left as published; this entry
+  records the owner's decision and widens no scope. Authority: the owner's decision of
+  2026-12-21, recorded on vergil-project/vergil-services#125.

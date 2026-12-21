@@ -17,13 +17,13 @@
 [[account]]
 login = "wphillipmoore"
 type = "User"
-forge_login = "pmoore"
+forge_login = "wphillipmoore"
 github_id = 3788880
 
 [[account]]
 login = "wphillipmoore-vergil-user"
 type = "Bot"
-forge_login = "agent-user"
+forge_login = "wphillipmoore-vergil-user"
 github_id = 290013077
 
 [[account]]
