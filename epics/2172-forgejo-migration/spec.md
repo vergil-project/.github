@@ -134,6 +134,7 @@ Forgejo client cannot sit behind it.
 - **The rest of the tracking model:** queues, progress-comment markers,
   rulings, the trust layer and the epic skills' redesign. A separate epic.
   This epic settles only how parent/child and blocked-by look on Forgejo.
+  Section 7.11 narrows this for four audit gaps.
 - **Moving the other orgs.** Each is its own epic (moved, or deleted).
 - **Docs publishing.** Publishing the docs sites from the forge, internally
   and later to the public, is a separate epic. Until it lands, the GitHub
@@ -533,6 +534,152 @@ work may be done by hand, the tooling's own gates relaxed, and issue work,
 this epic's own close included, done by hand or by hand-written scripts. The
 server-side protection, the human/agent account split, and merging by the
 human alone until the merge identity exists (§7.5, §7.6) stay on throughout.
+
+### 7.11 Decisions on four gaps the forge-readiness audit found
+
+*Amendment of 2026-12-21, after publication (vergil-project/.github#2221).* The
+audit (vergil-tooling `docs/specs/forge-readiness-audit.md`, vergil-tooling#5926)
+traced the task lifecycle in a clone whose `origin` is a forge and held four gaps,
+G3, G4, G5 and G13, for a design ruling. The audit's findings are data; the options,
+recommendations and orders below are judgment.
+
+**What narrows the options.** After step 7 of §7.5, GitHub issues are off on every
+repo and GitHub holds released code only (§7.7). Issues, epics, queues and PRs of
+this org therefore cannot stay on GitHub, so "stays on GitHub" is listed below for
+completeness and rejected for G3, G4 and G5. It is a live option only for G13.
+
+**Scope.** This narrows the §5 non-goal "the rest of the tracking model". The redesign
+of queues, rulings, the trust layer and the epic skills is still a separate epic. What
+is decided here is the least that lets the existing tools run on a forge repo: a forge
+branch in each tool, chosen by `forge_access.forge_remote` as `vrg-git` and the hook
+guard already do, with the GitHub path left as it is (§7.8). §7.6's default of dropping
+the trust layer is reversed for reads only, for the reason under G3.
+
+**Common order.** None of the four is needed before C1: the cutover tools read GitHub
+and the forge directly, and C1 is run by the owner and the cutover agent by hand
+(§7.10). All four land in fix-forward: G3, G4 and G13 with F1, then G5 with F2. G5's
+merge-review gate reads rulings from the task issue, so G5 follows G3. The `Ghost`
+marker under G3 is small enough to go into R2's release if R2 has not been cut;
+otherwise it is F1's first task.
+
+#### G3, the trust layer
+
+- **Options.** (a) Forge-native: one trusted reader for forge issues, comment streams,
+  rulings and merge-review records. (b) Stays on GitHub: rejected, the content lives
+  on the forge. (c) Forge-native with raw reads and no trust layer, §7.6's default:
+  rejected, because agents act on issue text, `vrg-forge-issue read` prints every
+  comment raw (`bin/vrg_forge_issue.py:_read`), and the guard's remedy text points
+  agents at `vrg-issue-read`, which reads GitHub GraphQL only (`lib/trust.py:_graphql`).
+- **Recommendation: (a), kept minimal.** `lib/trust.py` gets a forge branch behind
+  `read_comment_stream` and the body read, which `lib/rulings/comments.py:read_stream`
+  and `lib/rulings/post.py` already sit on. It is built on
+  `lib/forgejo/issues.py:get_issue` and `list_comments`, and judged by the existing
+  `role_of`. Rulings, merge-review, non-review items and design approval then work
+  unchanged. One reader means one rule, and no tool reads forge text unjudged.
+- **The forge trust rule.** An author is judged by login alone. A login in the human or
+  agent list of `TrustedAuthors` is trusted in that role. Any other login, and `Ghost`
+  (poster -1, which is how migrated items without a mapped author read), is untrusted,
+  with the same `UNTRUSTED` and `DELETED` outcomes as today. The lists are the GitHub
+  ones, because after the rename (vergil-project/vergil-services#125) and the author
+  remap (plan evolution of 2026-12-20) the forge logins equal the GitHub logins, so
+  migrated content by the two mapped accounts is trusted and the rest is not. There is
+  no automation role on the forge until F4 needs one. The account-type check in
+  `role_of` (`wanted`) is skipped for a forge identity, since the forge reports no
+  account type (vergil-project/vergil-tooling#5925).
+- **Risks.**
+  1. The forge keeps no edit history, so an untrusted edit of a trusted author's text
+     cannot be seen, where GitHub's `userContentEdits` shows it
+     (`lib/trust.py:_edits_selection`). The control is beneath the tooling: only the
+     closed set of forge accounts can write (§7.6, controls).
+  2. With no type check, trust rests on a login being unspoofable, which holds only
+     while the owner makes the accounts and self-registration stays off. A read-back in
+     T1 or D1 should confirm that.
+  3. The issue-comments endpoint ignores `page` and `limit` (T1), so the reader reads
+     the comment list once and fails closed when its count differs from the issue's
+     comment count, never judging a partial stream.
+  4. An issue opened by an unmapped author is untrusted and `issue-implement` refuses
+     it (exit 3), which is intended.
+  5. `vrg-forge-issue read` also marks `Ghost` and `migrator` posters as unknown
+     authorship, in text and as a `migrated` flag in `--json`, and its docstring is
+     corrected (audit C4).
+- **Relay refs.** `GitHubTransport.read` checks a commit's author through GitHub
+  (`lib/pr_workflow/github_transport.py`, `lib/trust.py:require_trusted_commit`). The
+  relay exists for cloud sessions, which this epic does not move, so on a forge origin
+  the relay read refuses, failing closed. A forge relay is a later decision.
+- **C1 impact.** None before C1; first in F1.
+
+#### G4, epics and queues
+
+- **Options.** (a) Forge-native, minimal: the tools the loop uses, on the forge's
+  issues. (b) Stays on GitHub: rejected, issues are off there. (c) Forge-native and
+  complete, every epic and queue tool: rejected as the redesign §5 excludes.
+- **Recommendation: (a).** Membership already is a forge dependency (§7.2;
+  `bin/vrg_forge_issue.py:_create --epic`; `lib/forgejo/issues.py:dependencies` and
+  `blocks`), so the epic tools get a forge reader over those two calls, and no more
+  than `epic-implement` and the epic skills need:
+  1. `lib/forgejo/issues.py` and `vrg-forge-issue` gain list and search, body edit,
+     reopen and label ensure (`add_labels` needs the label to exist).
+  2. `issue_body`, and so `vrg-checkpoint` (`bin/vrg_checkpoint.py:77-128`), get a
+     forge branch over the body edit, ending the silent edit of a GitHub copy.
+  3. `vrg-epic-audit --epic` (`bin/vrg_epic_audit.py:63-67`, the only enumerator of an
+     epic's children, which `epic-implement` needs) and the epic-parent lookup get a
+     forge path over `dependencies` and `blocks`.
+- **Dropped, not rebuilt.** The epic rollup and the daily sweep are GitHub Actions
+  workflows (`epic-rollup.yml`, `epic-sweep.yml`) and go off with Actions. Forgejo's
+  refusal to close an epic with an open task (§7.2) is the rollup rule on the server;
+  an epic is closed by hand or by `epic-retrospective`. The intake, planning and
+  deferred queue epics are ordinary epics on the forge and need no more than the three
+  items above; a queue view is added only if a fix-forward task shows a need (§7.6).
+- **C1 impact.** None before C1: Replay creates the dependencies (§7.2). Items 1 and 2
+  are F1, and item 3, which V2 needs (§7.10), is F1 too.
+
+#### G5, the PR flow
+
+- **Options.** (a) Forge-native, with the human merging (§7.6). (b) Stays on GitHub:
+  rejected, a GitHub PR would need the code on GitHub (§7.7). (c) Forge-native with the
+  GitHub flow's auto-merge and required checks: rejected as a start, since those are F3
+  and F4, which come later, and the tools must work before them.
+- **Recommendation: (a).** The forge flow is: push; open the PR through the pre-PR
+  gates; the human merges; the agent notices the merge and settles. Concretely:
+  1. `lib/forgejo/pulls.py` gains `get_pull` (state, merged, head SHA), which it lacks
+     (it has only `create_pull` and `open_pulls`), and `vrg-forge-pr` a `status` and an
+     `await` that wait for the human's merge.
+  2. The branch-to-PR lookup (`lib/worktrees.py` `branch_prs`, `open_pr_for_branch`,
+     `closed_pr_for_branch`) takes a forge branch over those readers. This also fixes
+     `lib/pr_path.py:_here` for `vrg-reword`'s push, and the per-worktree state in
+     `vrg-repo-status`.
+  3. `vrg-pr-workflow report-ready` and `batch-start` (`bin/vrg_pr_workflow.py`
+     `_clone_repo`), `vrg-submit-pr` (`bin/vrg_submit_pr.py:_lock_gate`),
+     `vrg-finalize-pr` and `vrg-pr-await` get a forge branch. Submit runs the same
+     merge-review, provenance and linkage gates, opens the PR with `create_pull`, and
+     turns on no auto-merge. Finalize waits on `get_pull` for the human's merge, then
+     cleans up and syncs `develop`. `ReleaseGuard` and the release lock are skipped on
+     a forge, since releases are the human's (§7.7). F4's merge identity later plugs
+     into the submit step as what merges.
+- **Until then,** day one's by-hand path stands: `vrg-forge-pr create` and the human's
+  merge (§7.5 step 8).
+- **C1 impact.** None before C1. It lands in F2, whose end condition ("agent sessions
+  push and open PRs in every repo with no manual step") is this.
+
+#### G13, security records and release groups
+
+- **Options.** (a) Forge-native: a finding is an ordinary issue labelled `security`,
+  with its details in the issue, as §7.3 already decides; `vrg-security-record` is not
+  rebuilt. (b) A GitHub advisory plus a forge issue: possible, but it needs a GitHub
+  issue or a live GitHub dependency this epic removes.
+- **Recommendation: (a), which §7.3 already settles.** What is left is to stop the
+  tools acting on GitHub by accident. `vrg-security-record create` and `sync`
+  (`bin/vrg_security_record.py:_create_issue`, `lib/security_records.py`) refuse in a
+  forge clone, naming the `security`-labelled issue as the path. F1's plugin task
+  already updates `paad-policy.md`. Coordinated release groups
+  (`lib/release_groups/record.py`, `write.py`) are declared GitHub-only, and
+  `vrg-release-group` refuses in a forge clone: a coordinated release spans orgs that
+  have not moved (§7.8), and releases are the human's (§7.7).
+- **C1 impact.** None before C1. The refusals are in F1, so no finding is recorded on
+  GitHub after step 7.
+- **Risk.** A forge issue is private to the sealed forge (§7.3) but readable by every
+  forge account, and the details sit in the issue. This is §7.3's accepted trade, not
+  new here.
 
 ## 8. Left to the builder
 
