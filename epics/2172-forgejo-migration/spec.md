@@ -658,6 +658,13 @@ otherwise it is F1's first task.
      into the submit step as what merges.
 - **Until then,** day one's by-hand path stands: `vrg-forge-pr create` and the human's
   merge (§7.5 step 8).
+- **The release lock's side.** Amendment of 2026-12-22 (vergil-project/.github#2224).
+  The release lock and its history and arming refs live on GitHub for as long as
+  releases do (§7.7), and move only when releases move, in a later epic. So the forge
+  submit path's skip of `ReleaseGuard` and the release lock stands; the lock is not
+  rebuilt on the forge. The code locks on GitHub only through a hardcoded URL
+  (vergil-tooling#5988), which is the finding. The owner's ruling of 2026-12-22 is the
+  decision.
 - **C1 impact.** None before C1. It lands in F2, whose end condition ("agent sessions
   push and open PRs in every repo with no manual step") is this.
 
