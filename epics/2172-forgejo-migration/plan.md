@@ -1554,3 +1554,13 @@ was made and on whose authority. The text above is left as published.
   skipped on a forge. Authority: the owner's decision of 2026-12-21 to amend the
   design directly with no `epic-rebase`, recorded on vergil-project/.github#2221;
   design approval at the PR's gate.
+- **2026-12-22: design amendment, spec section 7.11 (vergil-project/.github#2224).**
+  Section 7.11 of the spec now states which side the release lock lives on. The
+  release lock and its history and arming refs stay on GitHub for as long as releases
+  do (§7.7), and move only when releases move, in a later epic. The forge submit path's
+  skip of `ReleaseGuard` and the release lock therefore stands, and the lock is not
+  rebuilt on the forge. The finding is that the code locks on GitHub only through a
+  hardcoded URL (vergil-tooling#5988). The owner ruled on 2026-12-22 that the lock stays
+  on GitHub while releases do. The plan's text above is left as published. This adds no
+  task and no stop before C1, and changes no task above. Authority: the owner's ruling
+  of 2026-12-22 on vergil-tooling#5988; design approval at the PR's gate.
