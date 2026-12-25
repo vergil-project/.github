@@ -114,6 +114,8 @@ down would leave the next org as hard as this one.
   both of these:
   - an ordinary task in a `henocles` repo going the whole Vergil route:
     issue, branch, PR, merge review, `vrg-submit-pr`, merge;
+  - a PR in `henocles/.github` that changes an epic's design file passing
+    the design guard (section 6.3);
   - the unattended jobs working, which a feature branch never exercises,
     since the `automation` environment withholds the App keys from it: a
     green scheduled `ops` run in each new repo, an epic roll-up close in
@@ -189,6 +191,17 @@ workflows in `vergil-project/vergil-actions`, another org, where
 `secrets: inherit` passes nothing, so the App keys (`APP_CLIENT_ID`,
 `APP_PRIVATE_KEY`) are passed by name, as mnemosys does. The guide gives this
 as a step of its own.
+
+A third hand-made change is needed in `ci.yml`. The shared quality workflow
+runs a design-guard job in every org `.github` repo that has an `epics/`
+tree, and that job reads issues with the caller's token. The generator gives
+the `quality` job no `permissions:` block, so it is given
+`permissions: contents: read, issues: read`, as `vergil-project/.github`'s
+`ci.yml` has. Without it, every PR in `henocles/.github` that changes an
+epic's spec or plan fails the guard, starting soon after #1967's docs PR
+creates the `epics/` tree. The guide gives this as a step too, and acceptance
+includes a PR in `henocles/.github` that changes a design file and passes the
+design guard.
 
 ### 6.4 `henocles/docs`
 
